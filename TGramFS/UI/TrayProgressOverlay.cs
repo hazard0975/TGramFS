@@ -1416,11 +1416,13 @@ namespace TGramFS.UI
                     }
                     else if (isUploadRateWarningActive && _uploadRateWarning != null)
                     {
-                        header = $"ЗАГРУЗКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})";
+                        header = _queueCount > 1
+                            ? $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
+                            : $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})";
                     }
                     else
                     {
-                        header = _direction == TransferDirection.Download ? "СКАЧИВАНИЕ ЗАВЕРШЕНО" : "ЗАГРУЗКА ЗАВЕРШЕНА";
+                        header = _direction == TransferDirection.Download ? "СКАЧИВАНИЕ ЗАВЕРШЕНО" : "ОТПРАВКА ЗАВЕРШЕНА";
                     }
                 }
                 else if (_queueCount > 1)
@@ -1438,7 +1440,9 @@ namespace TGramFS.UI
                 else if (_isFinalizing)
                 {
                     header = isUploadRateWarningActive && _uploadRateWarning != null
-                        ? $"СОХРАНЕНИЕ • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})"
+                        ? (_queueCount > 1
+                            ? $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
+                            : $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})")
                         : "СОХРАНЕНИЕ В ОБЛАКЕ";
                 }
                 else if (_isTransferring)
