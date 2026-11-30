@@ -4838,3 +4838,33 @@ _telegramService.UpdateSettings(_settings);
    - В `DatabaseManager` добавлен счётчик `DatabaseGeneration` (инкремент при инициализации/восстановлении БД) и однократная настройка `PRAGMA synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-16384`, `mmap_size=134217728`, `busy_timeout=5000` на физический хэндл через `ConditionalWeakTable`.
    - В `NodeRepository` системные узлы `Root` и `.Trash` кэшируются с привязкой к `DatabaseGeneration`; `GetNodeByPathWithParent` переиспользует 1 подключение и 1 подготовленную `SqliteCommand`; `IsNodeInTrash` заменён на 1 рекурсивный `WITH RECURSIVE` SQL-запрос (и объединяется с `GetChildren` в 1 подключении с коротким выходом для `Root` и `.Trash`); `MapReaderToNode` переведён на ординалы колонок (`NodeColumnOrdinals`) и `DateTime.TryParseExact`.
 
+---
+
+## 166. Объединение часовой квоты `SendMessage + EditMessage`, отказ от первичного `EditMessage` (`ID:`), отдельное окно `Messages_ForwardMessages` (`1 200 / 1 600`) и `Forward HardStop > 60 сек` (`TelegramService.cs`, `WinFspServer.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и эмпирические данные из логов:
+1. **Общая квота `SendMessageAsync + Messages_EditMessage` (`~2 000/ч`) и лишний первичный `EditMessage`**:
+   - При загрузке `~1 000+` файлов со включёнными подписями (`ID: <messageId>`) суммарный объём вызовов `SendMessage + EditMessage` достигал `1 985` запросов и вызывал общий `FLOOD_WAIT`, так как Telegram учитывает оба метода в одном часовом бюджете `~2 000/ч`, а каждый новый файл расходовал `2` запроса вместо `1` (отправка + дозапись `ID:`).
+   - Из двух раздельных окон (`Send` и `Edit`) по `1 500` ни одно само не доходило до порога срабатывания при миксе `~1 000 + ~1 000`, поэтому превентивное замедление не включалось.
+2. **Самостоятельная квота `Messages_ForwardMessages` (`~1 600/ч`) и блокировка фоновой очереди**:
+   - Тестирование виртуального копирования показало, что `Messages_ForwardMessages` имеет собственный часовой лимит порядка `~1 600` пересылок в час (в замере `1 612` прошли успешно, `1 613`-я вызвала `FLOOD_WAIT_3208`), при этом он **не** блокирует скачивание, отправку новых файлов и редактирование подписей.
+   - Ранее `ForwardFileAsync` и `ProcessChannelMigrationsAsync` работали через контур `FloodWaitScope.Background` и молча возвращали `null` на `420`, что давало два сбоя: (а) длительный флуд пересылки блокировал `DatabaseBackupService` (`_backupLock`) и остальные фоновые RPC на `50+` минут, и (б) молчаливый возврат `null` в `WinFspServer.Cleanup` приводил к потере файлов при виртуальном копировании либо к подвешиванию Проводника.
+
+### Принятое решение:
+1. **Единое часовое окно `SendMessage + EditMessage` (`1 500 / 2 000`) и уступка приоритета подписей (`TelegramService.cs`)**:
+   - Введён общий подсчёт `GetWriteHourlyStats(now)` поверх `_sendHourlyWindow` и `_captionHourlyWindow` с порогом включения превентивного замедления `> 1 500` и гистерезисом снятия `<= 1 470` (раздельные списки меток `SendTimestampsUtc` и `CaptionTimestampsUtc` в `rate_state.json` сохранены).
+   - Оба метода (`WaitForUploadPreventivePacingAsync` и `EnsureCaptionPacingDelayAsync`) принимают решение о замедлении по сумме `Send + Edit`; в `EnsureCaptionPacingDelayAsync` при превышении `1 500` и наличии активных выгрузок (`_activeUploadPipelineCount > 0 || _pendingUploadsCount > 0`) фоновая очередь подписей дополнительно уступает квоту отправке файлов (`Math.Min(40000, Math.Max(5000, hourlyPreventiveMs * 2))`).
+2. **Отказ от первичного `EditMessage` (`ID:`) при загрузке новых файлов (`TelegramService.cs`)**:
+   - В `UploadFileAsync` и `UploadMultiPartFileAsync` удалена постановка первичного `PendingCaptionUpdate` после отправки файла/частей: в момент создания сообщение сразу получает каноническую подпись `🟢 /путь #latest` без второго запроса `EditMessage`.
+   - Запись `ID: <messageId>` сохранена для всех последующих обновлений подписи (переименование, перенос, удаление в `.Trash`, форвардинг и миграция каналов).
+3. **Изоляция `FloodWaitScope.Forward` и отдельное часовое окно `1 200 / 1 600` (`TelegramService.cs`)**:
+   - Добавлен отдельный контур `FloodWaitScope.Forward`, узкие счётчики `_activeForwardRequestCount` (`BeginForwardRpc`/`EndForwardRpc`), отдельные поля ожидания/пейсинга (`_forwardFloodWaitUntilUtc`, `_forwardHardStopUntilUtc`, `_nextForwardAllowedSendUtc`, `_forwardPacingLock`) и окно `_forwardHourlyWindow` (порог замедления `1 200`, гистерезис снятия `1 170`, ориентир лимита `1 600`, сохранение `ForwardTimestampsUtc` в `rate_state.json`).
+   - `HandleWTelegramLog`, `LoadPersistedFloodState`, `ClearPersistedFloodStateIfExpired`, `GetBannerPriority` и `RecordFloodStateAndPersist` полностью изолируют `Forward` от `Upload`, `Download`, `Caption` и `Background` (включая `DatabaseBackupService`).
+   - `ProcessChannelMigrationsAsync` переведён на `EnsureForwardFloodWaitDelayAsync`, `EnsureForwardPacingDelayAsync` и `WaitForForwardPreventivePacingAsync(..., notifyUi: false)` с ожиданием разблокировки в фоне.
+4. **Вариант 2 (`Forward HardStop > 60 сек`) и защита целостности узлов в `WinFspServer.cs` + `TrayProgressOverlay.cs`**:
+   - При `FLOOD_WAIT > 60` сек на `Messages_ForwardMessages` (включая превью и дочерние части в `ForwardFileAsync`) срабатывает `RegisterForwardFloodWait` -> `ThrowIfForwardHardStopped`, пробрасывающий исключение вверх без сна на 50+ минут.
+   - В `WinFspServer` добавлен `TryRejectForwardOnHardStop` (`NT_STATUS_DEVICE_NOT_READY`); в `Create` и `Overwrite` разрешение `ResolveFileSource` перенесено **до** проверки `HardStop` и **до** обнуления `node.Size = 0` в `Overwrite`, чтобы: (а) `Forward HardStop` отклонял только `VirtualCopy`, а `Upload HardStop` не блокировал обычное/виртуальное друг другом, (б) уже существующий файл не занулялся при отказе, и (в) `Write`, `SetFileSize` и `Flush` отслеживали `ForwardTask.IsFaulted` и активный `ForwardHardStop` с откатом через `AbortWriteContextOnHardStop` (Проводник показывает «Повторить / Пропустить / Отмена» без тихой потери файлов).
+   - В `TrayProgressOverlay` добавлены отдельные заголовки/тексты для `FloodWaitScope.Forward` (`"КОПИРОВАНИЕ ОСТАНОВЛЕНО • FLOOD_WAIT"`, `"ПАУЗА ПЕРЕСЫЛКИ • FLOOD_WAIT"`) и `UploadRateLimitState.IsForward` (`"КОПИРОВАНИЕ • ЗАМЕДЛЕНИЕ (N/1600)"`, `"много пересылок за час"`), а `HasActiveHardStopForScope` изолирует блокировки между `Upload` и `Forward`.
+
+
+

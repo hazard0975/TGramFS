@@ -339,6 +339,7 @@ namespace TGramFS.UI
             {
                 FloodWaitScope.Download => 3,
                 FloodWaitScope.Upload => 3,
+                FloodWaitScope.Forward => 2,
                 FloodWaitScope.General => 2,
                 FloodWaitScope.Background => 1,
                 FloodWaitScope.Caption => 0,
@@ -429,6 +430,11 @@ namespace TGramFS.UI
             return _activeFloods.Values.Any(s => s.IsUploadStopped && s.WaitUntilUtc > nowUtc);
         }
 
+        private bool HasActiveHardStopForScope(FloodWaitScope scope, DateTime nowUtc)
+        {
+            return _activeFloods.TryGetValue(scope, out var slot) && slot.IsUploadStopped && slot.WaitUntilUtc > nowUtc;
+        }
+
         public void ShowFloodWait(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope floodScope = FloodWaitScope.General, int? initialSeconds = null)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
@@ -446,7 +452,7 @@ namespace TGramFS.UI
             }
 
             bool isNonBlockingBackgroundScope = !isUploadStopped && (floodScope == FloodWaitScope.Caption || floodScope == FloodWaitScope.Background);
-            bool effectiveDownload = (floodScope == FloodWaitScope.Download || isDownload) && !isUploadStopped && !isNonBlockingBackgroundScope;
+            bool effectiveDownload = (floodScope == FloodWaitScope.Download || isDownload) && !isUploadStopped && !isNonBlockingBackgroundScope && floodScope != FloodWaitScope.Forward;
             var candidateUntil = now.AddSeconds(waitSeconds);
 
             int currentDisplayedPriority = -1;
@@ -593,7 +599,8 @@ namespace TGramFS.UI
 
             if (state.IsWaitingNow && state.WaitUntilUtc.HasValue)
             {
-                if (HasActiveUploadHardStop(now))
+                var stopScope = state.IsForward ? FloodWaitScope.Forward : FloodWaitScope.Upload;
+                if (HasActiveHardStopForScope(stopScope, now))
                 {
                     return;
                 }
@@ -706,11 +713,12 @@ namespace TGramFS.UI
                         _isMetadata = false;
                         _isFinalizing = false;
                         _currentFileName = wasStopped
-                            ? "Отправка снова доступна ✔"
+                            ? (finishedScope == FloodWaitScope.Forward ? "Копирование снова доступно ✔" : "Отправка снова доступна ✔")
                             : finishedScope switch
                             {
                                 FloodWaitScope.Caption => "Обновление подписей возобновлено ✔",
                                 FloodWaitScope.Background => "Фоновые операции возобновлены ✔",
+                                FloodWaitScope.Forward => "Пересылка снова доступна ✔",
                                 FloodWaitScope.Download => "Скачивание снова доступно ✔",
                                 _ => "Пауза FLOOD_WAIT завершена ✔"
                             };
@@ -777,7 +785,9 @@ namespace TGramFS.UI
 
             if (_activeFloods.Count > 0)
             {
-                bool hardStopActive = HasActiveUploadHardStop(now);
+                bool hardStopActive = direction == TransferDirection.Download
+                    ? HasActiveUploadHardStop(now)
+                    : HasActiveHardStopForScope(FloodWaitScope.Upload, now);
                 if (hardStopActive)
                 {
                     _currentBytes = Math.Max(_currentBytes, current);
@@ -1312,6 +1322,7 @@ namespace TGramFS.UI
                                              !_isFloodRecovered &&
                                              _direction == TransferDirection.Upload &&
                                              _uploadRateWarning != null &&
+                                             !_uploadRateWarning.IsForward &&
                                              _uploadRateWarning.DelayMs > 0;
 
             // 1. Скругленный контур и фон
@@ -1376,7 +1387,9 @@ namespace TGramFS.UI
                 {
                     if (activeFloodSlot.IsUploadStopped)
                     {
-                        header = "ОТПРАВКА ОСТАНОВЛЕНА • FLOOD_WAIT";
+                        header = activeFloodSlot.Scope == FloodWaitScope.Forward
+                            ? "КОПИРОВАНИЕ ОСТАНОВЛЕНО • FLOOD_WAIT"
+                            : "ОТПРАВКА ОСТАНОВЛЕНА • FLOOD_WAIT";
                     }
                     else
                     {
@@ -1384,6 +1397,7 @@ namespace TGramFS.UI
                         {
                             FloodWaitScope.Caption => "ПАУЗА ПОДПИСЕЙ • FLOOD_WAIT",
                             FloodWaitScope.Background => "ПАУЗА ФОНОВЫХ ОПЕРАЦИЙ • FLOOD_WAIT",
+                            FloodWaitScope.Forward => "ПАУЗА ПЕРЕСЫЛКИ • FLOOD_WAIT",
                             FloodWaitScope.Download => "ПАУЗА СКАЧИВАНИЯ • FLOOD_WAIT",
                             _ => activeFloodSlot.IsDownload ? "ПАУЗА СКАЧИВАНИЯ • FLOOD_WAIT" : "ПАУЗА ПЕРЕДАЧИ • FLOOD_WAIT"
                         };
@@ -1396,9 +1410,10 @@ namespace TGramFS.UI
                 }
                 else if (isRateWaitVisible && _uploadRateWarning != null)
                 {
+                    string rateActionTitle = _uploadRateWarning.IsForward ? "КОПИРОВАНИЕ" : "ОТПРАВКА";
                     header = _queueCount > 1
-                        ? $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
-                        : $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})";
+                        ? $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
+                        : $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})";
                 }
                 else if (isCaptionNoticeVisible && _captionRateNotice != null)
                 {
@@ -1674,7 +1689,8 @@ namespace TGramFS.UI
                             ? $" • Спад через {Math.Max(1, (int)Math.Ceiling(decaySec / 60.0))} мин"
                             : $" • Спад через {decaySec} сек";
                     }
-                    stats = $"Пауза {secLeft} сек (много файлов за час){decayPart}";
+                    string rateTargetLabel = _uploadRateWarning.IsForward ? "много пересылок за час" : "много файлов за час";
+                    stats = $"Пауза {secLeft} сек ({rateTargetLabel}){decayPart}";
                 }
                 else if (isCaptionNoticeVisible && _captionRateNotice != null)
                 {

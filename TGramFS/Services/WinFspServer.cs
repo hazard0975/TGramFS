@@ -816,6 +816,7 @@ namespace TGramFS.Services
         private const int NT_STATUS_NETWORK_UNREACHABLE = unchecked((int)0xC000023C);
 
         private static long _lastHardStopWinFspLogTicks = 0;
+        private static long _lastForwardHardStopWinFspLogTicks = 0;
 
         private bool TryRejectUploadOnHardStop(string virtualPathOrName, string fileName, out int ntStatus)
         {
@@ -828,6 +829,25 @@ namespace TGramFS.Services
                 {
                     AppLogger.Warn("WinFsp", $"[Upload HardStop] Отклонена запись '{virtualPathOrName}' (NT_STATUS_DEVICE_NOT_READY): активен FLOOD_WAIT Telegram (осталось {remainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
                     _telegramService.TryGetUploadHardStop(out _, out _, fileName, notifyBanner: true);
+                }
+                ntStatus = NT_STATUS_DEVICE_NOT_READY;
+                return true;
+            }
+            ntStatus = STATUS_SUCCESS;
+            return false;
+        }
+
+        private bool TryRejectForwardOnHardStop(string virtualPathOrName, string fileName, out int ntStatus)
+        {
+            if (_telegramService.TryGetForwardHardStop(out int remainingSec, out DateTime hardStopUntilUtc, fileName, notifyBanner: false))
+            {
+                long nowTicks = DateTime.UtcNow.Ticks;
+                long prevTicks = Interlocked.Read(ref _lastForwardHardStopWinFspLogTicks);
+                if (nowTicks - prevTicks >= TimeSpan.TicksPerSecond * 2 &&
+                    Interlocked.CompareExchange(ref _lastForwardHardStopWinFspLogTicks, nowTicks, prevTicks) == prevTicks)
+                {
+                    AppLogger.Warn("WinFsp", $"[Forward HardStop] Отклонено виртуальное копирование '{virtualPathOrName}' (NT_STATUS_DEVICE_NOT_READY): активен FLOOD_WAIT пересылки Telegram (осталось {remainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
+                    _telegramService.TryGetForwardHardStop(out _, out _, fileName, notifyBanner: true);
                 }
                 ntStatus = NT_STATUS_DEVICE_NOT_READY;
                 return true;
@@ -913,6 +933,8 @@ namespace TGramFS.Services
             try { ctx.PipeStream?.Dispose(); } catch { }
             ctx.PipeStream = null;
             ctx.UploadTask = null;
+            ctx.ForwardTask = null;
+            ctx.VirtualSourceNode = null;
             ctx.IsUploadStarted = false;
 
             try { ctx.SmallFileBuffer?.Dispose(); } catch { }
@@ -1303,15 +1325,6 @@ namespace TGramFS.Services
             }
             else
             {
-                if (TryRejectUploadOnHardStop(cleanPath, itemName, out int hardStopStatus))
-                {
-                    fileNode = null!;
-                    fileDesc = null!;
-                    fileInfo = default;
-                    normalizedName = null!;
-                    return hardStopStatus;
-                }
-
                 int initialFileAttrs = (fileAttributes != 0 && fileAttributes != unchecked((uint)-1))
                     ? (int)SanitizeFileAttributes(false, fileAttributes)
                     : 0;
@@ -1320,6 +1333,16 @@ namespace TGramFS.Services
                 var (virtualSource, originalSource) = ResolveFileSource(itemName, cleanPath, callerPid, _repository, expectedSize);
                 if (virtualSource != null)
                 {
+                    if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0 &&
+                        TryRejectForwardOnHardStop(cleanPath, itemName, out int fwdHardStopStatus))
+                    {
+                        fileNode = null!;
+                        fileDesc = null!;
+                        fileInfo = default;
+                        normalizedName = null!;
+                        return fwdHardStopStatus;
+                    }
+
                     AppLogger.Info("WinFsp", $"[VirtualCopy] Обнаружен исходный виртуальный файл для '{cleanPath}': ID {virtualSource.Id} ('{virtualSource.Name}'), размер: {AppLogger.FormatSizeDetailed(virtualSource.Size)}, MsgId: {virtualSource.TgMessageId?.ToString() ?? "null"}.");
 
                     int tempVirtualId = Interlocked.Decrement(ref _nextTempNodeId);
@@ -1376,7 +1399,8 @@ namespace TGramFS.Services
                             vNode.Id,
                             includePreview: includePreview,
                             enableCaptions: enableCaptions,
-                            cancellationToken: fwdToken
+                            cancellationToken: fwdToken,
+                            displayFileName: itemName
                         ));
                     }
 
@@ -1386,6 +1410,15 @@ namespace TGramFS.Services
                     normalizedName = fileName;
                     AppLogger.Info("WinFsp", $"Создан файл виртуальной копии (в памяти): '{cleanPath}' (размер: {AppLogger.FormatSizeDetailed(virtualSource.Size)})");
                     return STATUS_SUCCESS;
+                }
+
+                if (TryRejectUploadOnHardStop(cleanPath, itemName, out int hardStopStatus))
+                {
+                    fileNode = null!;
+                    fileDesc = null!;
+                    fileInfo = default;
+                    normalizedName = null!;
+                    return hardStopStatus;
                 }
 
                 int tempNodeId = Interlocked.Decrement(ref _nextTempNodeId);
@@ -1442,11 +1475,6 @@ namespace TGramFS.Services
                 FillFileInfo(node, out fileInfo);
                 return NT_STATUS_ACCESS_DENIED;
             }
-            if (!node.IsDir && TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
-            {
-                FillFileInfo(node, out fileInfo);
-                return hardStopStatus;
-            }
             long prevSize = node.Size;
 
             int overwritePid = 0;
@@ -1468,6 +1496,29 @@ namespace TGramFS.Services
                 AppLogger.Info("WinFsp", $"[VirtualCopy Pass2 Overwrite] Сохранен проброс второго прохода для '{node.Name}' (ID {node.Id}, {AppLogger.FormatSizeDetailed(targetPassSize)}, alloc={allocationSize}).");
                 FillFileInfo(node, out fileInfo);
                 return STATUS_SUCCESS;
+            }
+
+            long plannedTargetSize = allocationSize > 0 ? (long)allocationSize : -1;
+            string fullNodePath = _repository.GetNodeFullPath(node.Id);
+            ClearPendingTwoPassOverwrite(!string.IsNullOrWhiteSpace(ctx.VirtualPath) ? ctx.VirtualPath : fullNodePath);
+            var (virtualSource, originalSource) = ResolveFileSource(node.Name, fullNodePath, effectivePid, _repository, plannedTargetSize);
+
+            if (!node.IsDir)
+            {
+                if (virtualSource != null)
+                {
+                    if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0 &&
+                        TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
+                    {
+                        FillFileInfo(node, out fileInfo);
+                        return fwdHardStopStatus;
+                    }
+                }
+                else if (TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
+                {
+                    FillFileInfo(node, out fileInfo);
+                    return hardStopStatus;
+                }
             }
 
             if (!ctx.IsOverwritePending)
@@ -1493,17 +1544,14 @@ namespace TGramFS.Services
             ctx.Dispose();
             ctx.IsModified = true;
             ctx.ExplicitTruncateToZero = false;
-            ctx.KnownTargetSize = allocationSize > 0 ? (long)allocationSize : -1;
+            ctx.KnownTargetSize = plannedTargetSize;
             ctx.TotalBytesWritten = 0;
             ctx.IsUploadStarted = false;
             ctx.PipeStream = null;
             ctx.UploadTask = null;
             ctx.UploadCts = null;
 
-            string fullNodePath = _repository.GetNodeFullPath(node.Id);
-            ClearPendingTwoPassOverwrite(!string.IsNullOrWhiteSpace(ctx.VirtualPath) ? ctx.VirtualPath : fullNodePath);
             AppLogger.Debug("WinFsp", $"[Overwrite] Перезапись '{node.Name}' (ID {node.Id}, prevSize={prevSize}, alloc={allocationSize}, pid={effectivePid}).");
-            var (virtualSource, originalSource) = ResolveFileSource(node.Name, fullNodePath, effectivePid, _repository, ctx.KnownTargetSize);
             if (virtualSource != null)
             {
                 ctx.VirtualSourceNode = virtualSource;
@@ -1536,7 +1584,8 @@ namespace TGramFS.Services
                         node.Id,
                         includePreview: includePreview,
                         enableCaptions: enableCaptions,
-                        cancellationToken: fwdToken
+                        cancellationToken: fwdToken,
+                        displayFileName: node.Name
                     ));
                 }
             }
@@ -1589,6 +1638,26 @@ namespace TGramFS.Services
 
             if (ctx.VirtualSourceNode != null || ctx.IsVirtualCopyPassThrough)
             {
+                if (!ctx.IsVirtualCopyPassThrough && ctx.ForwardTask != null)
+                {
+                    if (ctx.ForwardTask.IsFaulted)
+                    {
+                        bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
+                        AbortWriteContextOnHardStop(node, ctx, node.Name);
+                        bytesTransferred = 0;
+                        FillFileInfo(node, out fileInfo);
+                        return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
+                    }
+
+                    if (!ctx.ForwardTask.IsCompleted && TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
+                    {
+                        AbortWriteContextOnHardStop(node, ctx, node.Name);
+                        bytesTransferred = 0;
+                        FillFileInfo(node, out fileInfo);
+                        return fwdHardStopStatus;
+                    }
+                }
+
                 // Это виртуальный клон (или второй проход мелкого виртуального клона)!
                 // Данные уже скопированы через Telegram ForwardMessages на сервере;
                 // Проводник пишет считанные байты, мы их подтверждаем без повторной сетевой передачи!
@@ -1797,6 +1866,29 @@ namespace TGramFS.Services
             }
             if (!setAllocationSize &&
                 !node.IsDir &&
+                !ctx.IsVirtualCopyPassThrough &&
+                ctx.VirtualSourceNode != null &&
+                ctx.ForwardTask != null)
+            {
+                if (ctx.ForwardTask.IsFaulted)
+                {
+                    bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
+                    AbortWriteContextOnHardStop(node, ctx, node.Name);
+                    FillFileInfo(node, out fileInfo);
+                    return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
+                }
+
+                if (!ctx.ForwardTask.IsCompleted &&
+                    TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
+                {
+                    AbortWriteContextOnHardStop(node, ctx, node.Name);
+                    FillFileInfo(node, out fileInfo);
+                    return fwdHardStopStatus;
+                }
+            }
+
+            if (!setAllocationSize &&
+                !node.IsDir &&
                 newSize > 1 &&
                 !ctx.IsUploadStarted &&
                 ctx.VirtualSourceNode == null &&
@@ -1868,13 +1960,33 @@ namespace TGramFS.Services
                 ctx.IsModified &&
                 !ctx.IsVirtualSystemFile &&
                 !node.IsDir &&
-                ctx.VirtualSourceNode == null &&
-                !ctx.IsVirtualCopyPassThrough &&
-                TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
+                !ctx.IsVirtualCopyPassThrough)
             {
-                AbortWriteContextOnHardStop(node, ctx, node.Name);
-                FillFileInfo(node, out fileInfo);
-                return hardStopStatus;
+                if (ctx.VirtualSourceNode != null && ctx.ForwardTask != null)
+                {
+                    if (ctx.ForwardTask.IsFaulted)
+                    {
+                        bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
+                        AbortWriteContextOnHardStop(node, ctx, node.Name);
+                        FillFileInfo(node, out fileInfo);
+                        return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
+                    }
+
+                    if (!ctx.ForwardTask.IsCompleted &&
+                        TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
+                    {
+                        AbortWriteContextOnHardStop(node, ctx, node.Name);
+                        FillFileInfo(node, out fileInfo);
+                        return fwdHardStopStatus;
+                    }
+                }
+                else if (ctx.VirtualSourceNode == null &&
+                         TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
+                {
+                    AbortWriteContextOnHardStop(node, ctx, node.Name);
+                    FillFileInfo(node, out fileInfo);
+                    return hardStopStatus;
+                }
             }
 
             FillFileInfo(node, out fileInfo);
@@ -2513,6 +2625,22 @@ namespace TGramFS.Services
                                     _activeUploadNodes.TryRemove(cleanFilePath, out _);
                                     AppLogger.Warn("WinFsp", $"[VirtualCopy] Форвардинг для '{nodeName}' вернул null. Возможно, исходное сообщение удалено из Telegram.");
                                 }
+                            }
+                            catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                            {
+                                UnregisterActiveVirtualCopy(prevActiveTargetId);
+                                ctx.OwnsActiveVirtualCopy = false;
+                                ctx.RestorePreOverwriteState();
+                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                                AppLogger.Warn("WinFsp", $"[VirtualCopy] Пересылка '{nodeName}' прервана из-за FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек). Файл не записан.");
+                            }
+                            catch (InvalidOperationException invEx) when (_telegramService.TryGetForwardHardStop(out _, out _, nodeName, notifyBanner: false))
+                            {
+                                UnregisterActiveVirtualCopy(prevActiveTargetId);
+                                ctx.OwnsActiveVirtualCopy = false;
+                                ctx.RestorePreOverwriteState();
+                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                                AppLogger.Warn("WinFsp", $"[VirtualCopy] {invEx.Message}");
                             }
                             catch (Exception ex)
                             {
