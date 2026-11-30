@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 using TGramFS.Services;
 
@@ -9,6 +11,11 @@ namespace TGramFS.Database
     {
         private readonly string _dbPath;
         private readonly string _connectionString;
+        private long _databaseGeneration = 0;
+        private static readonly ConditionalWeakTable<object, object> _configuredHandles = new();
+        private static readonly object _configuredSentinel = new();
+
+        public long DatabaseGeneration => Interlocked.Read(ref _databaseGeneration);
 
         public DatabaseManager(string? dbPath = null)
         {
@@ -34,6 +41,7 @@ namespace TGramFS.Database
                 EnsureSchemaColumns(connection);
                 SeedSystemFolders(connection);
             }
+            Interlocked.Increment(ref _databaseGeneration);
         }
 
         private void EnsureSchemaColumns(SqliteConnection connection)
@@ -74,7 +82,7 @@ namespace TGramFS.Database
                     alterAttrCmd.ExecuteNonQuery();
                 }
 
-                // Гарантируем наличие таблицы node_parts и ее индекса
+                // Гарантируем наличие таблицы node_parts и ее индекса, а также составного индекса узлов
                 using var nodePartsCmd = connection.CreateCommand();
                 nodePartsCmd.CommandText = @"
                     CREATE TABLE IF NOT EXISTS node_parts (
@@ -89,6 +97,8 @@ namespace TGramFS.Database
                         UNIQUE(node_id, part_index)
                     );
                     CREATE INDEX IF NOT EXISTS idx_node_parts_node ON node_parts(node_id);
+                    CREATE INDEX IF NOT EXISTS idx_nodes_tg_message_id ON nodes(tg_message_id);
+                    CREATE INDEX IF NOT EXISTS idx_nodes_parent_trash_name ON nodes(parent_id, in_trash, name COLLATE NOCASE);
                 ";
                 nodePartsCmd.ExecuteNonQuery();
             }
@@ -181,6 +191,7 @@ CREATE INDEX IF NOT EXISTS idx_nodes_parent_id ON nodes(parent_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(name);
 CREATE INDEX IF NOT EXISTS idx_nodes_in_trash ON nodes(in_trash);
 CREATE INDEX IF NOT EXISTS idx_nodes_tg_message_id ON nodes(tg_message_id);
+CREATE INDEX IF NOT EXISTS idx_nodes_parent_trash_name ON nodes(parent_id, in_trash, name COLLATE NOCASE);
 
 CREATE TABLE IF NOT EXISTS pending_channel_migrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -676,7 +687,35 @@ CREATE INDEX IF NOT EXISTS idx_node_parts_node ON node_parts(node_id);
         {
             var connection = new SqliteConnection(_connectionString);
             connection.Open();
+            ConfigureConnectionPragmasOnce(connection);
             return connection;
+        }
+
+        private static void ConfigureConnectionPragmasOnce(SqliteConnection connection)
+        {
+            var handle = connection.Handle;
+            if (handle == null || _configuredHandles.TryGetValue(handle, out _))
+            {
+                return;
+            }
+
+            try
+            {
+                using var pragmaCmd = connection.CreateCommand();
+                pragmaCmd.CommandText = @"
+                    PRAGMA synchronous=NORMAL;
+                    PRAGMA temp_store=MEMORY;
+                    PRAGMA cache_size=-16384;
+                    PRAGMA mmap_size=134217728;
+                    PRAGMA busy_timeout=5000;
+                ";
+                pragmaCmd.ExecuteNonQuery();
+                _configuredHandles.AddOrUpdate(handle, _configuredSentinel);
+            }
+            catch
+            {
+                // Не блокируем открытие соединения при ошибке PRAGMA
+            }
         }
     }
 }

@@ -12,6 +12,16 @@ namespace TGramFS.Database
     public class NodeRepository
     {
         private readonly DatabaseManager _dbManager;
+        private readonly object _sysCacheLock = new object();
+        private long _cachedSysGeneration = -1;
+        private Node? _cachedRootNode;
+        private Node? _cachedTrashNode;
+
+        private static readonly string[] FastDateFormats =
+        {
+            "yyyy-MM-dd HH:mm:ss.fff",
+            "yyyy-MM-dd HH:mm:ss"
+        };
 
         public static string FormatDateTime(DateTime dt) => dt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
@@ -20,12 +30,51 @@ namespace TGramFS.Database
             if (val == null || val == DBNull.Value) return DateTime.UtcNow;
             if (val is DateTime dt) return DateTime.SpecifyKind(dt, DateTimeKind.Utc);
             string str = val.ToString()!;
+            if (DateTime.TryParseExact(str, FastDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var exactParsed))
+            {
+                return DateTime.SpecifyKind(exactParsed, DateTimeKind.Utc);
+            }
             if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
             {
                 return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
             }
             return DateTime.SpecifyKind(Convert.ToDateTime(val), DateTimeKind.Utc);
         }
+
+        private static DateTime ParseDateTimeString(string? str)
+        {
+            if (string.IsNullOrEmpty(str)) return DateTime.UtcNow;
+            if (DateTime.TryParseExact(str, FastDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var exactParsed))
+            {
+                return DateTime.SpecifyKind(exactParsed, DateTimeKind.Utc);
+            }
+            if (DateTime.TryParse(str, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+            {
+                return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            }
+            return DateTime.UtcNow;
+        }
+
+        private static Node CloneNode(Node source) => new Node
+        {
+            Id = source.Id,
+            ParentId = source.ParentId,
+            OriginalNodeId = source.OriginalNodeId,
+            Name = source.Name,
+            IsDir = source.IsDir,
+            Version = source.Version,
+            InTrash = source.InTrash,
+            TgMessageId = source.TgMessageId,
+            TgPreviewMessageId = source.TgPreviewMessageId,
+            TgChannelId = source.TgChannelId,
+            Size = source.Size,
+            CreatedAt = source.CreatedAt,
+            UpdatedAt = source.UpdatedAt,
+            InlineData = source.InlineData,
+            FileAttributes = source.FileAttributes,
+            PhotoPreviewMode = source.PhotoPreviewMode,
+            CaptionMode = source.CaptionMode
+        };
 
         public NodeRepository(DatabaseManager dbManager)
         {
@@ -57,63 +106,118 @@ namespace TGramFS.Database
         /// </summary>
         public Node? GetRootNode()
         {
+            long gen = _dbManager.DatabaseGeneration;
+            lock (_sysCacheLock)
+            {
+                if (_cachedSysGeneration == gen && _cachedRootNode != null)
+                {
+                    return CloneNode(_cachedRootNode);
+                }
+            }
+
+            Node? root;
             using (var connection = _dbManager.GetConnection())
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "SELECT * FROM nodes WHERE parent_id IS NULL AND name = 'Root' LIMIT 1;";
-                return ReadNode(command);
+                root = ReadNode(command);
             }
+
+            if (root != null)
+            {
+                lock (_sysCacheLock)
+                {
+                    if (_cachedSysGeneration != gen)
+                    {
+                        _cachedTrashNode = null;
+                        _cachedSysGeneration = gen;
+                    }
+                    _cachedRootNode = root;
+                    return CloneNode(root);
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
         /// Выполняет поиск узла по пути, например "/Music/Track.mp3"
         /// </summary>
-        public Node? GetNodeByPath(string path)
+        public Node? GetNodeByPath(string path) => GetNodeByPathWithParent(path, out _);
+
+        /// <summary>
+        /// Выполняет поиск узла по пути за одно подключение к БД, а при промахе на последнем сегменте
+        /// возвращает найденный родительский узел через <paramref name="lastSegmentParent"/>.
+        /// </summary>
+        public Node? GetNodeByPathWithParent(string path, out Node? lastSegmentParent)
         {
+            lastSegmentParent = null;
             if (string.IsNullOrEmpty(path) || path == "/")
                 return GetRootNode();
 
             string[] parts = path.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return GetRootNode();
+
             Node? currentNode = GetRootNode();
+            if (currentNode == null)
+            {
+                AppLogger.Debug("NodeRepository", $"[GetNodeByPath NULL] Поиск пути '{path}' прерван: корневой узел равен null.");
+                return null;
+            }
+
             bool insideTrash = false;
 
-            foreach (var part in parts)
-            {
-                if (currentNode == null)
-                {
-                    AppLogger.Debug("NodeRepository", $"[GetNodeByPath NULL] Поиск пути '{path}' прерван: родительский узел равен null на элементе '{part}'.");
-                    return null;
-                }
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT * FROM nodes WHERE parent_id = @parentId AND name = @name COLLATE NOCASE AND in_trash = @inTrash LIMIT 1;";
+            var pParentId = command.Parameters.Add("@parentId", SqliteType.Integer);
+            var pName = command.Parameters.Add("@name", SqliteType.Text);
+            var pInTrash = command.Parameters.Add("@inTrash", SqliteType.Integer);
 
-                if (!insideTrash && part.Equals(".Trash", StringComparison.OrdinalIgnoreCase) && currentNode.ParentId == null)
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                Node prevNode = currentNode;
+
+                if (!insideTrash && i == 0 && part.Equals(".Trash", StringComparison.OrdinalIgnoreCase) && currentNode.ParentId == null)
                 {
-                    int rootId = currentNode.Id;
-                    using (var connection = _dbManager.GetConnection())
-                    using (var command = connection.CreateCommand())
+                    if (TryGetCachedTrashNode(out var cachedTrash))
                     {
-                        command.CommandText = "SELECT * FROM nodes WHERE parent_id = @parentId AND name = @name COLLATE NOCASE AND in_trash = 0 LIMIT 1;";
-                        command.Parameters.AddWithValue("@parentId", rootId);
-                        command.Parameters.AddWithValue("@name", part);
-                        currentNode = ReadNode(command);
+                        currentNode = cachedTrash;
+                        insideTrash = true;
+                        continue;
                     }
+
+                    int rootId = currentNode.Id;
+                    pParentId.Value = rootId;
+                    pName.Value = part;
+                    pInTrash.Value = 0;
+                    currentNode = ReadNode(command);
                     if (currentNode == null)
                     {
                         AppLogger.Warn("NodeRepository", $"[GetNodeByPath NOT FOUND] Не найдена системная корзина '.Trash' в корне (Root ID={rootId}).");
+                        if (i == parts.Length - 1) lastSegmentParent = prevNode;
+                        return null;
                     }
+                    CacheTrashNode(currentNode);
                     insideTrash = true;
                     continue;
                 }
 
-                int expectedInTrash = insideTrash ? 1 : 0;
-                int parentIdForSearch = currentNode.Id;
-                using (var connection = _dbManager.GetConnection())
-                using (var command = connection.CreateCommand())
+                pParentId.Value = currentNode.Id;
+                pName.Value = part;
+                pInTrash.Value = insideTrash ? 1 : 0;
+                currentNode = ReadNode(command);
+
+                if (currentNode == null)
                 {
-                    command.CommandText = "SELECT * FROM nodes WHERE parent_id = @parentId AND name = @name COLLATE NOCASE AND in_trash = @inTrash LIMIT 1;";
-                    command.Parameters.AddWithValue("@parentId", parentIdForSearch);
-                    command.Parameters.AddWithValue("@name", part);
-                    command.Parameters.AddWithValue("@inTrash", expectedInTrash);
-                    currentNode = ReadNode(command);
+                    if (i == parts.Length - 1)
+                    {
+                        lastSegmentParent = prevNode;
+                    }
+                    AppLogger.Debug("NodeRepository", $"[GetNodeByPath NULL] Поиск пути '{path}' прерван: не найден элемент '{part}' (ParentId={prevNode.Id}).");
+                    return null;
                 }
             }
 
@@ -239,31 +343,37 @@ namespace TGramFS.Database
         /// </summary>
         public bool IsNodeInTrash(int nodeId)
         {
+            var root = GetRootNode();
+            int rootId = root?.Id ?? 1;
+            if (nodeId == rootId) return false;
+
             var trash = EnsureTrashFolder();
             if (nodeId == trash.Id) return true;
 
-            using (var connection = _dbManager.GetConnection())
-            {
-                int currentId = nodeId;
-                while (currentId > 0)
-                {
-                    if (currentId == trash.Id) return true;
-                    using (var cmd = connection.CreateCommand())
-                    {
-                        cmd.CommandText = "SELECT parent_id, in_trash FROM nodes WHERE id = @id LIMIT 1;";
-                        cmd.Parameters.AddWithValue("@id", currentId);
-                        using (var reader = cmd.ExecuteReader())
-                        {
-                            if (!reader.Read()) return false;
-                            bool isDel = Convert.ToInt32(reader["in_trash"]) == 1;
-                            if (isDel) return true;
-                            if (reader.IsDBNull(0)) return false;
-                            currentId = Convert.ToInt32(reader["parent_id"]);
-                        }
-                    }
-                }
-            }
-            return false;
+            using var connection = _dbManager.GetConnection();
+            return IsNodeInTrashInternal(connection, nodeId, rootId, trash.Id);
+        }
+
+        private static bool IsNodeInTrashInternal(SqliteConnection connection, int nodeId, int rootId, int trashId)
+        {
+            if (nodeId == rootId) return false;
+            if (nodeId == trashId) return true;
+
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = @"
+                WITH RECURSIVE anc(id, parent_id, in_trash, depth) AS (
+                    SELECT id, parent_id, in_trash, 0 FROM nodes WHERE id = @nodeId
+                    UNION ALL
+                    SELECT n.id, n.parent_id, n.in_trash, a.depth + 1
+                    FROM nodes n
+                    JOIN anc a ON n.id = a.parent_id
+                    WHERE a.in_trash = 0 AND a.id != @trashId AND a.id != @rootId AND a.parent_id IS NOT NULL AND a.depth < 128
+                )
+                SELECT 1 FROM anc WHERE in_trash = 1 OR id = @trashId LIMIT 1;";
+            cmd.Parameters.AddWithValue("@nodeId", nodeId);
+            cmd.Parameters.AddWithValue("@trashId", trashId);
+            cmd.Parameters.AddWithValue("@rootId", rootId);
+            return cmd.ExecuteScalar() != null;
         }
 
         /// <summary>
@@ -391,26 +501,43 @@ namespace TGramFS.Database
         public List<Node> GetChildren(int parentId)
         {
             var children = new List<Node>();
-            bool isTrash = IsNodeInTrash(parentId);
+            var root = GetRootNode();
+            int rootId = root?.Id ?? 1;
+            var trash = EnsureTrashFolder();
 
             using (var connection = _dbManager.GetConnection())
-            using (var command = connection.CreateCommand())
             {
-                if (isTrash)
+                bool isTrash;
+                if (parentId == rootId)
                 {
-                    command.CommandText = "SELECT * FROM nodes WHERE parent_id = @parentId AND in_trash = 1;";
+                    isTrash = false;
+                }
+                else if (parentId == trash.Id)
+                {
+                    isTrash = true;
                 }
                 else
                 {
-                    command.CommandText = "SELECT * FROM nodes WHERE parent_id = @parentId AND in_trash = 0;";
+                    isTrash = IsNodeInTrashInternal(connection, parentId, rootId, trash.Id);
                 }
-                command.Parameters.AddWithValue("@parentId", parentId);
-                
-                using (var reader = command.ExecuteReader())
+
+                using (var command = connection.CreateCommand())
                 {
-                    while (reader.Read())
+                    command.CommandText = isTrash
+                        ? "SELECT * FROM nodes WHERE parent_id = @parentId AND in_trash = 1;"
+                        : "SELECT * FROM nodes WHERE parent_id = @parentId AND in_trash = 0;";
+                    command.Parameters.AddWithValue("@parentId", parentId);
+
+                    using (var reader = command.ExecuteReader())
                     {
-                        children.Add(MapReaderToNode(reader));
+                        if (reader.Read())
+                        {
+                            var ordinals = NodeColumnOrdinals.FromReader(reader);
+                            do
+                            {
+                                children.Add(MapReaderToNode(reader, in ordinals));
+                            } while (reader.Read());
+                        }
                     }
                 }
             }
@@ -2070,8 +2197,42 @@ namespace TGramFS.Database
             }
         }
 
+        private bool TryGetCachedTrashNode(out Node trashNode)
+        {
+            long gen = _dbManager.DatabaseGeneration;
+            lock (_sysCacheLock)
+            {
+                if (_cachedSysGeneration == gen && _cachedTrashNode != null)
+                {
+                    trashNode = CloneNode(_cachedTrashNode);
+                    return true;
+                }
+            }
+            trashNode = null!;
+            return false;
+        }
+
+        private void CacheTrashNode(Node trashNode)
+        {
+            long gen = _dbManager.DatabaseGeneration;
+            lock (_sysCacheLock)
+            {
+                if (_cachedSysGeneration != gen)
+                {
+                    _cachedRootNode = null;
+                    _cachedSysGeneration = gen;
+                }
+                _cachedTrashNode = CloneNode(trashNode);
+            }
+        }
+
         private Node EnsureTrashFolder()
         {
+            if (TryGetCachedTrashNode(out var cachedTrash))
+            {
+                return cachedTrash;
+            }
+
             var root = GetRootNode() ?? throw new InvalidOperationException("Root node not found in database.");
             using (var connection = _dbManager.GetConnection())
             {
@@ -2080,7 +2241,11 @@ namespace TGramFS.Database
                     command.CommandText = "SELECT * FROM nodes WHERE parent_id = @rootId AND name = '.Trash' LIMIT 1;";
                     command.Parameters.AddWithValue("@rootId", root.Id);
                     var trashNode = ReadNode(command);
-                    if (trashNode != null) return trashNode;
+                    if (trashNode != null)
+                    {
+                        CacheTrashNode(trashNode);
+                        return trashNode;
+                    }
                 }
 
                 using (var insertCmd = connection.CreateCommand())
@@ -2094,9 +2259,55 @@ namespace TGramFS.Database
                 {
                     getCmd.CommandText = "SELECT * FROM nodes WHERE parent_id = @rootId AND name = '.Trash' LIMIT 1;";
                     getCmd.Parameters.AddWithValue("@rootId", root.Id);
-                    return ReadNode(getCmd) ?? throw new InvalidOperationException("Failed to retrieve created .Trash folder.");
+                    var created = ReadNode(getCmd) ?? throw new InvalidOperationException("Failed to retrieve created .Trash folder.");
+                    CacheTrashNode(created);
+                    return created;
                 }
             }
+        }
+
+        private readonly struct NodeColumnOrdinals
+        {
+            public readonly int Id;
+            public readonly int ParentId;
+            public readonly int OriginalNodeId;
+            public readonly int Name;
+            public readonly int IsDir;
+            public readonly int Version;
+            public readonly int InTrash;
+            public readonly int TgMessageId;
+            public readonly int TgPreviewMessageId;
+            public readonly int TgChannelId;
+            public readonly int Size;
+            public readonly int CreatedAt;
+            public readonly int UpdatedAt;
+            public readonly int InlineData;
+            public readonly int FileAttributes;
+            public readonly int PhotoPreviewMode;
+            public readonly int CaptionMode;
+
+            private NodeColumnOrdinals(SqliteDataReader r)
+            {
+                Id = r.GetOrdinal("id");
+                ParentId = r.GetOrdinal("parent_id");
+                OriginalNodeId = r.GetOrdinal("original_node_id");
+                Name = r.GetOrdinal("name");
+                IsDir = r.GetOrdinal("is_dir");
+                Version = r.GetOrdinal("version");
+                InTrash = r.GetOrdinal("in_trash");
+                TgMessageId = r.GetOrdinal("tg_message_id");
+                TgPreviewMessageId = r.GetOrdinal("tg_preview_message_id");
+                TgChannelId = r.GetOrdinal("tg_channel_id");
+                Size = r.GetOrdinal("size");
+                CreatedAt = r.GetOrdinal("created_at");
+                UpdatedAt = r.GetOrdinal("updated_at");
+                InlineData = r.GetOrdinal("inline_data");
+                FileAttributes = r.GetOrdinal("file_attributes");
+                PhotoPreviewMode = r.GetOrdinal("photo_preview_mode");
+                CaptionMode = r.GetOrdinal("caption_mode");
+            }
+
+            public static NodeColumnOrdinals FromReader(SqliteDataReader reader) => new(reader);
         }
 
         private Node? ReadNode(SqliteCommand command)
@@ -2105,7 +2316,8 @@ namespace TGramFS.Database
             {
                 if (reader.Read())
                 {
-                    return MapReaderToNode(reader);
+                    var ordinals = NodeColumnOrdinals.FromReader(reader);
+                    return MapReaderToNode(reader, in ordinals);
                 }
             }
             return null;
@@ -2113,28 +2325,32 @@ namespace TGramFS.Database
 
         private Node MapReaderToNode(SqliteDataReader reader)
         {
-            var node = new Node
-            {
-                Id = Convert.ToInt32(reader["id"]),
-                ParentId = reader["parent_id"] != DBNull.Value ? Convert.ToInt32(reader["parent_id"]) : (int?)null,
-                OriginalNodeId = reader["original_node_id"] != DBNull.Value ? Convert.ToInt32(reader["original_node_id"]) : (int?)null,
-                Name = Convert.ToString(reader["name"]) ?? string.Empty,
-                IsDir = Convert.ToInt32(reader["is_dir"]) == 1,
-                Version = Convert.ToInt32(reader["version"]),
-                InTrash = Convert.ToInt32(reader["in_trash"]) == 1,
-                TgMessageId = reader["tg_message_id"] != DBNull.Value ? Convert.ToInt32(reader["tg_message_id"]) : (int?)null,
-                TgPreviewMessageId = reader["tg_preview_message_id"] != DBNull.Value ? Convert.ToInt32(reader["tg_preview_message_id"]) : (int?)null,
-                TgChannelId = reader["tg_channel_id"] != DBNull.Value ? Convert.ToInt64(reader["tg_channel_id"]) : (long?)null,
-                Size = Convert.ToInt64(reader["size"]),
-                CreatedAt = ParseDateTime(reader["created_at"]),
-                UpdatedAt = ParseDateTime(reader["updated_at"]),
-                InlineData = reader["inline_data"] != DBNull.Value ? (byte[])reader["inline_data"] : null,
-                FileAttributes = reader["file_attributes"] != DBNull.Value ? Convert.ToInt32(reader["file_attributes"]) : 0,
-                PhotoPreviewMode = reader["photo_preview_mode"] != DBNull.Value ? Convert.ToInt32(reader["photo_preview_mode"]) : (int?)null,
-                CaptionMode = reader["caption_mode"] != DBNull.Value ? Convert.ToInt32(reader["caption_mode"]) : (int?)null
-            };
+            var ordinals = NodeColumnOrdinals.FromReader(reader);
+            return MapReaderToNode(reader, in ordinals);
+        }
 
-            return node;
+        private static Node MapReaderToNode(SqliteDataReader reader, in NodeColumnOrdinals o)
+        {
+            return new Node
+            {
+                Id = reader.GetInt32(o.Id),
+                ParentId = reader.IsDBNull(o.ParentId) ? null : reader.GetInt32(o.ParentId),
+                OriginalNodeId = reader.IsDBNull(o.OriginalNodeId) ? null : reader.GetInt32(o.OriginalNodeId),
+                Name = reader.IsDBNull(o.Name) ? string.Empty : reader.GetString(o.Name),
+                IsDir = reader.GetInt32(o.IsDir) == 1,
+                Version = reader.GetInt32(o.Version),
+                InTrash = reader.GetInt32(o.InTrash) == 1,
+                TgMessageId = reader.IsDBNull(o.TgMessageId) ? null : reader.GetInt32(o.TgMessageId),
+                TgPreviewMessageId = reader.IsDBNull(o.TgPreviewMessageId) ? null : reader.GetInt32(o.TgPreviewMessageId),
+                TgChannelId = reader.IsDBNull(o.TgChannelId) ? null : reader.GetInt64(o.TgChannelId),
+                Size = reader.GetInt64(o.Size),
+                CreatedAt = reader.IsDBNull(o.CreatedAt) ? DateTime.UtcNow : ParseDateTimeString(reader.GetString(o.CreatedAt)),
+                UpdatedAt = reader.IsDBNull(o.UpdatedAt) ? DateTime.UtcNow : ParseDateTimeString(reader.GetString(o.UpdatedAt)),
+                InlineData = reader.IsDBNull(o.InlineData) ? null : (byte[])reader.GetValue(o.InlineData),
+                FileAttributes = reader.IsDBNull(o.FileAttributes) ? 0 : reader.GetInt32(o.FileAttributes),
+                PhotoPreviewMode = reader.IsDBNull(o.PhotoPreviewMode) ? null : reader.GetInt32(o.PhotoPreviewMode),
+                CaptionMode = reader.IsDBNull(o.CaptionMode) ? null : reader.GetInt32(o.CaptionMode)
+            };
         }
 
         private long _cachedUsedBytes = 0;

@@ -271,6 +271,7 @@
 * Буферизация через `ArrayPool<byte>.Shared` (Zero-allocation streaming).
 * Среднее потребление RAM сервисом: **~20–35 МБ**.
 * Встроенные нативные биндинги WinFsp на C# без внешних устаревших зависимостей (`winfsp.net`), с поддержкой прямого запуска из Self-Contained Single-File сборки без дисковых костылей.
+* **Быстрый обход дерева каталогов WinFsp и поиск по диску**: буферизация перечисления директорий (`BufferedReadDirectory` + `DirectoryBuffer` на открытом дескрипторе с изоляцией `desktop.ini`), кэширование снимка настроек `ConfigManager.CurrentSettings` в ОЗУ, составной индекс SQLite `idx_nodes_parent_trash_name (parent_id, in_trash, name COLLATE NOCASE)`, кэширование системных узлов `Root`/`.Trash` и однопроходные запросы путей/иерархии без `N+1` подключений.
 
 ### 7. Архитектура MTProto скачивания и стриминга (Скачивание и Prefetch)
 

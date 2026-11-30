@@ -482,6 +482,23 @@ namespace TGramFS.Services
             return true;
         }
 
+        private bool IsVirtualDesktopIniParentNode(string cleanPath, Node? resolvedParent, out Node? parentFolder)
+        {
+            parentFolder = null;
+            if (resolvedParent == null || resolvedParent.Id <= 1)
+                return false;
+
+            string itemName = GetFileName(cleanPath);
+            if (!string.Equals(itemName, "desktop.ini", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (!IsBoundChannelRootFolder(resolvedParent))
+                return false;
+
+            parentFolder = resolvedParent;
+            return true;
+        }
+
         private static Node CreateVirtualDesktopIniNode(Node parentFolder)
         {
             return new Node
@@ -1028,7 +1045,7 @@ namespace TGramFS.Services
                 return STATUS_SUCCESS;
             }
 
-            var node = _repository.GetNodeByPath(cleanPath);
+            var node = _repository.GetNodeByPathWithParent(cleanPath, out var lastSegmentParent);
             if (node == null && _activeUploadNodes.TryGetValue(cleanPath, out var activeNode))
             {
                 node = activeNode;
@@ -1036,7 +1053,7 @@ namespace TGramFS.Services
 
             if (node == null)
             {
-                if (TryGetVirtualDesktopIniParent(cleanPath, out _))
+                if (IsVirtualDesktopIniParentNode(cleanPath, lastSegmentParent, out _))
                 {
                     fileAttributes = VirtualDesktopIniAttributes;
                     return STATUS_SUCCESS;
@@ -1089,7 +1106,7 @@ namespace TGramFS.Services
             }
             else
             {
-                node = _repository.GetNodeByPath(cleanPath);
+                node = _repository.GetNodeByPathWithParent(cleanPath, out var lastSegmentParent);
                 if (node == null)
                 {
                     if (_activeUploadNodes.ContainsKey(cleanPath))
@@ -1101,7 +1118,7 @@ namespace TGramFS.Services
                         return NT_STATUS_SHARING_VIOLATION;
                     }
 
-                    if (TryGetVirtualDesktopIniParent(cleanPath, out var virtualParent) && virtualParent != null)
+                    if (IsVirtualDesktopIniParentNode(cleanPath, lastSegmentParent, out var virtualParent) && virtualParent != null)
                     {
                         node = CreateVirtualDesktopIniNode(virtualParent);
                         isVirtualSystemFile = true;
@@ -2382,7 +2399,7 @@ namespace TGramFS.Services
                             });
                         }
 
-                        if (_configManager.Load().Database.AutoVacuumOnTrashDelete)
+                        if (_configManager.CurrentSettings.Database.AutoVacuumOnTrashDelete)
                         {
                             _repository.ScheduleVacuum(3000);
                         }
@@ -2840,13 +2857,34 @@ namespace TGramFS.Services
         public override int GetFileInfo(object fileNode, object fileDesc, out FileInfo fileInfo)
         {
             var node = (Node)fileNode;
-            if (node.Id > 1)
+            if (!node.IsDir && node.Id > 1 && fileDesc is FspNodeContext ctx &&
+                (ctx.IsModified || ctx.IsOverwritePending || ctx.IsVirtualCopyPassThrough ||
+                 (!string.IsNullOrEmpty(ctx.VirtualPath) && _activeUploadNodes.ContainsKey(ctx.VirtualPath))))
             {
                 var fresh = _repository.GetNodeById(node.Id);
                 if (fresh != null) node = fresh;
             }
             FillFileInfo(node, out fileInfo);
             return STATUS_SUCCESS;
+        }
+
+        public override int ReadDirectory(
+            object fileNode,
+            object fileDesc,
+            string pattern,
+            string marker,
+            IntPtr buffer,
+            uint length,
+            out uint bytesTransferred)
+        {
+            if (fileDesc is FspNodeContext ctx &&
+                !string.Equals(pattern, "desktop.ini", StringComparison.OrdinalIgnoreCase))
+            {
+                var dirBuffer = ctx.GetOrCreateDirBuffer();
+                return BufferedReadDirectory(dirBuffer, fileNode, fileDesc, pattern, marker, buffer, length, out bytesTransferred);
+            }
+
+            return SeekableReadDirectory(fileNode, fileDesc, pattern, marker, buffer, length, out bytesTransferred);
         }
 
         public override bool ReadDirectoryEntry(
@@ -2869,8 +2907,7 @@ namespace TGramFS.Services
             if (context == null)
             {
                 var children = _repository.GetChildren(dirNode.Id);
-                var settings = _configManager.Load();
-                if (settings.Server.HideTrashFromRoot && dirNode.Id == 1)
+                if (dirNode.Id == 1 && _configManager.CurrentSettings.Server.HideTrashFromRoot)
                 {
                     children = children.FindAll(c => !string.Equals(c.Name, ".Trash", StringComparison.OrdinalIgnoreCase));
                 }
@@ -4863,6 +4900,22 @@ namespace TGramFS.Services
             public DateTime PreOverwriteCreatedAt { get; set; }
             public int PreOverwriteFileAttributes { get; set; }
 
+            // Буфер перечисления каталога на время открытого дескриптора WinFsp (BufferedReadDirectory)
+            private DirectoryBuffer? _dirBuffer;
+            private readonly object _dirBufferLock = new object();
+
+            public DirectoryBuffer GetOrCreateDirBuffer()
+            {
+                var existing = _dirBuffer;
+                if (existing != null) return existing;
+
+                lock (_dirBufferLock)
+                {
+                    _dirBuffer ??= new DirectoryBuffer();
+                    return _dirBuffer;
+                }
+            }
+
             public FspNodeContext(Node node) => Node = node;
 
             public void RestorePreOverwriteState()
@@ -4891,6 +4944,12 @@ namespace TGramFS.Services
 
                 try { SmallFileBuffer?.Dispose(); } catch { }
                 SmallFileBuffer = null;
+
+                lock (_dirBufferLock)
+                {
+                    try { _dirBuffer?.Dispose(); } catch { }
+                    _dirBuffer = null;
+                }
             }
         }
 

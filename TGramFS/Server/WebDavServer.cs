@@ -116,7 +116,7 @@ namespace TGramFS.Server
                         await WebDavMiddleware.HandleOptionsAsync(context);
                         break;
                     case "PROPFIND":
-                        bool hideTrash = _configManager?.Load().Server.HideTrashFromRoot ?? true;
+                        bool hideTrash = _configManager?.CurrentSettings.Server.HideTrashFromRoot ?? true;
                         await WebDavMiddleware.HandlePropfindAsync(context, _repository, hideTrash);
                         break;
                     case "GET":
@@ -129,7 +129,7 @@ namespace TGramFS.Server
                         await WebDavMiddleware.HandleMkColAsync(context, _repository);
                         break;
                     case "DELETE":
-                        bool autoVac = _configManager?.Load().Database.AutoVacuumOnTrashDelete ?? true;
+                        bool autoVac = _configManager?.CurrentSettings.Database.AutoVacuumOnTrashDelete ?? true;
                         await WebDavMiddleware.HandleDeleteAsync(context, _repository, _telegramService, autoVac);
                         break;
                     case "MOVE":

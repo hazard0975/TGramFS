@@ -4807,3 +4807,34 @@ _telegramService.UpdateSettings(_settings);
 ### Принятое решение:
 - В `TrayProgressOverlay.OnPaint` все фазы активного замедления выгрузки (ожидание, передача, финализация, завершение файла) унифицированы под единым заголовком **`ОТПРАВКА • ЗАМЕДЛЕНИЕ (N/2000)`** (с сохранением `• в очереди: N` при `_queueCount > 1`).
 - Заголовок завершения выгрузки в обычном режиме изменён с `"ЗАГРУЗКА ЗАВЕРШЕНА"` на **`"ОТПРАВКА ЗАВЕРШЕНА"`** (в единой паре со `"СКАЧИВАНИЕ ЗАВЕРШЕНО"`).
+
+---
+
+## 165. Устранение деградации ЦП и ускорение обхода дерева каталогов WinFsp (`WinFspServer.cs`, `NodeRepository.cs`, `DatabaseManager.cs`, `Schema.sql`, `ConfigManager.cs`, `WebDavServer.cs`)
+
+### Симптом:
+При нажатии «Свойства» на папках с большим числом вложенных подкаталогов и мелких файлов (например, дерево Joomla глубиной 8–10 уровней, по 2–6 элементов в папке) скорость подсчёта в Проводнике падала до `20–30` файлов/сек при `100%` загрузке одного логического ядра (`18,8%` в Диспетчере задач, сеть `0 Мбит/с`), а при многопоточном поиске по диску нагрузка на ЦП процесса `TGramFS` вырастала до `31,3%` с периодическими пиками до `100%` на всех потоках.
+
+### Первопричина:
+1. **`ConfigManager.CurrentSettings => Load()`**: при каждом вызове `ReadDirectoryEntry` (и `GetVolumeInfo`) под блокировкой `_lock` с диска читался `appsettings.json`, парсился JSON и повторно вызывался `AppLogger.ApplySettings`, создавая лишний дисковый/CPU оверхед и межлинейную конкуренцию потоков при поиске.
+2. **Двойное чтение каждой папки в `WinFspServer`**: `TelegramWinFspFileSystem` использовала базовый `SeekableReadDirectory`, который сбрасывал `Context = null` на каждый IRP-запрос. Даже папка из 2 файлов запрашивалась минимум дважды (список + проверка конца с `Marker`), а крупные плоские каталоги перечитывались из БД с квадратичной сложностью `O(N^2)`.
+3. **Шторм подключений SQLite (`N+1`)**:
+   - `GetNodeByPath` открывал новое `SqliteConnection` на каждый сегмент пути + отдельный запрос `GetRootNode()`; при пробах `desktop.ini` путь сканировался повторно в `TryGetVirtualDesktopIniParent`.
+   - `GetChildren` перед выборкой вызывал `IsNodeInTrash` -> `EnsureTrashFolder` (2 подключения + построчный обход всех предков вверх в новом подключении) + 4-е подключение на `SELECT *`.
+   - `GetFileInfo` для всех `node.Id > 1` игнорировал уже открытый `fileNode` и делал лишний `GetNodeById`.
+4. **Индексы, PRAGMA и строковый маппинг**: отсутствовал составной индекс `(parent_id, in_trash, name COLLATE NOCASE)`, не настраивались read-PRAGMA (`cache_size`, `temp_store=MEMORY`, `mmap_size`, `synchronous=NORMAL`), а `MapReaderToNode` обращался к колонкам по строковым именам и парсил даты через общий `DateTime.TryParse`.
+
+### Принятое решение (Шаг 1 — без долгоживущего кэша дерева и без риска рассинхрона UI):
+1. **Кэш `ConfigManager` в памяти (`ConfigManager.cs`, `WinFspServer.cs`, `WebDavServer.cs`)**:
+   - Добавлен потокобезопасный снимок `_cachedCurrentSettings` с проверкой `LastWriteTimeUtc` не чаще раза в `2000 мс` и мгновенным обновлением в `Save()` (`Load()` продолжает возвращать изолированную копию, чтобы несохранённые правки в WinForms-диалогах не портили кэш).
+   - `ReadDirectoryEntry` проверяет `CurrentSettings.Server.HideTrashFromRoot` только при `dirNode.Id == 1`.
+2. **`BufferedReadDirectory` на время открытого дескриптора каталога (`WinFspServer.cs`)**:
+   - В `FspNodeContext` добавлен `DirectoryBuffer` (`GetOrCreateDirBuffer` с очисткой в `Dispose()`). Переопределён `ReadDirectory`: обычные перечисления и поиск работают через `BufferedReadDirectory` (одна выборка из БД на хэндл, `O(N)`), а запросы с шаблоном `desktop.ini` изолированно идут через `SeekableReadDirectory`.
+3. **Исключение лишних запросов в `GetFileInfo` и при проверке `desktop.ini` (`WinFspServer.cs`, `NodeRepository.cs`)**:
+   - `GetFileInfo` читает БД через `GetNodeById` только для файлов, находящихся в процессе активной записи/перезаписи (`IsModified`, `IsOverwritePending`, `IsVirtualCopyPassThrough`, `_activeUploadNodes`).
+   - Добавлен `GetNodeByPathWithParent(path, out lastSegmentParent)`, позволяющий `GetSecurityByName` и `Open` проверять виртуальный `desktop.ini` без повторного обхода дерева пути.
+4. **Оптимизация SQLite и `NodeRepository` (`Schema.sql`, `DatabaseManager.cs`, `NodeRepository.cs`)**:
+   - Добавлен составной индекс `idx_nodes_parent_trash_name ON nodes(parent_id, in_trash, name COLLATE NOCASE)` в `Schema.sql`, `EmbeddedFallbackSchema` и `EnsureSchemaColumns`.
+   - В `DatabaseManager` добавлен счётчик `DatabaseGeneration` (инкремент при инициализации/восстановлении БД) и однократная настройка `PRAGMA synchronous=NORMAL`, `temp_store=MEMORY`, `cache_size=-16384`, `mmap_size=134217728`, `busy_timeout=5000` на физический хэндл через `ConditionalWeakTable`.
+   - В `NodeRepository` системные узлы `Root` и `.Trash` кэшируются с привязкой к `DatabaseGeneration`; `GetNodeByPathWithParent` переиспользует 1 подключение и 1 подготовленную `SqliteCommand`; `IsNodeInTrash` заменён на 1 рекурсивный `WITH RECURSIVE` SQL-запрос (и объединяется с `GetChildren` в 1 подключении с коротким выходом для `Root` и `.Trash`); `MapReaderToNode` переведён на ординалы колонок (`NodeColumnOrdinals`) и `DateTime.TryParseExact`.
+
