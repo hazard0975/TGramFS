@@ -183,6 +183,11 @@ namespace TGramFS.UI
                 _progressOverlay.ShowCaptionRateNotice(captionNotice);
             };
 
+            _telegramService.OnVirtualForwardProgressChanged += (virtualForwardState) =>
+            {
+                _progressOverlay.UpdateVirtualForwardProgress(virtualForwardState);
+            };
+
             foreach (var activeFlood in _telegramService.GetActiveFloodBannerStates())
             {
                 int remainingSec = Math.Max(1, activeFlood.RemainingSeconds);
@@ -193,6 +198,12 @@ namespace TGramFS.UI
                     activeFlood.IsDownload,
                     activeFlood.Scope,
                     Math.Max(remainingSec, activeFlood.InitialSeconds));
+            }
+
+            var initialVirtualForward = _telegramService.GetCurrentVirtualForwardProgress();
+            if (initialVirtualForward != null)
+            {
+                _progressOverlay.UpdateVirtualForwardProgress(initialVirtualForward);
             }
         }
 

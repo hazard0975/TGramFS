@@ -65,6 +65,18 @@ namespace TGramFS.Services
         public int? SecondsUntilWindowDecay { get; init; }
     }
 
+    public sealed class VirtualForwardProgressState
+    {
+        public bool IsActive { get; init; }
+        public bool IsCompleted { get; init; }
+        public int CompletedCount { get; init; }
+        public int TotalCount { get; init; }
+        public string TargetFolderName { get; init; } = string.Empty;
+        public int HourlyRequestsCount { get; init; }
+        public int HourlyLimit { get; init; }
+        public int DelayMs { get; init; }
+    }
+
     public class TelegramUserInfo
     {
         public long Id { get; set; }
@@ -639,6 +651,11 @@ namespace TGramFS.Services
         /// </summary>
         public event Action<CaptionRateNoticeState>? OnCaptionRateTierReached;
 
+        /// <summary>
+        /// Событие прогресса фонового пакетного форвардинга виртуальных копий (pending_virtual_forwards).
+        /// </summary>
+        public event Action<VirtualForwardProgressState?>? OnVirtualForwardProgressChanged;
+
         private CancellationTokenSource? _reconnectWaitCts;
         private readonly object _reconnectWaitLock = new();
         private DateTime _lastSuccessfulTrafficTime = DateTime.MinValue;
@@ -662,6 +679,7 @@ namespace TGramFS.Services
             StartCaptionQueueWorker();
             StartDeletionQueueWorker();
             StartChannelMigrationQueueWorker();
+            StartVirtualForwardQueueWorker();
             LoadPersistedFloodState();
             LoadPersistedRateState();
         }
@@ -856,6 +874,7 @@ namespace TGramFS.Services
             StartCaptionQueueWorker();
             StartDeletionQueueWorker();
             StartChannelMigrationQueueWorker();
+            StartVirtualForwardQueueWorker();
         }
 
         private System.Threading.CancellationTokenSource? _deletionQueueCts;
@@ -865,6 +884,11 @@ namespace TGramFS.Services
 
         private System.Threading.CancellationTokenSource? _migrationQueueCts;
         private readonly SemaphoreSlim _migrationSignal = new SemaphoreSlim(0, int.MaxValue);
+        private System.Threading.CancellationTokenSource? _virtualForwardQueueCts;
+        private readonly SemaphoreSlim _virtualForwardSignal = new SemaphoreSlim(0, int.MaxValue);
+        private long _lastVirtualForwardSignalTicks = 0;
+        private VirtualForwardProgressState? _latestVirtualForwardProgress;
+        private readonly object _virtualForwardProgressLock = new();
         private readonly SemaphoreSlim _captionSignal = new SemaphoreSlim(0, int.MaxValue);
 
         /// <summary>
@@ -923,6 +947,70 @@ namespace TGramFS.Services
         }
 
         /// <summary>
+        /// Сигнализирует фоновому воркеру о новых виртуальных копиях для пакетного форвардинга (до 100 ID за запрос).
+        /// </summary>
+        public void TriggerVirtualForwardProcessing()
+        {
+            try
+            {
+                Volatile.Write(ref _lastVirtualForwardSignalTicks, DateTime.UtcNow.Ticks);
+                if (_virtualForwardSignal.CurrentCount == 0)
+                {
+                    _virtualForwardSignal.Release();
+                }
+            }
+            catch { }
+        }
+
+        public VirtualForwardProgressState? GetCurrentVirtualForwardProgress()
+        {
+            lock (_virtualForwardProgressLock)
+            {
+                if (_latestVirtualForwardProgress != null && _latestVirtualForwardProgress.IsActive)
+                {
+                    return _latestVirtualForwardProgress;
+                }
+            }
+
+            if (_repository != null)
+            {
+                try
+                {
+                    var (pendingCount, firstFolder) = _repository.GetPendingVirtualForwardsSummary();
+                    if (pendingCount > 0)
+                    {
+                        var now = DateTime.UtcNow;
+                        int hourlyCount = _forwardHourlyWindow.GetStats(now, out _);
+                        int delayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        return new VirtualForwardProgressState
+                        {
+                            IsActive = true,
+                            IsCompleted = false,
+                            CompletedCount = 0,
+                            TotalCount = pendingCount,
+                            TargetFolderName = firstFolder ?? string.Empty,
+                            HourlyRequestsCount = hourlyCount,
+                            HourlyLimit = ForwardHourlyRateReferenceLimit,
+                            DelayMs = delayMs
+                        };
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private void NotifyVirtualForwardProgress(VirtualForwardProgressState? state)
+        {
+            lock (_virtualForwardProgressLock)
+            {
+                _latestVirtualForwardProgress = (state != null && state.IsActive) ? state : null;
+            }
+            OnVirtualForwardProgressChanged?.Invoke(state);
+        }
+
+        /// <summary>
         /// Сигнализирует воркеру подписей о новых элементах в очереди pending_caption_updates.
         /// </summary>
         public void TriggerCaptionQueueProcessing()
@@ -977,6 +1065,14 @@ namespace TGramFS.Services
             _migrationQueueCts = new System.Threading.CancellationTokenSource();
             Task.Run(() => ProcessChannelMigrationsAsync(_migrationQueueCts.Token));
             TriggerChannelMigrationProcessing();
+        }
+
+        private void StartVirtualForwardQueueWorker()
+        {
+            if (_virtualForwardQueueCts != null) return;
+            _virtualForwardQueueCts = new System.Threading.CancellationTokenSource();
+            Task.Run(() => ProcessVirtualForwardQueueAsync(_virtualForwardQueueCts.Token));
+            TriggerVirtualForwardProcessing();
         }
 
         private async Task ProcessDeletionQueueAsync(System.Threading.CancellationToken token)
@@ -1134,6 +1230,713 @@ namespace TGramFS.Services
             }
         }
 
+        private sealed class ForwardSlotRequest
+        {
+            public int OwnerIndex { get; init; }
+            public int SlotKind { get; init; } // 0 = Main / Part 0, 1 = Preview, 2 = Child Part > 0
+            public int PartIndex { get; init; }
+            public long PartSize { get; init; }
+            public int SourceMessageId { get; init; }
+            public int NewMessageId { get; set; }
+            public bool PermanentError { get; set; }
+            public string? ErrorMessage { get; set; }
+        }
+
+        private static bool IsTransientForwardNetworkException(Exception ex)
+        {
+            if (ex is TelegramNetworkException || ex is IOException || ex is SocketException || ex is TimeoutException)
+            {
+                return true;
+            }
+            if (ex.InnerException != null && IsTransientForwardNetworkException(ex.InnerException))
+            {
+                return true;
+            }
+            if (ex is TL.RpcException rpcEx)
+            {
+                return rpcEx.Code >= 500 ||
+                       rpcEx.Message.Contains("TIMEOUT", StringComparison.OrdinalIgnoreCase) ||
+                       rpcEx.Message.Contains("RPC_CALL_FAIL", StringComparison.OrdinalIgnoreCase);
+            }
+            string msg = ex.Message;
+            return msg.Contains("не подключен", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("недоступна", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("connection", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("socket", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("reset", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsChannelUnavailableException(Exception ex)
+        {
+            string msg = ex.Message;
+            return msg.Contains("CHANNEL_INVALID", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("CHANNEL_PRIVATE", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("PEER_ID_INVALID", StringComparison.OrdinalIgnoreCase) ||
+                   msg.Contains("не найден", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static List<List<ForwardSlotRequest>> BuildRpcForwardBatches(
+            IReadOnlyList<List<ForwardSlotRequest>> itemSlotGroups,
+            int maxSlotsPerRpc = 100)
+        {
+            var batches = new List<List<ForwardSlotRequest>>();
+            var currentBatch = new List<ForwardSlotRequest>();
+
+            foreach (var itemSlots in itemSlotGroups)
+            {
+                if (itemSlots.Count == 0) continue;
+
+                if (itemSlots.Count <= maxSlotsPerRpc)
+                {
+                    if (currentBatch.Count + itemSlots.Count > maxSlotsPerRpc && currentBatch.Count > 0)
+                    {
+                        batches.Add(currentBatch);
+                        currentBatch = new List<ForwardSlotRequest>();
+                    }
+                    currentBatch.AddRange(itemSlots);
+                }
+                else
+                {
+                    if (currentBatch.Count > 0)
+                    {
+                        batches.Add(currentBatch);
+                        currentBatch = new List<ForwardSlotRequest>();
+                    }
+
+                    for (int offset = 0; offset < itemSlots.Count; offset += maxSlotsPerRpc)
+                    {
+                        int count = Math.Min(maxSlotsPerRpc, itemSlots.Count - offset);
+                        batches.Add(itemSlots.GetRange(offset, count));
+                    }
+                }
+            }
+
+            if (currentBatch.Count > 0)
+            {
+                batches.Add(currentBatch);
+            }
+
+            return batches;
+        }
+
+        private async Task ForwardBatchSlotsWithBisectAsync(
+            TL.InputPeer sourcePeer,
+            TL.InputPeer targetPeer,
+            List<ForwardSlotRequest> slots,
+            string statusLabel,
+            bool notifyRateUi,
+            bool allowHardStopFlood,
+            CancellationToken cancellationToken)
+        {
+            if (slots == null || slots.Count == 0) return;
+
+            if (slots.Count > 100)
+            {
+                for (int offset = 0; offset < slots.Count; offset += 100)
+                {
+                    int count = Math.Min(100, slots.Count - offset);
+                    await ForwardBatchSlotsWithBisectAsync(
+                        sourcePeer,
+                        targetPeer,
+                        slots.GetRange(offset, count),
+                        statusLabel,
+                        notifyRateUi,
+                        allowHardStopFlood,
+                        cancellationToken);
+                }
+                return;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_client == null || !IsAuthorized)
+            {
+                bool reconnected = await EnsureConnectedAsync(20000, cancellationToken);
+                if (!reconnected || _client == null || !IsAuthorized)
+                {
+                    throw new TelegramNetworkException("Сеть Telegram недоступна для пакетной пересылки.");
+                }
+            }
+
+            await EnsureForwardFloodWaitDelayAsync(cancellationToken);
+            await EnsureForwardPacingDelayAsync(cancellationToken);
+            await WaitForForwardPreventivePacingAsync(statusLabel, cancellationToken, notifyUi: notifyRateUi);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var ids = new int[slots.Count];
+            var randomIds = new long[slots.Count];
+            var usedRandom = new HashSet<long>(slots.Count);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                ids[i] = slots[i].SourceMessageId;
+                long rnd;
+                do
+                {
+                    rnd = Random.Shared.NextInt64();
+                } while (rnd == 0 || !usedRandom.Add(rnd));
+                randomIds[i] = rnd;
+            }
+
+            var fwdReq = new TL.Methods.Messages_ForwardMessages
+            {
+                from_peer = sourcePeer,
+                to_peer = targetPeer,
+                id = ids,
+                random_id = randomIds,
+                flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
+            };
+
+            try
+            {
+                _activeForwardFileName = statusLabel;
+                BeginForwardRpc();
+                RecordForwardHourlyRequest();
+                TL.UpdatesBase updates;
+                try
+                {
+                    updates = await _client.Invoke(fwdReq);
+                }
+                finally
+                {
+                    EndForwardRpc();
+                }
+
+                var mapped = ExtractForwardedMessageIdsFromUpdates(updates, randomIds);
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (mapped[i] > 0)
+                    {
+                        slots[i].NewMessageId = mapped[i];
+                    }
+                    else
+                    {
+                        slots[i].PermanentError = true;
+                        slots[i].ErrorMessage = $"Telegram не вернул новый ID для сообщения #{slots[i].SourceMessageId}";
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+            {
+                RegisterForwardFloodWait(rpcEx.X, statusLabel, statusLabel, allowHardStop: allowHardStopFlood);
+                throw;
+            }
+            catch (Exception ex) when (IsTransientForwardNetworkException(ex))
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (slots.Count == 1)
+                {
+                    slots[0].PermanentError = true;
+                    slots[0].ErrorMessage = ex.Message;
+                    AppLogger.Warn("TelegramService", $"[BatchForward] Пропуск проблемного сообщения #{slots[0].SourceMessageId}: {ex.Message}");
+                    return;
+                }
+
+                int mid = slots.Count / 2;
+                var left = slots.GetRange(0, mid);
+                var right = slots.GetRange(mid, slots.Count - mid);
+                AppLogger.Warn("TelegramService", $"[BatchForward] Ошибка пакета из {slots.Count} сообщений ({ex.Message}). Биссекция на {left.Count} и {right.Count}...");
+                await ForwardBatchSlotsWithBisectAsync(sourcePeer, targetPeer, left, statusLabel, notifyRateUi, allowHardStopFlood, cancellationToken);
+                await ForwardBatchSlotsWithBisectAsync(sourcePeer, targetPeer, right, statusLabel, notifyRateUi, allowHardStopFlood, cancellationToken);
+            }
+            finally
+            {
+                if (string.Equals(_activeForwardFileName, statusLabel, StringComparison.Ordinal))
+                {
+                    _activeForwardFileName = null;
+                }
+            }
+        }
+
+        private static int[] ExtractForwardedMessageIdsFromUpdates(TL.UpdatesBase? updatesBase, long[] expectedRandomIds)
+        {
+            var result = new int[expectedRandomIds.Length];
+            if (updatesBase == null || expectedRandomIds.Length == 0) return result;
+
+            TL.Update[]? updateItems = updatesBase switch
+            {
+                TL.Updates u => u.updates,
+                TL.UpdatesCombined uc => uc.updates,
+                _ => null
+            };
+
+            if (updateItems == null || updateItems.Length == 0) return result;
+
+            var idByRandomId = new Dictionary<long, int>(expectedRandomIds.Length);
+            var orderedNewMsgIds = new List<int>(expectedRandomIds.Length);
+
+            foreach (var update in updateItems)
+            {
+                if (update is TL.UpdateMessageID umid)
+                {
+                    if (umid.random_id != 0 && umid.id > 0)
+                    {
+                        idByRandomId[umid.random_id] = umid.id;
+                    }
+                }
+                else if (update is TL.UpdateNewMessage unm && unm.message is TL.Message m && m.ID > 0)
+                {
+                    orderedNewMsgIds.Add(m.ID);
+                }
+                else if (update is TL.UpdateNewChannelMessage uncm && uncm.message is TL.Message cm && cm.ID > 0)
+                {
+                    orderedNewMsgIds.Add(cm.ID);
+                }
+            }
+
+            int unmappedCount = 0;
+            for (int i = 0; i < expectedRandomIds.Length; i++)
+            {
+                if (idByRandomId.TryGetValue(expectedRandomIds[i], out int mappedId) && mappedId > 0)
+                {
+                    result[i] = mappedId;
+                }
+                else
+                {
+                    unmappedCount++;
+                }
+            }
+
+            if (unmappedCount > 0)
+            {
+                if (unmappedCount == expectedRandomIds.Length && orderedNewMsgIds.Count == expectedRandomIds.Length)
+                {
+                    for (int i = 0; i < expectedRandomIds.Length; i++)
+                    {
+                        result[i] = orderedNewMsgIds[i];
+                    }
+                }
+                else
+                {
+                    var mappedSet = new HashSet<int>(result.Where(id => id > 0));
+                    var remainingOrdered = orderedNewMsgIds.Where(id => !mappedSet.Contains(id)).ToList();
+                    if (remainingOrdered.Count == unmappedCount)
+                    {
+                        int rIdx = 0;
+                        for (int i = 0; i < result.Length; i++)
+                        {
+                            if (result[i] == 0)
+                            {
+                                result[i] = remainingOrdered[rIdx++];
+                            }
+                        }
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        private async Task ProcessVirtualForwardQueueAsync(System.Threading.CancellationToken token)
+        {
+            try
+            {
+                _repository?.ResetStuckVirtualForwardsToPending();
+            }
+            catch { }
+
+            int sessionCompleted = 0;
+            string activeFolderName = string.Empty;
+
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await _virtualForwardSignal.WaitAsync(token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                // Короткий скользящий дебаунс (250 мс от последнего сигнала, потолок 800 мс),
+                // чтобы Проводник успел положить пачку файлов в SQLite до первого пакетного RPC (до 100 ID)
+                DateTime debounceStartUtc = DateTime.UtcNow;
+                while (!token.IsCancellationRequested)
+                {
+                    long lastTicks = Volatile.Read(ref _lastVirtualForwardSignalTicks);
+                    DateTime lastSignalUtc = lastTicks > 0 ? new DateTime(lastTicks, DateTimeKind.Utc) : debounceStartUtc;
+                    double msSinceLastSignal = (DateTime.UtcNow - lastSignalUtc).TotalMilliseconds;
+                    double totalWaitedMs = (DateTime.UtcNow - debounceStartUtc).TotalMilliseconds;
+                    if (msSinceLastSignal >= 250 || totalWaitedMs >= 800)
+                    {
+                        break;
+                    }
+
+                    int sleepMs = (int)Math.Clamp(250 - msSinceLastSignal, 50, 250);
+                    try
+                    {
+                        await Task.Delay(sleepMs, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+
+                while (!token.IsCancellationRequested)
+                {
+                    if (!IsAuthorized || _client == null || _repository == null)
+                    {
+                        break;
+                    }
+
+                    List<PendingVirtualForwardItem> queueItems;
+                    int totalRemainingInDb;
+                    try
+                    {
+                        queueItems = _repository.GetPendingVirtualForwards(limit: 200);
+                        totalRemainingInDb = _repository.GetPendingVirtualForwardsCount();
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Debug("TelegramService", $"[VirtualForwardQueue] Ошибка чтения очереди: {ex.Message}");
+                        await Task.Delay(3000, token);
+                        break;
+                    }
+
+                    if (queueItems.Count == 0)
+                    {
+                        if (sessionCompleted > 0)
+                        {
+                            var finalNow = DateTime.UtcNow;
+                            int finalHourly = _forwardHourlyWindow.GetStats(finalNow, out _);
+                            NotifyVirtualForwardProgress(new VirtualForwardProgressState
+                            {
+                                IsActive = false,
+                                IsCompleted = true,
+                                CompletedCount = sessionCompleted,
+                                TotalCount = sessionCompleted,
+                                TargetFolderName = activeFolderName,
+                                HourlyRequestsCount = finalHourly,
+                                HourlyLimit = ForwardHourlyRateReferenceLimit,
+                                DelayMs = 0
+                            });
+                            sessionCompleted = 0;
+                            activeFolderName = string.Empty;
+                        }
+                        else
+                        {
+                            NotifyVirtualForwardProgress(null);
+                        }
+
+                        TriggerCaptionQueueProcessing();
+                        TriggerDeletionQueueProcessing();
+                        break;
+                    }
+
+                    string? candidateFolder = queueItems.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.TargetFolderName))?.TargetFolderName;
+                    if (!string.IsNullOrWhiteSpace(candidateFolder))
+                    {
+                        activeFolderName = candidateFolder;
+                    }
+
+                    void EmitActiveProgress()
+                    {
+                        var nowUtc = DateTime.UtcNow;
+                        int hourlyCount = _forwardHourlyWindow.GetStats(nowUtc, out _);
+                        int preventiveDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        int remNow = _repository?.GetPendingVirtualForwardsCount() ?? 0;
+                        int totalNow = Math.Max(sessionCompleted + remNow, sessionCompleted + 1);
+                        NotifyVirtualForwardProgress(new VirtualForwardProgressState
+                        {
+                            IsActive = true,
+                            IsCompleted = false,
+                            CompletedCount = sessionCompleted,
+                            TotalCount = totalNow,
+                            TargetFolderName = activeFolderName,
+                            HourlyRequestsCount = hourlyCount,
+                            HourlyLimit = ForwardHourlyRateReferenceLimit,
+                            DelayMs = preventiveDelayMs
+                        });
+                    }
+
+                    EmitActiveProgress();
+
+                    await EnsureForwardFloodWaitDelayAsync(token);
+
+                    bool hitFloodWait = false;
+                    bool hitNetworkFailure = false;
+                    var channelGroups = queueItems
+                        .GroupBy(x => (x.SourceChannelId, x.TargetChannelId))
+                        .ToList();
+
+                    foreach (var group in channelGroups)
+                    {
+                        if (token.IsCancellationRequested || hitFloodWait || hitNetworkFailure) break;
+
+                        long srcChId = group.Key.SourceChannelId;
+                        long dstChId = group.Key.TargetChannelId;
+                        var groupItems = group.ToList();
+
+                        TL.InputPeer? sourcePeer = null;
+                        TL.InputPeer? targetPeer = null;
+                        try
+                        {
+                            sourcePeer = await GetStoragePeerAsync(srcChId != 0 ? srcChId : (long?)null);
+                            targetPeer = await GetStoragePeerAsync(dstChId != 0 ? dstChId : (long?)null);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception peerEx) when (IsChannelUnavailableException(peerEx))
+                        {
+                            AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Канал недоступен ({srcChId} -> {dstChId}): {peerEx.Message}. Пропускаем {groupItems.Count} задач.");
+                            foreach (var broken in groupItems)
+                            {
+                                _repository.DeleteVirtualForward(broken.Id);
+                                sessionCompleted++;
+                            }
+                            EmitActiveProgress();
+                            continue;
+                        }
+                        catch (Exception peerEx)
+                        {
+                            AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Временная ошибка получения каналов ({srcChId} -> {dstChId}): {peerEx.Message}");
+                            hitNetworkFailure = true;
+                            break;
+                        }
+
+                        if (sourcePeer == null || targetPeer == null)
+                        {
+                            AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Дескриптор канала пуст ({srcChId} -> {dstChId}). Пропуск группы из {groupItems.Count} задач.");
+                            foreach (var broken in groupItems)
+                            {
+                                _repository.DeleteVirtualForward(broken.Id);
+                                sessionCompleted++;
+                            }
+                            EmitActiveProgress();
+                            continue;
+                        }
+
+                        long effectiveTargetChannelId = dstChId != 0
+                            ? dstChId
+                            : (targetPeer is TL.InputPeerChannel tipc ? tipc.channel_id : 0);
+
+                        var itemSlotGroups = new List<List<ForwardSlotRequest>>(groupItems.Count);
+                        for (int idx = 0; idx < groupItems.Count; idx++)
+                        {
+                            var vItem = groupItems[idx];
+                            var slotsForItem = new List<ForwardSlotRequest>();
+
+                            if (vItem.IncludePreview && vItem.SourcePreviewMessageId.HasValue && vItem.SourcePreviewMessageId.Value > 0)
+                            {
+                                slotsForItem.Add(new ForwardSlotRequest
+                                {
+                                    OwnerIndex = idx,
+                                    SlotKind = 1,
+                                    SourceMessageId = vItem.SourcePreviewMessageId.Value
+                                });
+                            }
+
+                            if (vItem.SourceParts != null && vItem.SourceParts.Count > 1)
+                            {
+                                foreach (var part in vItem.SourceParts.OrderBy(p => p.PartIndex))
+                                {
+                                    slotsForItem.Add(new ForwardSlotRequest
+                                    {
+                                        OwnerIndex = idx,
+                                        SlotKind = part.PartIndex == 0 ? 0 : 2,
+                                        PartIndex = part.PartIndex,
+                                        PartSize = part.PartSize,
+                                        SourceMessageId = part.TgMessageId
+                                    });
+                                }
+                            }
+                            else
+                            {
+                                slotsForItem.Add(new ForwardSlotRequest
+                                {
+                                    OwnerIndex = idx,
+                                    SlotKind = 0,
+                                    SourceMessageId = vItem.SourceMessageId
+                                });
+                            }
+
+                            itemSlotGroups.Add(slotsForItem);
+                        }
+
+                        var finalizedItems = new HashSet<int>();
+                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 100);
+                        string statusLabel = string.IsNullOrWhiteSpace(activeFolderName)
+                            ? $"фоновое копирование ({groupItems.Count} ф.)"
+                            : $"папка «{activeFolderName}»";
+
+                        void CommitOrCleanupProcessedItems(bool cleanupIncompleteWithNewMessages)
+                        {
+                            var orphanDeletions = new List<(int MessageId, long ChannelId)>();
+
+                            for (int idx = 0; idx < groupItems.Count; idx++)
+                            {
+                                if (finalizedItems.Contains(idx)) continue;
+
+                                var vItem = groupItems[idx];
+                                var slots = itemSlotGroups[idx];
+
+                                bool hasFatalPermanentError = slots.Any(s => s.SlotKind != 1 && s.PermanentError);
+                                bool allRequiredResolved = slots
+                                    .Where(s => s.SlotKind != 1)
+                                    .All(s => s.NewMessageId > 0);
+                                bool previewResolvedOrOptional = slots
+                                    .Where(s => s.SlotKind == 1)
+                                    .All(s => s.NewMessageId > 0 || s.PermanentError);
+
+                                if (hasFatalPermanentError)
+                                {
+                                    foreach (var s in slots)
+                                    {
+                                        if (s.NewMessageId > 0)
+                                        {
+                                            orphanDeletions.Add((s.NewMessageId, effectiveTargetChannelId));
+                                        }
+                                    }
+                                    _repository.DeleteVirtualForward(vItem.Id);
+                                    finalizedItems.Add(idx);
+                                    sessionCompleted++;
+                                    AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Задача #{vItem.Id} (Node {vItem.TargetNodeId}) удалена из-за постоянной ошибки исходного сообщения #{vItem.SourceMessageId}.");
+                                    continue;
+                                }
+
+                                if (allRequiredResolved && previewResolvedOrOptional)
+                                {
+                                    var mainSlot = slots.First(s => s.SlotKind == 0);
+                                    int newMsgId = mainSlot.NewMessageId;
+                                    int? newPrevId = slots.FirstOrDefault(s => s.SlotKind == 1 && s.NewMessageId > 0)?.NewMessageId;
+                                    if (newPrevId.HasValue && newPrevId.Value <= 0) newPrevId = null;
+
+                                    List<Models.NodePart>? newParts = null;
+                                    if (vItem.SourceParts != null && vItem.SourceParts.Count > 1)
+                                    {
+                                        newParts = slots
+                                            .Where(s => s.SlotKind != 1)
+                                            .OrderBy(s => s.PartIndex)
+                                            .Select(s => new Models.NodePart(
+                                                vItem.TargetNodeId,
+                                                s.PartIndex,
+                                                s.PartSize,
+                                                s.NewMessageId,
+                                                effectiveTargetChannelId))
+                                            .ToList();
+                                    }
+
+                                    bool committed = _repository.CompleteVirtualForward(
+                                        vItem.Id,
+                                        vItem.TargetNodeId,
+                                        newMsgId,
+                                        newPrevId,
+                                        effectiveTargetChannelId,
+                                        newParts,
+                                        vItem.EnableCaptions);
+
+                                    if (!committed)
+                                    {
+                                        foreach (var s in slots)
+                                        {
+                                            if (s.NewMessageId > 0)
+                                            {
+                                                orphanDeletions.Add((s.NewMessageId, effectiveTargetChannelId));
+                                            }
+                                        }
+                                        _repository.DeleteVirtualForward(vItem.Id);
+                                    }
+
+                                    finalizedItems.Add(idx);
+                                    sessionCompleted++;
+                                    continue;
+                                }
+
+                                if (cleanupIncompleteWithNewMessages)
+                                {
+                                    foreach (var s in slots)
+                                    {
+                                        if (s.NewMessageId > 0)
+                                        {
+                                            orphanDeletions.Add((s.NewMessageId, effectiveTargetChannelId));
+                                            s.NewMessageId = 0;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (orphanDeletions.Count > 0)
+                            {
+                                _repository.EnqueuePendingMessageDeletions(orphanDeletions);
+                                TriggerDeletionQueueProcessing();
+                            }
+
+                            EmitActiveProgress();
+                        }
+
+                        foreach (var rpcBatch in rpcBatches)
+                        {
+                            if (token.IsCancellationRequested) break;
+
+                            try
+                            {
+                                await ForwardBatchSlotsWithBisectAsync(
+                                    sourcePeer,
+                                    targetPeer,
+                                    rpcBatch,
+                                    statusLabel,
+                                    notifyRateUi: false,
+                                    allowHardStopFlood: false,
+                                    token);
+
+                                CommitOrCleanupProcessedItems(cleanupIncompleteWithNewMessages: false);
+                                AppLogger.Info("TelegramService", $"[VirtualForwardQueue] Пакет ({rpcBatch.Count} сообщ. в канал {effectiveTargetChannelId}) обработан. Готово в сессии: {sessionCompleted}.");
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                CommitOrCleanupProcessedItems(cleanupIncompleteWithNewMessages: true);
+                                throw;
+                            }
+                            catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                            {
+                                CommitOrCleanupProcessedItems(cleanupIncompleteWithNewMessages: true);
+                                hitFloodWait = true;
+                                AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек). Пауза до снятия лимита...");
+                                break;
+                            }
+                            catch (Exception ex)
+                            {
+                                CommitOrCleanupProcessedItems(cleanupIncompleteWithNewMessages: true);
+                                hitNetworkFailure = true;
+                                AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Сетевой сбой пакетной пересылки: {ex.Message}. Повтор через 5 сек...");
+                                break;
+                            }
+                        }
+
+                        TriggerCaptionQueueProcessing();
+                        TriggerDeletionQueueProcessing();
+                    }
+
+                    if (hitFloodWait)
+                    {
+                        await EnsureForwardFloodWaitDelayAsync(token);
+                    }
+                    else if (hitNetworkFailure)
+                    {
+                        try
+                        {
+                            await Task.Delay(5000, token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         private async Task ProcessChannelMigrationsAsync(System.Threading.CancellationToken token)
         {
             while (!token.IsCancellationRequested)
@@ -1157,7 +1960,7 @@ namespace TGramFS.Services
                     List<ChannelMigrationItem> batch;
                     try
                     {
-                        batch = _repository.GetPendingChannelMigrations(limit: 10);
+                        batch = _repository.GetPendingChannelMigrations(limit: 100);
                     }
                     catch (Exception ex)
                     {
@@ -1168,174 +1971,307 @@ namespace TGramFS.Services
 
                     if (batch.Count == 0)
                     {
+                        TriggerDeletionQueueProcessing();
+                        TriggerCaptionQueueProcessing();
                         break;
                     }
 
-                    AppLogger.Info("TelegramService", $"[MigrationQueue] Фоновая обработка пачки из {batch.Count} файлов миграции каналов...");
+                    AppLogger.Info("TelegramService", $"[MigrationQueue] Фоновая пакетная обработка {batch.Count} файлов миграции каналов...");
 
-                    foreach (var item in batch)
+                    bool hitFloodWait = false;
+                    bool hitNetworkFailure = false;
+
+                    var channelGroups = batch
+                        .GroupBy(x => (x.SourceChannelId, x.TargetChannelId))
+                        .ToList();
+
+                    foreach (var group in channelGroups)
                     {
-                        if (token.IsCancellationRequested) break;
+                        if (token.IsCancellationRequested || hitFloodWait || hitNetworkFailure) break;
 
-                        await EnsureForwardFloodWaitDelayAsync(token);
-                        await EnsureForwardPacingDelayAsync(token);
+                        long srcChId = group.Key.SourceChannelId;
+                        long dstChId = group.Key.TargetChannelId;
 
-                        var file = _repository.GetNodeById(item.NodeId);
-                        if (file == null || file.InTrash || !file.TgMessageId.HasValue || file.TgMessageId.Value <= 0)
+                        var validEntries = new List<(ChannelMigrationItem Item, Node File, List<Models.NodePart> Parts, bool TargetPreviewEnabled, bool TargetCaptionsEnabled)>();
+                        foreach (var item in group)
                         {
-                            _repository.DeleteChannelMigration(item.Id);
-                            continue;
+                            var file = _repository.GetNodeById(item.NodeId);
+                            if (file == null || file.InTrash || !file.TgMessageId.HasValue || file.TgMessageId.Value <= 0)
+                            {
+                                _repository.DeleteChannelMigration(item.Id);
+                                continue;
+                            }
+
+                            var parts = _repository.GetNodeParts(file.Id);
+                            bool targetPreviewEnabled = _repository.GetEffectivePhotoPreviewEnabled(file.ParentId);
+                            bool targetCaptionsEnabled = _repository.GetEffectiveCaptionsEnabled(file.ParentId);
+                            validEntries.Add((item, file, parts, targetPreviewEnabled, targetCaptionsEnabled));
                         }
+
+                        if (validEntries.Count == 0) continue;
 
                         TL.InputPeer? targetPeer = null;
                         TL.InputPeer? sourcePeer = null;
-
                         try
                         {
-                            targetPeer = await GetStoragePeerAsync(item.TargetChannelId);
-                            sourcePeer = await GetStoragePeerAsync(item.SourceChannelId);
+                            targetPeer = await GetStoragePeerAsync(dstChId);
+                            sourcePeer = await GetStoragePeerAsync(srcChId);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            throw;
+                        }
+                        catch (Exception peerEx) when (IsChannelUnavailableException(peerEx))
+                        {
+                            AppLogger.Warn("TelegramService", $"[MigrationQueue] Канал недоступен ({srcChId} -> {dstChId}): {peerEx.Message}. Пропуск {validEntries.Count} элементов.");
+                            foreach (var entry in validEntries)
+                            {
+                                _repository.DeleteChannelMigration(entry.Item.Id);
+                            }
+                            continue;
                         }
                         catch (Exception peerEx)
                         {
-                            AppLogger.Warn("TelegramService", $"[MigrationQueue] Ошибка получения дескрипторов каналов для элемента #{item.Id}: {peerEx.Message}. Повтор через 5 секунд...");
-                            await Task.Delay(5000, token);
-                            continue;
+                            AppLogger.Warn("TelegramService", $"[MigrationQueue] Ошибка получения дескрипторов каналов ({srcChId} -> {dstChId}): {peerEx.Message}. Повтор через 5 секунд...");
+                            hitNetworkFailure = true;
+                            break;
                         }
 
                         if (targetPeer == null || sourcePeer == null)
                         {
-                            AppLogger.Warn("TelegramService", $"[MigrationQueue] Канал назначения ID {item.TargetChannelId} или источника ID {item.SourceChannelId} недоступен. Пропуск элемента #{item.Id}.");
-                            _repository.DeleteChannelMigration(item.Id);
+                            AppLogger.Warn("TelegramService", $"[MigrationQueue] Канал назначения ID {dstChId} или источника ID {srcChId} недоступен. Пропуск элементов.");
+                            foreach (var entry in validEntries)
+                            {
+                                _repository.DeleteChannelMigration(entry.Item.Id);
+                            }
                             continue;
                         }
 
-                        try
+                        var itemSlotGroups = new List<List<ForwardSlotRequest>>(validEntries.Count);
+                        for (int idx = 0; idx < validEntries.Count; idx++)
                         {
-                            int oldMessageId = file.TgMessageId.Value;
-                            int? oldPreviewId = file.TgPreviewMessageId;
-                            bool targetPreviewEnabled = _repository.GetEffectivePhotoPreviewEnabled(file.ParentId);
-                            bool targetCaptionsEnabled = _repository.GetEffectiveCaptionsEnabled(file.ParentId);
+                            var entry = validEntries[idx];
+                            var slotsForEntry = new List<ForwardSlotRequest>();
 
-                            int newMsgId = 0;
-                            int? newPreviewId = null;
-
-                            // 1. Сначала пересылаем превью для галереи (если есть и в целевой папке превью включены), чтобы оно появилось в ленте первым
-                            if (targetPreviewEnabled && oldPreviewId.HasValue && oldPreviewId.Value > 0)
+                            if (entry.TargetPreviewEnabled && entry.File.TgPreviewMessageId.HasValue && entry.File.TgPreviewMessageId.Value > 0)
                             {
-                                await WaitForForwardPreventivePacingAsync(file.Name, token, notifyUi: false);
-                                var fwdPreviewReq = new TL.Methods.Messages_ForwardMessages
+                                slotsForEntry.Add(new ForwardSlotRequest
                                 {
-                                    from_peer = sourcePeer,
-                                    to_peer = targetPeer,
-                                    id = new int[] { oldPreviewId.Value },
-                                    random_id = new long[] { Random.Shared.NextInt64() },
-                                    flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
-                                };
-
-                                _activeForwardFileName = file.Name;
-                                BeginForwardRpc();
-                                RecordForwardHourlyRequest();
-                                TL.UpdatesBase previewUpdates;
-                                try
-                                {
-                                    previewUpdates = await _client.Invoke(fwdPreviewReq);
-                                }
-                                finally
-                                {
-                                    EndForwardRpc();
-                                }
-                                newPreviewId = ExtractMessageIdFromUpdates(previewUpdates);
-                                if (newPreviewId <= 0) newPreviewId = null;
-                                await EnsureForwardFloodWaitDelayAsync(token);
-                                await EnsureForwardPacingDelayAsync(token);
-                            }
-
-                            // 2. Затем пересылаем основной документ (файл) в целевой канал (drop_author = true)
-                            await WaitForForwardPreventivePacingAsync(file.Name, token, notifyUi: false);
-                            var fwdReq = new TL.Methods.Messages_ForwardMessages
-                            {
-                                from_peer = sourcePeer,
-                                to_peer = targetPeer,
-                                id = new int[] { oldMessageId },
-                                random_id = new long[] { Random.Shared.NextInt64() },
-                                flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
-                            };
-
-                            _activeForwardFileName = file.Name;
-                            BeginForwardRpc();
-                            RecordForwardHourlyRequest();
-                            TL.UpdatesBase fwdUpdates;
-                            try
-                            {
-                                fwdUpdates = await _client.Invoke(fwdReq);
-                            }
-                            finally
-                            {
-                                EndForwardRpc();
-                            }
-                            newMsgId = ExtractMessageIdFromUpdates(fwdUpdates);
-
-                            if (newMsgId > 0)
-                            {
-                                // 3. Очищаем старые сообщения из исходного канала
-                                var oldIdsToDelete = new List<int> { oldMessageId };
-                                if (oldPreviewId.HasValue && oldPreviewId.Value > 0)
-                                {
-                                    oldIdsToDelete.Add(oldPreviewId.Value);
-                                }
-
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        await DeleteFilesFromTelegramAsync(oldIdsToDelete, item.SourceChannelId);
-                                    }
-                                    catch (Exception delEx)
-                                    {
-                                        AppLogger.Warn("TelegramService", $"[MigrationQueue] Фоновая очистка старых сообщений из канала ID {item.SourceChannelId}: {delEx.Message}");
-                                    }
+                                    OwnerIndex = idx,
+                                    SlotKind = 1,
+                                    SourceMessageId = entry.File.TgPreviewMessageId.Value
                                 });
+                            }
 
-                                // 4. Обновляем данные файла в БД
-                                _repository.UpdateNodeTelegramData(file.Id, newMsgId, newPreviewId, item.TargetChannelId);
-
-                                // 5. Обновляем текстовые подписи (только если они включены для целевой папки)
-                                if (targetCaptionsEnabled)
+                            if (entry.Parts != null && entry.Parts.Count > 1)
+                            {
+                                foreach (var part in entry.Parts.OrderBy(p => p.PartIndex))
                                 {
-                                    string fullPathWithVersion = _repository.GetNodeFullPathWithVersion(file.Id);
-                                    string newCaption = NodeRepository.FormatTelegramCaption(fullPathWithVersion, newMsgId, isLatest: !file.InTrash);
-                                    _repository.EnqueueCaptionUpdate(file.Id, newMsgId, newCaption, item.TargetChannelId);
-                                    if (newPreviewId.HasValue && newPreviewId.Value > 0)
+                                    slotsForEntry.Add(new ForwardSlotRequest
                                     {
-                                        string previewCaption = NodeRepository.FormatTelegramCaption(fullPathWithVersion, newPreviewId.Value, isLatest: !file.InTrash);
-                                        _repository.EnqueueCaptionUpdate(file.Id, newPreviewId.Value, previewCaption, item.TargetChannelId);
-                                    }
+                                        OwnerIndex = idx,
+                                        SlotKind = part.PartIndex == 0 ? 0 : 2,
+                                        PartIndex = part.PartIndex,
+                                        PartSize = part.PartSize,
+                                        SourceMessageId = part.TgMessageId
+                                    });
                                 }
-
-                                _repository.DeleteChannelMigration(item.Id);
-                                AppLogger.Info("TelegramService", $"[MigrationQueue] Файл '{file.Name}' успешно перенесен: старый msg #{oldMessageId} -> новый msg #{newMsgId} в канале ID {item.TargetChannelId}.");
                             }
                             else
                             {
-                                AppLogger.Warn("TelegramService", $"[MigrationQueue] Не удалось получить новый Message ID для файла '{file.Name}' при пересылке в канал ID {item.TargetChannelId}. Повтор через 5 секунд...");
-                                await Task.Delay(5000, token);
+                                slotsForEntry.Add(new ForwardSlotRequest
+                                {
+                                    OwnerIndex = idx,
+                                    SlotKind = 0,
+                                    SourceMessageId = entry.File.TgMessageId!.Value
+                                });
+                            }
+
+                            itemSlotGroups.Add(slotsForEntry);
+                        }
+
+                        var finalizedEntries = new HashSet<int>();
+                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 100);
+
+                        void CommitOrCleanupMigrations(bool cleanupIncompleteNewMessages)
+                        {
+                            var oldMsgsToDelete = new List<(int MessageId, long ChannelId)>();
+                            var newOrphansToDelete = new List<(int MessageId, long ChannelId)>();
+
+                            for (int idx = 0; idx < validEntries.Count; idx++)
+                            {
+                                if (finalizedEntries.Contains(idx)) continue;
+
+                                var entry = validEntries[idx];
+                                var slots = itemSlotGroups[idx];
+
+                                bool hasFatalPermanentError = slots.Any(s => s.SlotKind != 1 && s.PermanentError);
+                                bool allRequiredResolved = slots
+                                    .Where(s => s.SlotKind != 1)
+                                    .All(s => s.NewMessageId > 0);
+                                bool previewResolvedOrOptional = slots
+                                    .Where(s => s.SlotKind == 1)
+                                    .All(s => s.NewMessageId > 0 || s.PermanentError);
+
+                                if (hasFatalPermanentError)
+                                {
+                                    foreach (var s in slots)
+                                    {
+                                        if (s.NewMessageId > 0)
+                                        {
+                                            newOrphansToDelete.Add((s.NewMessageId, dstChId));
+                                        }
+                                    }
+                                    _repository.DeleteChannelMigration(entry.Item.Id);
+                                    finalizedEntries.Add(idx);
+                                    continue;
+                                }
+
+                                if (allRequiredResolved && previewResolvedOrOptional)
+                                {
+                                    int oldMessageId = entry.File.TgMessageId!.Value;
+                                    int? oldPreviewId = entry.File.TgPreviewMessageId;
+
+                                    var mainSlot = slots.First(s => s.SlotKind == 0);
+                                    int newMsgId = mainSlot.NewMessageId;
+                                    int? newPreviewId = slots.FirstOrDefault(s => s.SlotKind == 1 && s.NewMessageId > 0)?.NewMessageId;
+                                    if (newPreviewId.HasValue && newPreviewId.Value <= 0) newPreviewId = null;
+
+                                    // Старые сообщения исходного канала отправляем в очередь удаления (включая все части > 2 ГБ)
+                                    oldMsgsToDelete.Add((oldMessageId, srcChId));
+                                    if (oldPreviewId.HasValue && oldPreviewId.Value > 0)
+                                    {
+                                        oldMsgsToDelete.Add((oldPreviewId.Value, srcChId));
+                                    }
+                                    if (entry.Parts != null && entry.Parts.Count > 1)
+                                    {
+                                        foreach (var oldPart in entry.Parts.Where(p => p.PartIndex > 0 && p.TgMessageId > 0))
+                                        {
+                                            long pChId = oldPart.TgChannelId > 0 ? oldPart.TgChannelId : srcChId;
+                                            oldMsgsToDelete.Add((oldPart.TgMessageId, pChId));
+                                        }
+                                    }
+
+                                    _repository.UpdateNodeTelegramData(entry.File.Id, newMsgId, newPreviewId, dstChId);
+
+                                    if (entry.Parts != null && entry.Parts.Count > 1)
+                                    {
+                                        var newParts = slots
+                                            .Where(s => s.SlotKind != 1)
+                                            .OrderBy(s => s.PartIndex)
+                                            .Select(s => new Models.NodePart(
+                                                entry.File.Id,
+                                                s.PartIndex,
+                                                s.PartSize,
+                                                s.NewMessageId,
+                                                dstChId))
+                                            .ToList();
+                                        _repository.SaveNodeParts(entry.File.Id, newParts);
+                                    }
+
+                                    if (entry.TargetCaptionsEnabled)
+                                    {
+                                        var freshMigrated = _repository.GetNodeById(entry.File.Id);
+                                        if (freshMigrated != null)
+                                        {
+                                            _repository.EnqueueCaptionUpdatesForFiles(new List<Node> { freshMigrated });
+                                        }
+                                    }
+
+                                    _repository.DeleteChannelMigration(entry.Item.Id);
+                                    finalizedEntries.Add(idx);
+                                    AppLogger.Info("TelegramService", $"[MigrationQueue] Файл '{entry.File.Name}' перенесен: старый msg #{oldMessageId} -> новый msg #{newMsgId} (канал ID {dstChId}).");
+                                    continue;
+                                }
+
+                                if (cleanupIncompleteNewMessages)
+                                {
+                                    foreach (var s in slots)
+                                    {
+                                        if (s.NewMessageId > 0)
+                                        {
+                                            newOrphansToDelete.Add((s.NewMessageId, dstChId));
+                                            s.NewMessageId = 0;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (oldMsgsToDelete.Count > 0)
+                            {
+                                _repository.EnqueuePendingMessageDeletions(oldMsgsToDelete);
+                            }
+                            if (newOrphansToDelete.Count > 0)
+                            {
+                                _repository.EnqueuePendingMessageDeletions(newOrphansToDelete);
+                            }
+                            if (oldMsgsToDelete.Count > 0 || newOrphansToDelete.Count > 0)
+                            {
+                                TriggerDeletionQueueProcessing();
                             }
                         }
-                        catch (TL.RpcException rpcEx) when (rpcEx.Code == 420) // FLOOD_WAIT_X
+
+                        foreach (var rpcBatch in rpcBatches)
                         {
-                            AppLogger.Warn("TelegramService", $"[MigrationQueue] FloodWait при пересылке файла '{file.Name}': пауза {rpcEx.X} сек...");
-                            RegisterForwardFloodWait(rpcEx.X, $"миграция '{file.Name}'", file.Name);
-                            await EnsureForwardFloodWaitDelayAsync(token);
-                            break;
-                        }
-                        catch (Exception ex)
-                        {
-                            AppLogger.Error("TelegramService", $"[MigrationQueue] Ошибка пересылки файла '{file.Name}': {ex.Message}", ex);
-                            _repository.DeleteChannelMigration(item.Id);
+                            if (token.IsCancellationRequested) break;
+
+                            string migrationLabel = validEntries.Count == 1
+                                ? validEntries[0].File.Name
+                                : $"миграция ({validEntries.Count} ф.)";
+
+                            try
+                            {
+                                await ForwardBatchSlotsWithBisectAsync(
+                                    sourcePeer,
+                                    targetPeer,
+                                    rpcBatch,
+                                    migrationLabel,
+                                    notifyRateUi: false,
+                                    allowHardStopFlood: false,
+                                    token);
+
+                                CommitOrCleanupMigrations(cleanupIncompleteNewMessages: false);
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                CommitOrCleanupMigrations(cleanupIncompleteNewMessages: true);
+                                throw;
+                            }
+                            catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                            {
+                                CommitOrCleanupMigrations(cleanupIncompleteNewMessages: true);
+                                AppLogger.Warn("TelegramService", $"[MigrationQueue] FloodWait при пакетной миграции: пауза {rpcEx.X} сек...");
+                                hitFloodWait = true;
+                                break;
+                            }
+                            catch (Exception ex)
+                            {
+                                CommitOrCleanupMigrations(cleanupIncompleteNewMessages: true);
+                                AppLogger.Warn("TelegramService", $"[MigrationQueue] Ошибка пакетной миграции: {ex.Message}. Повтор через 5 секунд...");
+                                hitNetworkFailure = true;
+                                break;
+                            }
                         }
                     }
 
                     TriggerDeletionQueueProcessing();
+                    TriggerCaptionQueueProcessing();
+
+                    if (hitFloodWait)
+                    {
+                        await EnsureForwardFloodWaitDelayAsync(token);
+                    }
+                    else if (hitNetworkFailure)
+                    {
+                        try
+                        {
+                            await Task.Delay(5000, token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -2434,6 +3370,7 @@ namespace TGramFS.Services
                             await GetStoragePeerAsync();
                             TriggerDeletionQueueProcessing();
                             TriggerChannelMigrationProcessing();
+                            TriggerVirtualForwardProcessing();
                         }
                         catch (Exception ex)
                         {
@@ -4550,13 +5487,13 @@ namespace TGramFS.Services
             NotifyFloodWaitBanner(waitSeconds, isUploadStopped: effectiveUploadStopped, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
         }
 
-        private static void RegisterForwardFloodWait(int waitSeconds, string source, string? fileName = null)
+        private static void RegisterForwardFloodWait(int waitSeconds, string source, string? fileName = null, bool allowHardStop = true)
         {
             if (waitSeconds <= 0) return;
 
             var now = DateTime.UtcNow;
             var waitUntil = now.AddSeconds(waitSeconds);
-            bool triggeredHardStop = waitSeconds > UploadHardStopThresholdSeconds;
+            bool triggeredHardStop = allowHardStop && waitSeconds > UploadHardStopThresholdSeconds;
             bool shouldLog;
 
             if (waitUntil > _forwardFloodWaitUntilUtc)
@@ -4591,13 +5528,13 @@ namespace TGramFS.Services
                 }
             }
 
-            bool effectiveForwardStopped = triggeredHardStop || TryGetRemainingForwardHardStopSeconds(out _, out _);
+            bool effectiveForwardStopped = allowHardStop && (triggeredHardStop || TryGetRemainingForwardHardStopSeconds(out _, out _));
             if (shouldLog)
             {
                 string stopNote = effectiveForwardStopped
                     ? $" Виртуальное копирование приостановлено до {waitUntil.ToLocalTime():HH:mm:ss}."
-                    : $" Авто-пауза пересылки до {waitUntil.ToLocalTime():HH:mm:ss}.";
-                AppLogger.Warn("TelegramService", $"[Forward FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}).{stopNote} Обычная отправка и фоновая очередь продолжат работу.");
+                    : $" Фоновая пересылка на авто-паузе до {waitUntil.ToLocalTime():HH:mm:ss}.";
+                AppLogger.Warn("TelegramService", $"[Forward FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}).{stopNote} Обычная отправка и очередь продолжат работу.");
             }
 
             string? effectiveBannerFile = !string.IsNullOrWhiteSpace(fileName) ? fileName : _activeForwardFileName;
@@ -6254,14 +7191,14 @@ namespace TGramFS.Services
         /// Поддерживает как обычные файлы, так и крупногабаритные составные файлы (> 2 ГБ / 4 ГБ) из таблицы node_parts.
         /// В режиме Pure RAM Mode качает данные 100% через ОЗУ (без файлов на диске), сохраняя чанки в динамический 128 МБ RAM-кэш.
         /// </summary>
-        public async Task DownloadFileAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null)
+        public async Task DownloadFileAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, List<Models.NodePart>? explicitParts = null)
         {
-            List<Models.NodePart>? parts = null;
-            if (nodeId.HasValue && nodeId.Value > 0)
+            List<Models.NodePart>? parts = explicitParts;
+            if ((parts == null || parts.Count == 0) && nodeId.HasValue && nodeId.Value > 0)
             {
                 parts = _repository?.GetNodeParts(nodeId.Value);
             }
-            else if (messageId > 0)
+            if ((parts == null || parts.Count == 0) && messageId > 0)
             {
                 parts = _repository?.GetNodePartsByMessageId(messageId, channelId);
             }
@@ -7148,6 +8085,20 @@ namespace TGramFS.Services
                 _deletionQueueCts?.Cancel();
                 _deletionQueueCts?.Dispose();
                 _deletionQueueCts = null;
+            }
+            catch { }
+            try
+            {
+                _migrationQueueCts?.Cancel();
+                _migrationQueueCts?.Dispose();
+                _migrationQueueCts = null;
+            }
+            catch { }
+            try
+            {
+                _virtualForwardQueueCts?.Cancel();
+                _virtualForwardQueueCts?.Dispose();
+                _virtualForwardQueueCts = null;
             }
             catch { }
             try

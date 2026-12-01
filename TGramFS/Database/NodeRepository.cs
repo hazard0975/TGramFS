@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using TGramFS.Models;
 using TGramFS.Services;
@@ -1164,7 +1165,7 @@ namespace TGramFS.Database
                                 cleanupCmd.Parameters.AddWithValue(pName, uniqueNodeIds[offset + i]);
                             }
                             string inClause = string.Join(",", paramNames);
-                            cleanupCmd.CommandText = $"DELETE FROM pending_caption_updates WHERE node_id IN ({inClause}); DELETE FROM pending_channel_migrations WHERE node_id IN ({inClause});";
+                            cleanupCmd.CommandText = $"DELETE FROM pending_caption_updates WHERE node_id IN ({inClause}); DELETE FROM pending_channel_migrations WHERE node_id IN ({inClause}); DELETE FROM pending_virtual_forwards WHERE target_node_id IN ({inClause});";
                             cleanupCmd.ExecuteNonQuery();
                         }
 
@@ -1282,21 +1283,97 @@ namespace TGramFS.Database
         }
 
         /// <summary>
-        /// Получает порцию сообщений Telegram и их каналов, ожидающих перманентного удаления
+        /// Получает порцию сообщений Telegram и их каналов, ожидающих перманентного удаления.
+        /// Исключает сообщения, которые всё ещё требуются как источники в очереди фонового форвардинга (pending_virtual_forwards).
         /// </summary>
         public List<(int MessageId, long ChannelId)> GetPendingDeletions(int limit = 100)
         {
             var result = new List<(int MessageId, long ChannelId)>();
             using (var connection = _dbManager.GetConnection())
-            using (var command = connection.CreateCommand())
             {
-                command.CommandText = "SELECT DISTINCT tg_message_id, channel_id FROM pending_deletions LIMIT @limit;";
-                command.Parameters.AddWithValue("@limit", limit);
-                using (var reader = command.ExecuteReader())
+                var protectedByChannel = new HashSet<(int MessageId, long ChannelId)>();
+                var protectedMsgIds = new HashSet<int>();
+
+                using (var vfwdCmd = connection.CreateCommand())
                 {
-                    while (reader.Read())
+                    vfwdCmd.CommandText = "SELECT source_message_id, source_preview_message_id, source_channel_id, source_parts_json FROM pending_virtual_forwards;";
+                    using var vReader = vfwdCmd.ExecuteReader();
+                    while (vReader.Read())
                     {
-                        result.Add((reader.GetInt32(0), reader.GetInt64(1)));
+                        int srcMsgId = vReader.GetInt32(0);
+                        int? srcPrevId = vReader.IsDBNull(1) ? (int?)null : vReader.GetInt32(1);
+                        long srcChId = vReader.GetInt64(2);
+                        string? partsJson = vReader.IsDBNull(3) ? null : vReader.GetString(3);
+
+                        if (srcMsgId > 0)
+                        {
+                            protectedMsgIds.Add(srcMsgId);
+                            if (srcChId != 0) protectedByChannel.Add((srcMsgId, srcChId));
+                        }
+                        if (srcPrevId.HasValue && srcPrevId.Value > 0)
+                        {
+                            protectedMsgIds.Add(srcPrevId.Value);
+                            if (srcChId != 0) protectedByChannel.Add((srcPrevId.Value, srcChId));
+                        }
+                        if (!string.IsNullOrWhiteSpace(partsJson))
+                        {
+                            try
+                            {
+                                var parts = JsonSerializer.Deserialize<List<VirtualForwardPartSnapshot>>(partsJson);
+                                if (parts != null)
+                                {
+                                    foreach (var p in parts)
+                                    {
+                                        if (p.TgMessageId > 0)
+                                        {
+                                            protectedMsgIds.Add(p.TgMessageId);
+                                            long pCh = p.TgChannelId != 0 ? p.TgChannelId : srcChId;
+                                            if (pCh != 0) protectedByChannel.Add((p.TgMessageId, pCh));
+                                        }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+
+                using (var command = connection.CreateCommand())
+                {
+                    if (protectedMsgIds.Count == 0)
+                    {
+                        command.CommandText = "SELECT DISTINCT tg_message_id, channel_id FROM pending_deletions LIMIT @limit;";
+                        command.Parameters.AddWithValue("@limit", limit);
+                    }
+                    else
+                    {
+                        command.CommandText = "SELECT DISTINCT tg_message_id, channel_id FROM pending_deletions;";
+                    }
+
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            int msgId = reader.GetInt32(0);
+                            long chId = reader.GetInt64(1);
+
+                            if (protectedMsgIds.Count > 0)
+                            {
+                                bool isProtected = chId == 0
+                                    ? protectedMsgIds.Contains(msgId)
+                                    : (protectedByChannel.Contains((msgId, chId)) || protectedMsgIds.Contains(msgId) && !protectedByChannel.Any(x => x.MessageId == msgId));
+                                if (isProtected)
+                                {
+                                    continue;
+                                }
+                            }
+
+                            result.Add((msgId, chId));
+                            if (result.Count >= limit)
+                            {
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -1347,6 +1424,44 @@ namespace TGramFS.Database
                 command.CommandText = "DELETE FROM pending_deletions WHERE channel_id = @channelId;";
                 command.Parameters.AddWithValue("@channelId", channelId);
                 return command.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Помещает сообщения Telegram в персистентную очередь удаления без удаления узлов из таблицы nodes
+        /// (например, для очистки осиротевших сообщений после пакетного форвардинга или миграции).
+        /// </summary>
+        public void EnqueuePendingMessageDeletions(IEnumerable<(int MessageId, long ChannelId)> items)
+        {
+            var uniqueItems = items?
+                .Where(x => x.MessageId > 0)
+                .Distinct()
+                .ToList();
+            if (uniqueItems == null || uniqueItems.Count == 0) return;
+
+            using var connection = _dbManager.GetConnection();
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                using var insertCmd = connection.CreateCommand();
+                insertCmd.Transaction = transaction;
+                insertCmd.CommandText = "INSERT INTO pending_deletions (tg_message_id, channel_id) VALUES (@msgId, @channelId);";
+                var msgParam = insertCmd.Parameters.Add("@msgId", SqliteType.Integer);
+                var chParam = insertCmd.Parameters.Add("@channelId", SqliteType.Integer);
+
+                foreach (var item in uniqueItems)
+                {
+                    msgParam.Value = item.MessageId;
+                    chParam.Value = item.ChannelId;
+                    insertCmd.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
             }
         }
 
@@ -3134,6 +3249,421 @@ namespace TGramFS.Database
 
         #endregion
 
+        #region Background Virtual Forward Queue
+
+        /// <summary>
+        /// Ставит виртуальную копию в персистентную очередь отложенной пакетной пересылки в Telegram.
+        /// Проводник Windows завершает операцию сразу, а воркер пересылает сообщения пачками до 100 ID.
+        /// </summary>
+        public void EnqueueVirtualForward(
+            int targetNodeId,
+            int? sourceNodeId,
+            int sourceMessageId,
+            int? sourcePreviewMessageId,
+            long sourceChannelId,
+            long targetChannelId,
+            List<NodePart>? sourceParts,
+            bool includePreview,
+            bool enableCaptions,
+            string targetFolderName)
+        {
+            if (targetNodeId <= 0 || sourceMessageId <= 0) return;
+
+            string? partsJson = null;
+            if (sourceParts != null && sourceParts.Count > 1)
+            {
+                var snapshots = sourceParts
+                    .OrderBy(p => p.PartIndex)
+                    .Select(p => new VirtualForwardPartSnapshot
+                    {
+                        PartIndex = p.PartIndex,
+                        PartSize = p.PartSize,
+                        TgMessageId = p.TgMessageId,
+                        TgChannelId = p.TgChannelId
+                    })
+                    .ToList();
+                partsJson = JsonSerializer.Serialize(snapshots);
+            }
+
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                INSERT INTO pending_virtual_forwards (
+                    target_node_id, source_node_id, source_message_id, source_preview_message_id,
+                    source_channel_id, target_channel_id, source_parts_json,
+                    include_preview, enable_captions, target_folder_name, status, updated_at
+                ) VALUES (
+                    @targetNodeId, @sourceNodeId, @sourceMessageId, @sourcePreviewMessageId,
+                    @sourceChannelId, @targetChannelId, @sourcePartsJson,
+                    @includePreview, @enableCaptions, @targetFolderName, 'pending', CURRENT_TIMESTAMP
+                )
+                ON CONFLICT(target_node_id) DO UPDATE SET
+                    source_node_id = excluded.source_node_id,
+                    source_message_id = excluded.source_message_id,
+                    source_preview_message_id = excluded.source_preview_message_id,
+                    source_channel_id = excluded.source_channel_id,
+                    target_channel_id = excluded.target_channel_id,
+                    source_parts_json = excluded.source_parts_json,
+                    include_preview = excluded.include_preview,
+                    enable_captions = excluded.enable_captions,
+                    target_folder_name = excluded.target_folder_name,
+                    status = 'pending',
+                    updated_at = CURRENT_TIMESTAMP;
+            ";
+            command.Parameters.AddWithValue("@targetNodeId", targetNodeId);
+            command.Parameters.AddWithValue("@sourceNodeId", (object?)sourceNodeId ?? DBNull.Value);
+            command.Parameters.AddWithValue("@sourceMessageId", sourceMessageId);
+            command.Parameters.AddWithValue("@sourcePreviewMessageId", (object?)sourcePreviewMessageId ?? DBNull.Value);
+            command.Parameters.AddWithValue("@sourceChannelId", sourceChannelId);
+            command.Parameters.AddWithValue("@targetChannelId", targetChannelId);
+            command.Parameters.AddWithValue("@sourcePartsJson", (object?)partsJson ?? DBNull.Value);
+            command.Parameters.AddWithValue("@includePreview", includePreview ? 1 : 0);
+            command.Parameters.AddWithValue("@enableCaptions", enableCaptions ? 1 : 0);
+            command.Parameters.AddWithValue("@targetFolderName", targetFolderName ?? string.Empty);
+            command.ExecuteNonQuery();
+        }
+
+        public void ResetStuckVirtualForwardsToPending()
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE pending_virtual_forwards SET status = 'pending', updated_at = CURRENT_TIMESTAMP WHERE status != 'pending';";
+            command.ExecuteNonQuery();
+        }
+
+        public int GetPendingVirtualForwardsCount()
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM pending_virtual_forwards WHERE status = 'pending';";
+            object? res = command.ExecuteScalar();
+            return res != null && res != DBNull.Value ? Convert.ToInt32(res) : 0;
+        }
+
+        public (int Count, string? FirstFolderName) GetPendingVirtualForwardsSummary()
+        {
+            using var connection = _dbManager.GetConnection();
+            int count = 0;
+            using (var countCmd = connection.CreateCommand())
+            {
+                countCmd.CommandText = "SELECT COUNT(*) FROM pending_virtual_forwards WHERE status = 'pending';";
+                object? res = countCmd.ExecuteScalar();
+                count = res != null && res != DBNull.Value ? Convert.ToInt32(res) : 0;
+            }
+            if (count <= 0) return (0, null);
+
+            string? folderName = null;
+            using (var nameCmd = connection.CreateCommand())
+            {
+                nameCmd.CommandText = "SELECT target_folder_name FROM pending_virtual_forwards WHERE status = 'pending' AND target_folder_name != '' ORDER BY id ASC LIMIT 1;";
+                folderName = nameCmd.ExecuteScalar()?.ToString();
+            }
+            return (count, folderName);
+        }
+
+        public List<PendingVirtualForwardItem> GetPendingVirtualForwards(int limit = 200)
+        {
+            var list = new List<PendingVirtualForwardItem>();
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT id, target_node_id, source_node_id, source_message_id, source_preview_message_id,
+                       source_channel_id, target_channel_id, source_parts_json,
+                       include_preview, enable_captions, target_folder_name, status
+                FROM pending_virtual_forwards
+                WHERE status = 'pending'
+                ORDER BY id ASC
+                LIMIT @limit;
+            ";
+            command.Parameters.AddWithValue("@limit", limit);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(MapVirtualForwardReader(reader));
+            }
+            return list;
+        }
+
+        public PendingVirtualForwardItem? TryGetPendingVirtualForwardForNode(int targetNodeId)
+        {
+            if (targetNodeId <= 0) return null;
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT id, target_node_id, source_node_id, source_message_id, source_preview_message_id,
+                       source_channel_id, target_channel_id, source_parts_json,
+                       include_preview, enable_captions, target_folder_name, status
+                FROM pending_virtual_forwards
+                WHERE target_node_id = @targetNodeId
+                LIMIT 1;
+            ";
+            command.Parameters.AddWithValue("@targetNodeId", targetNodeId);
+
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                return MapVirtualForwardReader(reader);
+            }
+            return null;
+        }
+
+        public bool HasPendingVirtualForwardsForSourceChannel(long channelId)
+        {
+            if (channelId == 0) return false;
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT source_channel_id, source_parts_json FROM pending_virtual_forwards;";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.GetInt64(0) == channelId) return true;
+                if (!reader.IsDBNull(1))
+                {
+                    string json = reader.GetString(1);
+                    if (!string.IsNullOrWhiteSpace(json))
+                    {
+                        try
+                        {
+                            var parts = JsonSerializer.Deserialize<List<VirtualForwardPartSnapshot>>(json);
+                            if (parts != null && parts.Any(p => p.TgChannelId == channelId))
+                            {
+                                return true;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            return false;
+        }
+
+        public int UpdatePendingVirtualForwardsTargetChannelForSubtree(int rootNodeId, long newTargetChannelId, string? newFolderName = null)
+        {
+            if (rootNodeId <= 0) return 0;
+
+            var subtree = GetPhysicalSubtreeNodesBottomUp(rootNodeId);
+            var ids = subtree.Select(n => n.Id).Where(id => id > 0).Distinct().ToList();
+            if (ids.Count == 0) ids.Add(rootNodeId);
+
+            int updated = 0;
+            const int chunkSize = 400;
+            using var connection = _dbManager.GetConnection();
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                for (int offset = 0; offset < ids.Count; offset += chunkSize)
+                {
+                    int count = Math.Min(chunkSize, ids.Count - offset);
+                    using var cmd = connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    var pNames = new string[count];
+                    for (int i = 0; i < count; i++)
+                    {
+                        pNames[i] = $"@nid{i}";
+                        cmd.Parameters.AddWithValue(pNames[i], ids[offset + i]);
+                    }
+                    cmd.Parameters.AddWithValue("@targetChId", newTargetChannelId);
+                    if (!string.IsNullOrEmpty(newFolderName))
+                    {
+                        cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, target_folder_name = @folderName, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
+                        cmd.Parameters.AddWithValue("@folderName", newFolderName);
+                    }
+                    else
+                    {
+                        cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
+                    }
+                    updated += cmd.ExecuteNonQuery();
+                }
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+            return updated;
+        }
+
+        public bool CompleteVirtualForward(
+            int queueId,
+            int targetNodeId,
+            int newMessageId,
+            int? newPreviewMessageId,
+            long effectiveTargetChannelId,
+            IEnumerable<NodePart>? newParts = null,
+            bool enableCaptionsIfConfigured = true)
+        {
+            if (queueId <= 0 || targetNodeId <= 0 || newMessageId <= 0) return false;
+
+            var partsList = newParts?.ToList();
+            bool shouldQueueCaptions = false;
+            Node? freshNode = null;
+
+            using (var connection = _dbManager.GetConnection())
+            using (var transaction = connection.BeginTransaction())
+            {
+                try
+                {
+                    // 1. Проверяем, что задача и целевой узел по-прежнему существуют
+                    using (var qCheck = connection.CreateCommand())
+                    {
+                        qCheck.Transaction = transaction;
+                        qCheck.CommandText = "SELECT enable_captions FROM pending_virtual_forwards WHERE id = @qid AND target_node_id = @nid LIMIT 1;";
+                        qCheck.Parameters.AddWithValue("@qid", queueId);
+                        qCheck.Parameters.AddWithValue("@nid", targetNodeId);
+                        object? capObj = qCheck.ExecuteScalar();
+                        if (capObj == null || capObj == DBNull.Value)
+                        {
+                            transaction.Rollback();
+                            return false;
+                        }
+                        shouldQueueCaptions = enableCaptionsIfConfigured && Convert.ToInt32(capObj) != 0;
+                    }
+
+                    int? existingMsgId = null;
+                    byte[]? existingInline = null;
+                    int? parentId = null;
+                    using (var nCheck = connection.CreateCommand())
+                    {
+                        nCheck.Transaction = transaction;
+                        nCheck.CommandText = "SELECT tg_message_id, inline_data, parent_id FROM nodes WHERE id = @nid LIMIT 1;";
+                        nCheck.Parameters.AddWithValue("@nid", targetNodeId);
+                        using var nReader = nCheck.ExecuteReader();
+                        if (!nReader.Read())
+                        {
+                            using (var delOrphanQueue = connection.CreateCommand())
+                            {
+                                delOrphanQueue.Transaction = transaction;
+                                delOrphanQueue.CommandText = "DELETE FROM pending_virtual_forwards WHERE id = @qid;";
+                                delOrphanQueue.Parameters.AddWithValue("@qid", queueId);
+                                delOrphanQueue.ExecuteNonQuery();
+                            }
+                            transaction.Commit();
+                            return false;
+                        }
+                        existingMsgId = nReader.IsDBNull(0) ? (int?)null : nReader.GetInt32(0);
+                        existingInline = nReader.IsDBNull(1) ? null : (byte[])nReader.GetValue(1);
+                        parentId = nReader.IsDBNull(2) ? (int?)null : nReader.GetInt32(2);
+                    }
+
+                    if ((existingMsgId.HasValue && existingMsgId.Value > 0) || existingInline != null)
+                    {
+                        // Узел уже был перезаписан реальным файлом до окончания фоновой пересылки
+                        using (var delStaleQueue = connection.CreateCommand())
+                        {
+                            delStaleQueue.Transaction = transaction;
+                            delStaleQueue.CommandText = "DELETE FROM pending_virtual_forwards WHERE id = @qid;";
+                            delStaleQueue.Parameters.AddWithValue("@qid", queueId);
+                            delStaleQueue.ExecuteNonQuery();
+                        }
+                        transaction.Commit();
+                        return false;
+                    }
+
+                    // 2. Обновляем ТОЛЬКО Telegram-идентификаторы, сохраняя оригинальные created_at и updated_at файла
+                    using (var updateCmd = connection.CreateCommand())
+                    {
+                        updateCmd.Transaction = transaction;
+                        updateCmd.CommandText = @"
+                            UPDATE nodes SET
+                                tg_message_id = @tgMessageId,
+                                tg_preview_message_id = @tgPreviewMessageId,
+                                tg_channel_id = @tgChannelId
+                            WHERE id = @nodeId;";
+                        updateCmd.Parameters.AddWithValue("@tgMessageId", newMessageId);
+                        updateCmd.Parameters.AddWithValue("@tgPreviewMessageId", (object?)newPreviewMessageId ?? DBNull.Value);
+                        updateCmd.Parameters.AddWithValue("@tgChannelId", effectiveTargetChannelId > 0 ? (object)effectiveTargetChannelId : DBNull.Value);
+                        updateCmd.Parameters.AddWithValue("@nodeId", targetNodeId);
+                        updateCmd.ExecuteNonQuery();
+                    }
+
+                    if (partsList != null && partsList.Count > 1)
+                    {
+                        SaveNodePartsInternal(connection, targetNodeId, partsList, transaction);
+                    }
+
+                    using (var deleteCmd = connection.CreateCommand())
+                    {
+                        deleteCmd.Transaction = transaction;
+                        deleteCmd.CommandText = "DELETE FROM pending_virtual_forwards WHERE id = @qid;";
+                        deleteCmd.Parameters.AddWithValue("@qid", queueId);
+                        deleteCmd.ExecuteNonQuery();
+                    }
+
+                    transaction.Commit();
+                }
+                catch
+                {
+                    transaction.Rollback();
+                    throw;
+                }
+            }
+
+            NotifyNodeChanged();
+
+            if (shouldQueueCaptions)
+            {
+                freshNode = GetNodeById(targetNodeId);
+                if (freshNode != null && GetEffectiveCaptionsEnabled(freshNode.ParentId))
+                {
+                    EnqueueCaptionUpdatesForFiles(new List<Node> { freshNode });
+                }
+            }
+
+            return true;
+        }
+
+        public void DeleteVirtualForward(int queueId)
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM pending_virtual_forwards WHERE id = @id;";
+            command.Parameters.AddWithValue("@id", queueId);
+            command.ExecuteNonQuery();
+        }
+
+        private static PendingVirtualForwardItem MapVirtualForwardReader(SqliteDataReader reader)
+        {
+            string? partsJson = reader.IsDBNull(7) ? null : reader.GetString(7);
+            List<NodePart>? parsedParts = null;
+            int targetNodeId = reader.GetInt32(1);
+
+            if (!string.IsNullOrWhiteSpace(partsJson))
+            {
+                try
+                {
+                    var snapshots = JsonSerializer.Deserialize<List<VirtualForwardPartSnapshot>>(partsJson);
+                    if (snapshots != null && snapshots.Count > 0)
+                    {
+                        parsedParts = snapshots
+                            .OrderBy(p => p.PartIndex)
+                            .Select(p => new NodePart(targetNodeId, p.PartIndex, p.PartSize, p.TgMessageId, p.TgChannelId))
+                            .ToList();
+                    }
+                }
+                catch { }
+            }
+
+            return new PendingVirtualForwardItem
+            {
+                Id = reader.GetInt32(0),
+                TargetNodeId = targetNodeId,
+                SourceNodeId = reader.IsDBNull(2) ? (int?)null : reader.GetInt32(2),
+                SourceMessageId = reader.GetInt32(3),
+                SourcePreviewMessageId = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4),
+                SourceChannelId = reader.GetInt64(5),
+                TargetChannelId = reader.GetInt64(6),
+                SourceParts = parsedParts,
+                IncludePreview = reader.GetInt32(8) != 0,
+                EnableCaptions = reader.GetInt32(9) != 0,
+                TargetFolderName = reader.IsDBNull(10) ? string.Empty : reader.GetString(10),
+                Status = reader.IsDBNull(11) ? "pending" : reader.GetString(11)
+            };
+        }
+
+        #endregion
+
         #region Составные части больших файлов (node_parts)
 
         public void SaveNodeParts(int nodeId, IEnumerable<NodePart> parts)
@@ -3306,6 +3836,30 @@ namespace TGramFS.Database
         public int NodeId { get; set; }
         public long SourceChannelId { get; set; }
         public long TargetChannelId { get; set; }
+        public string Status { get; set; } = "pending";
+    }
+
+    public class VirtualForwardPartSnapshot
+    {
+        public int PartIndex { get; set; }
+        public long PartSize { get; set; }
+        public int TgMessageId { get; set; }
+        public long TgChannelId { get; set; }
+    }
+
+    public class PendingVirtualForwardItem
+    {
+        public int Id { get; set; }
+        public int TargetNodeId { get; set; }
+        public int? SourceNodeId { get; set; }
+        public int SourceMessageId { get; set; }
+        public int? SourcePreviewMessageId { get; set; }
+        public long SourceChannelId { get; set; }
+        public long TargetChannelId { get; set; }
+        public List<NodePart>? SourceParts { get; set; }
+        public bool IncludePreview { get; set; } = true;
+        public bool EnableCaptions { get; set; } = true;
+        public string TargetFolderName { get; set; } = string.Empty;
         public string Status { get; set; } = "pending";
     }
 

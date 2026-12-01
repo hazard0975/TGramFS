@@ -90,6 +90,26 @@ CREATE TABLE IF NOT EXISTS pending_caption_updates (
     UNIQUE(channel_id, tg_message_id)
 );
 
+-- Таблица персистентной очереди отложенного фонового форвардинга (пакетное виртуальное копирование до 100 ID)
+CREATE TABLE IF NOT EXISTS pending_virtual_forwards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_node_id INTEGER NOT NULL UNIQUE,
+    source_node_id INTEGER,
+    source_message_id INTEGER NOT NULL,
+    source_preview_message_id INTEGER,
+    source_channel_id INTEGER NOT NULL DEFAULT 0,
+    target_channel_id INTEGER NOT NULL DEFAULT 0,
+    source_parts_json TEXT,
+    include_preview INTEGER NOT NULL DEFAULT 1,
+    enable_captions INTEGER NOT NULL DEFAULT 1,
+    target_folder_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pending_vforwards_source_msg ON pending_virtual_forwards(source_message_id, source_channel_id);
+CREATE INDEX IF NOT EXISTS idx_pending_vforwards_status_id ON pending_virtual_forwards(status, id);
+
 -- Таблица составных частей крупногабаритных файлов (> 2 ГБ / 4 ГБ)
 CREATE TABLE IF NOT EXISTS node_parts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

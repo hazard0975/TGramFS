@@ -816,7 +816,6 @@ namespace TGramFS.Services
         private const int NT_STATUS_NETWORK_UNREACHABLE = unchecked((int)0xC000023C);
 
         private static long _lastHardStopWinFspLogTicks = 0;
-        private static long _lastForwardHardStopWinFspLogTicks = 0;
 
         private bool TryRejectUploadOnHardStop(string virtualPathOrName, string fileName, out int ntStatus)
         {
@@ -829,25 +828,6 @@ namespace TGramFS.Services
                 {
                     AppLogger.Warn("WinFsp", $"[Upload HardStop] Отклонена запись '{virtualPathOrName}' (NT_STATUS_DEVICE_NOT_READY): активен FLOOD_WAIT Telegram (осталось {remainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
                     _telegramService.TryGetUploadHardStop(out _, out _, fileName, notifyBanner: true);
-                }
-                ntStatus = NT_STATUS_DEVICE_NOT_READY;
-                return true;
-            }
-            ntStatus = STATUS_SUCCESS;
-            return false;
-        }
-
-        private bool TryRejectForwardOnHardStop(string virtualPathOrName, string fileName, out int ntStatus)
-        {
-            if (_telegramService.TryGetForwardHardStop(out int remainingSec, out DateTime hardStopUntilUtc, fileName, notifyBanner: false))
-            {
-                long nowTicks = DateTime.UtcNow.Ticks;
-                long prevTicks = Interlocked.Read(ref _lastForwardHardStopWinFspLogTicks);
-                if (nowTicks - prevTicks >= TimeSpan.TicksPerSecond * 2 &&
-                    Interlocked.CompareExchange(ref _lastForwardHardStopWinFspLogTicks, nowTicks, prevTicks) == prevTicks)
-                {
-                    AppLogger.Warn("WinFsp", $"[Forward HardStop] Отклонено виртуальное копирование '{virtualPathOrName}' (NT_STATUS_DEVICE_NOT_READY): активен FLOOD_WAIT пересылки Telegram (осталось {remainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
-                    _telegramService.TryGetForwardHardStop(out _, out _, fileName, notifyBanner: true);
                 }
                 ntStatus = NT_STATUS_DEVICE_NOT_READY;
                 return true;
@@ -933,7 +913,6 @@ namespace TGramFS.Services
             try { ctx.PipeStream?.Dispose(); } catch { }
             ctx.PipeStream = null;
             ctx.UploadTask = null;
-            ctx.ForwardTask = null;
             ctx.VirtualSourceNode = null;
             ctx.IsUploadStarted = false;
 
@@ -1165,7 +1144,8 @@ namespace TGramFS.Services
             };
             if (!isVirtualSystemFile && cleanPath != "/" && !node.IsDir)
             {
-                if ((grantedAccess & FILE_READ_DATA) != 0 && (node.TgMessageId ?? 0) > 0)
+                if ((grantedAccess & FILE_READ_DATA) != 0 &&
+                    ((node.TgMessageId ?? 0) > 0 || (node.Id > 0 && _repository.TryGetPendingVirtualForwardForNode(node.Id) != null)))
                 {
                     RecordVirtualReadOpen(cleanPath, GetParentPath(cleanPath), node, openPid);
                 }
@@ -1333,16 +1313,6 @@ namespace TGramFS.Services
                 var (virtualSource, originalSource) = ResolveFileSource(itemName, cleanPath, callerPid, _repository, expectedSize);
                 if (virtualSource != null)
                 {
-                    if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0 &&
-                        TryRejectForwardOnHardStop(cleanPath, itemName, out int fwdHardStopStatus))
-                    {
-                        fileNode = null!;
-                        fileDesc = null!;
-                        fileInfo = default;
-                        normalizedName = null!;
-                        return fwdHardStopStatus;
-                    }
-
                     AppLogger.Info("WinFsp", $"[VirtualCopy] Обнаружен исходный виртуальный файл для '{cleanPath}': ID {virtualSource.Id} ('{virtualSource.Name}'), размер: {AppLogger.FormatSizeDetailed(virtualSource.Size)}, MsgId: {virtualSource.TgMessageId?.ToString() ?? "null"}.");
 
                     int tempVirtualId = Interlocked.Decrement(ref _nextTempNodeId);
@@ -1373,42 +1343,11 @@ namespace TGramFS.Services
 
                     RegisterActiveVirtualCopy(vNode.Id, virtualSource.Id, callerPid);
 
-                    if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0)
-                    {
-                        long? sourceChannelId = _repository.GetEffectiveChannelId(virtualSource.ParentId);
-                        long? targetChannelId = _repository.GetEffectiveChannelId(parentNode.Id);
-
-                        string parentFullPath = _repository.GetNodeFullPath(parentNode.Id);
-                        if (parentFullPath == "/") parentFullPath = "";
-                        int nextVersion = _repository.GetNextVersionForFile(parentNode.Id, itemName);
-                        string ext = Path.GetExtension(itemName);
-                        string nameNoExt = Path.GetFileNameWithoutExtension(itemName);
-                        string fullPathWithVersion = $"{parentFullPath}/{nameNoExt}_v{nextVersion}{ext}";
-
-                        bool includePreview = _repository.GetEffectivePhotoPreviewEnabled(parentNode.Id);
-                        bool enableCaptions = _repository.GetEffectiveCaptionsEnabled(parentNode.Id);
-                        AppLogger.Info("WinFsp", $"[VirtualCopy] Запуск мгновенного форвардинга сообщения #{virtualSource.TgMessageId.Value} в Telegram ({sourceChannelId} -> {targetChannelId})...");
-                        vCtx.UploadCts = new CancellationTokenSource();
-                        var fwdToken = vCtx.UploadCts.Token;
-                        vCtx.ForwardTask = Task.Run(() => _telegramService.ForwardFileAsync(
-                            virtualSource.TgMessageId.Value,
-                            virtualSource.TgPreviewMessageId,
-                            sourceChannelId,
-                            targetChannelId,
-                            fullPathWithVersion,
-                            vNode.Id,
-                            includePreview: includePreview,
-                            enableCaptions: enableCaptions,
-                            cancellationToken: fwdToken,
-                            displayFileName: itemName
-                        ));
-                    }
-
                     fileNode = vNode;
                     fileDesc = vCtx;
                     FillFileInfo(vNode, out fileInfo);
                     normalizedName = fileName;
-                    AppLogger.Info("WinFsp", $"Создан файл виртуальной копии (в памяти): '{cleanPath}' (размер: {AppLogger.FormatSizeDetailed(virtualSource.Size)})");
+                    AppLogger.Info("WinFsp", $"Создан файл виртуальной копии (отложенный пакетный форвардинг): '{cleanPath}' (размер: {AppLogger.FormatSizeDetailed(virtualSource.Size)})");
                     return STATUS_SUCCESS;
                 }
 
@@ -1503,22 +1442,12 @@ namespace TGramFS.Services
             ClearPendingTwoPassOverwrite(!string.IsNullOrWhiteSpace(ctx.VirtualPath) ? ctx.VirtualPath : fullNodePath);
             var (virtualSource, originalSource) = ResolveFileSource(node.Name, fullNodePath, effectivePid, _repository, plannedTargetSize);
 
-            if (!node.IsDir)
+            if (!node.IsDir &&
+                virtualSource == null &&
+                TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
             {
-                if (virtualSource != null)
-                {
-                    if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0 &&
-                        TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
-                    {
-                        FillFileInfo(node, out fileInfo);
-                        return fwdHardStopStatus;
-                    }
-                }
-                else if (TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
-                {
-                    FillFileInfo(node, out fileInfo);
-                    return hardStopStatus;
-                }
+                FillFileInfo(node, out fileInfo);
+                return hardStopStatus;
             }
 
             if (!ctx.IsOverwritePending)
@@ -1558,36 +1487,6 @@ namespace TGramFS.Services
                 ctx.KnownTargetSize = virtualSource.Size;
                 ctx.OwnsActiveVirtualCopy = true;
                 RegisterActiveVirtualCopy(node.Id, virtualSource.Id, effectivePid);
-                if (virtualSource.TgMessageId.HasValue && virtualSource.TgMessageId.Value > 0)
-                {
-                    int parentId = node.ParentId ?? 1;
-                    long? sourceChannelId = _repository.GetEffectiveChannelId(virtualSource.ParentId);
-                    long? targetChannelId = _repository.GetEffectiveChannelId(parentId);
-
-                    string parentFullPath = _repository.GetNodeFullPath(parentId);
-                    if (parentFullPath == "/") parentFullPath = "";
-                    int nextVersion = _repository.GetNextVersionForFile(parentId, node.Name);
-                    string ext = Path.GetExtension(node.Name);
-                    string nameNoExt = Path.GetFileNameWithoutExtension(node.Name);
-                    string fullPathWithVersion = $"{parentFullPath}/{nameNoExt}_v{nextVersion}{ext}";
-
-                    bool includePreview = _repository.GetEffectivePhotoPreviewEnabled(parentId);
-                    bool enableCaptions = _repository.GetEffectiveCaptionsEnabled(parentId);
-                    ctx.UploadCts = new CancellationTokenSource();
-                    var fwdToken = ctx.UploadCts.Token;
-                    ctx.ForwardTask = Task.Run(() => _telegramService.ForwardFileAsync(
-                        virtualSource.TgMessageId.Value,
-                        virtualSource.TgPreviewMessageId,
-                        sourceChannelId,
-                        targetChannelId,
-                        fullPathWithVersion,
-                        node.Id,
-                        includePreview: includePreview,
-                        enableCaptions: enableCaptions,
-                        cancellationToken: fwdToken,
-                        displayFileName: node.Name
-                    ));
-                }
             }
             else
             {
@@ -1638,29 +1537,9 @@ namespace TGramFS.Services
 
             if (ctx.VirtualSourceNode != null || ctx.IsVirtualCopyPassThrough)
             {
-                if (!ctx.IsVirtualCopyPassThrough && ctx.ForwardTask != null)
-                {
-                    if (ctx.ForwardTask.IsFaulted)
-                    {
-                        bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
-                        AbortWriteContextOnHardStop(node, ctx, node.Name);
-                        bytesTransferred = 0;
-                        FillFileInfo(node, out fileInfo);
-                        return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
-                    }
-
-                    if (!ctx.ForwardTask.IsCompleted && TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
-                    {
-                        AbortWriteContextOnHardStop(node, ctx, node.Name);
-                        bytesTransferred = 0;
-                        FillFileInfo(node, out fileInfo);
-                        return fwdHardStopStatus;
-                    }
-                }
-
                 // Это виртуальный клон (или второй проход мелкого виртуального клона)!
-                // Данные уже скопированы через Telegram ForwardMessages на сервере;
-                // Проводник пишет считанные байты, мы их подтверждаем без повторной сетевой передачи!
+                // Данные передаются серверным пакетным форвардингом Telegram в фоне;
+                // Проводник пишет считанные байты, мы их мгновенно подтверждаем!
                 bytesTransferred = length;
                 ctx.TotalBytesWritten += length;
                 ctx.IsModified = true;
@@ -1866,29 +1745,6 @@ namespace TGramFS.Services
             }
             if (!setAllocationSize &&
                 !node.IsDir &&
-                !ctx.IsVirtualCopyPassThrough &&
-                ctx.VirtualSourceNode != null &&
-                ctx.ForwardTask != null)
-            {
-                if (ctx.ForwardTask.IsFaulted)
-                {
-                    bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
-                    AbortWriteContextOnHardStop(node, ctx, node.Name);
-                    FillFileInfo(node, out fileInfo);
-                    return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
-                }
-
-                if (!ctx.ForwardTask.IsCompleted &&
-                    TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
-                {
-                    AbortWriteContextOnHardStop(node, ctx, node.Name);
-                    FillFileInfo(node, out fileInfo);
-                    return fwdHardStopStatus;
-                }
-            }
-
-            if (!setAllocationSize &&
-                !node.IsDir &&
                 newSize > 1 &&
                 !ctx.IsUploadStarted &&
                 ctx.VirtualSourceNode == null &&
@@ -1960,33 +1816,13 @@ namespace TGramFS.Services
                 ctx.IsModified &&
                 !ctx.IsVirtualSystemFile &&
                 !node.IsDir &&
-                !ctx.IsVirtualCopyPassThrough)
+                !ctx.IsVirtualCopyPassThrough &&
+                ctx.VirtualSourceNode == null &&
+                TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
             {
-                if (ctx.VirtualSourceNode != null && ctx.ForwardTask != null)
-                {
-                    if (ctx.ForwardTask.IsFaulted)
-                    {
-                        bool isForwardHardStop = TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int faultStatus);
-                        AbortWriteContextOnHardStop(node, ctx, node.Name);
-                        FillFileInfo(node, out fileInfo);
-                        return isForwardHardStop ? faultStatus : NT_STATUS_UNSUCCESSFUL;
-                    }
-
-                    if (!ctx.ForwardTask.IsCompleted &&
-                        TryRejectForwardOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int fwdHardStopStatus))
-                    {
-                        AbortWriteContextOnHardStop(node, ctx, node.Name);
-                        FillFileInfo(node, out fileInfo);
-                        return fwdHardStopStatus;
-                    }
-                }
-                else if (ctx.VirtualSourceNode == null &&
-                         TryRejectUploadOnHardStop(ctx.VirtualPath ?? node.Name, node.Name, out int hardStopStatus))
-                {
-                    AbortWriteContextOnHardStop(node, ctx, node.Name);
-                    FillFileInfo(node, out fileInfo);
-                    return hardStopStatus;
-                }
+                AbortWriteContextOnHardStop(node, ctx, node.Name);
+                FillFileInfo(node, out fileInfo);
+                return hardStopStatus;
             }
 
             FillFileInfo(node, out fileInfo);
@@ -2007,6 +1843,33 @@ namespace TGramFS.Services
                         if (node.InlineData != null && node.InlineData.Length > 0)
                         {
                             buffer.Write(node.InlineData, 0, node.InlineData.Length);
+                        }
+                        else
+                        {
+                            var pendingVForward = _repository.TryGetPendingVirtualForwardForNode(node.Id);
+                            if (pendingVForward != null && pendingVForward.SourceMessageId > 0)
+                            {
+                                string? fullVPath = ctx.VirtualPath ?? _repository.GetNodeFullPath(node.Id);
+                                var downloadTask = _telegramService.DownloadFileAsync(
+                                    pendingVForward.SourceMessageId,
+                                    buffer,
+                                    0,
+                                    node.Size,
+                                    node.Name,
+                                    node.Size,
+                                    pendingVForward.SourceChannelId,
+                                    null,
+                                    fullVPath,
+                                    pendingVForward.SourceParts
+                                );
+
+                                if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
+                                {
+                                    LogNetworkWarning(node.Name, "прервано по таймауту 25 сек при предзагрузке файла для частичного редактирования");
+                                    buffer.Dispose();
+                                    return false;
+                                }
+                            }
                         }
                     }
                     else
@@ -2345,6 +2208,13 @@ namespace TGramFS.Services
                             _telegramService.TriggerChannelMigrationProcessing();
                             AppLogger.Info("WinFsp", $"[MOVE] Перемещение папки '{newName}': {totalQueued} файлов поставлено в очередь миграции каналов (-> {targetChannelId.Value}).");
                         }
+
+                        int updatedPendingVForwards = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, targetChannelId.Value, newName);
+                        if (updatedPendingVForwards > 0)
+                        {
+                            _telegramService.TriggerVirtualForwardProcessing();
+                            AppLogger.Info("WinFsp", $"[MOVE] Для {updatedPendingVForwards} файлов фонового форвардинга внутри '{newName}' обновлён целевой канал -> {targetChannelId.Value}.");
+                        }
                     }
                 }
                 else if (!targetInTrash && targetChannelId.HasValue)
@@ -2358,6 +2228,15 @@ namespace TGramFS.Services
                         _repository.EnqueueChannelMigrations(new[] { node.Id }, actualSourceChannelId, targetChannelId.Value);
                         _telegramService.TriggerChannelMigrationProcessing();
                         AppLogger.Info("WinFsp", $"[MOVE] Перемещение файла '{node.Name}': поставлен в очередь миграции каналов ({actualSourceChannelId} -> {targetChannelId.Value}).");
+                    }
+                    else if ((node.TgMessageId ?? 0) <= 0)
+                    {
+                        int updatedPendingVForward = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, targetChannelId.Value, targetParent.Name);
+                        if (updatedPendingVForward > 0)
+                        {
+                            _telegramService.TriggerVirtualForwardProcessing();
+                            AppLogger.Info("WinFsp", $"[MOVE] Для файла фонового форвардинга '{node.Name}' обновлён целевой канал -> {targetChannelId.Value}.");
+                        }
                     }
                 }
 
@@ -2407,7 +2286,6 @@ namespace TGramFS.Services
                         ctx.RestorePreOverwriteState();
                         ctx.IsModified = false;
                         ctx.VirtualSourceNode = null;
-                        ctx.ForwardTask = null;
                     }
                     _telegramService.TriggerUploadCanceled(node.Name);
                     AppLogger.Info("WinFsp", wasOverwrite
@@ -2456,7 +2334,9 @@ namespace TGramFS.Services
                         {
                             int nodesInSubtreeForChannel = sortedSubtree.Count(n => n.TgChannelId == chId);
                             int totalNodesInDbForChannel = _repository.GetNodeCountForChannel(chId);
-                            if (totalNodesInDbForChannel > 0 && totalNodesInDbForChannel <= nodesInSubtreeForChannel)
+                            if (totalNodesInDbForChannel > 0 &&
+                                totalNodesInDbForChannel <= nodesInSubtreeForChannel &&
+                                !_repository.HasPendingVirtualForwardsForSourceChannel(chId))
                             {
                                 channelsToDestroy.Add(chId);
                                 _telegramService.MarkChannelPendingDeletion(chId);
@@ -2481,7 +2361,7 @@ namespace TGramFS.Services
                             {
                                 deletionItems.Add((n.TgMessageId.Value, fileChannelId));
                             }
-                            else if (!n.IsDir && n.Size > 0 && n.InlineData == null)
+                            else if (!n.IsDir && n.Size > 0 && n.InlineData == null && _repository.TryGetPendingVirtualForwardForNode(n.Id) == null)
                             {
                                 AppLogger.Warn("WinFsp", $"[CleanupDelete Subtree] ВНИМАНИЕ: Файл '{n.Name}' (ID {n.Id}) не имеет TgMessageId в БД (null/0). Сообщение в Telegram не может быть удалено!");
                             }
@@ -2574,87 +2454,69 @@ namespace TGramFS.Services
                     if (ctx.VirtualSourceNode != null)
                     {
                         int prevActiveTargetId = node.Id;
-                        if (ctx.ForwardTask != null)
+                        if (TryResolveEffectiveVirtualSource(
+                            ctx.VirtualSourceNode,
+                            out int srcMsgId,
+                            out int? srcPreviewId,
+                            out long sourceChannelId,
+                            out var sourceParts))
                         {
-                            try
-                            {
-                                var fwdResult = ctx.ForwardTask.GetAwaiter().GetResult();
-                                if (fwdResult != null && fwdResult.MessageId > 0)
-                                {
-                                    int newNodeId = _repository.CreateOrUpdateFile(
-                                        parentId,
-                                        nodeName,
-                                        ctx.VirtualSourceNode.Size,
-                                        fwdResult.MessageId,
-                                        fwdResult.PreviewMessageId,
-                                        inlineData: null,
-                                        lastModified: targetUpdatedAt,
-                                        creationDate: targetCreatedAt,
-                                        parts: fwdResult.Parts,
-                                        fileAttributes: node.FileAttributes
-                                    );
+                            long targetChannelId = _repository.GetEffectiveChannelId(parentId) ?? 0L;
+                            bool includePreview = _repository.GetEffectivePhotoPreviewEnabled(parentId);
+                            bool enableCaptions = _repository.GetEffectiveCaptionsEnabled(parentId);
+                            var parentFolderNode = parentId > 1 ? _repository.GetNodeById(parentId) : null;
+                            string targetFolderName = parentFolderNode?.Name ?? "Корень диска";
 
-                                    if (newNodeId > 0) node.Id = newNodeId;
-                                    ctx.IsOverwritePending = false;
-                                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                            int newNodeId = _repository.CreateOrUpdateFile(
+                                parentId,
+                                nodeName,
+                                ctx.VirtualSourceNode.Size,
+                                tgMessageId: null,
+                                tgPreviewMessageId: null,
+                                inlineData: null,
+                                lastModified: targetUpdatedAt,
+                                creationDate: targetCreatedAt,
+                                tgChannelId: targetChannelId > 0 ? targetChannelId : (long?)null,
+                                parts: null,
+                                fileAttributes: node.FileAttributes
+                            );
 
-                                    node.TgMessageId = fwdResult.MessageId;
-                                    node.TgPreviewMessageId = fwdResult.PreviewMessageId;
-                                    node.Size = ctx.VirtualSourceNode.Size;
-                                    node.UpdatedAt = targetUpdatedAt;
-                                    node.CreatedAt = targetCreatedAt;
+                            if (newNodeId > 0) node.Id = newNodeId;
+                            ctx.IsOverwritePending = false;
+                            _activeUploadNodes.TryRemove(cleanFilePath, out _);
 
-                                    UnregisterActiveVirtualCopy(prevActiveTargetId);
-                                    if (ctx.TotalBytesWritten == 0 && ctx.VirtualSourceNode.Size > 0)
-                                    {
-                                        RegisterTwoPassVirtualCopy(cleanFilePath, node.Id, ctx.VirtualSourceNode.Id, ctx.VirtualSourceNode.Size, ctx.CreatorProcessId);
-                                        // Продлеваем Read Bypass до завершения второго прохода записи (Pass 2), чтобы Проводник не скачивал оригинал из Telegram
-                                        RegisterActiveVirtualCopy(node.Id, ctx.VirtualSourceNode.Id, ctx.CreatorProcessId, TimeSpan.FromSeconds(20));
-                                    }
-                                    ctx.OwnsActiveVirtualCopy = false;
+                            node.TgMessageId = null;
+                            node.TgPreviewMessageId = null;
+                            node.TgChannelId = targetChannelId > 0 ? targetChannelId : (long?)null;
+                            node.Size = ctx.VirtualSourceNode.Size;
+                            node.UpdatedAt = targetUpdatedAt;
+                            node.CreatedAt = targetCreatedAt;
 
-                                    MarkSessionFileCompleted(cleanFilePath);
-                                    AppLogger.Info("WinFsp", $"[VirtualCopy] Файл '{nodeName}' успешно сохранен через Telegram ForwardMessages (новый Msg ID: {fwdResult.MessageId}, размер: {AppLogger.FormatSizeDetailed(node.Size)}" +
-                                        (fwdResult.Parts != null ? $", частей: {fwdResult.Parts.Count}" : "") + ").");
-                                }
-                                else
-                                {
-                                    UnregisterActiveVirtualCopy(prevActiveTargetId);
-                                    ctx.OwnsActiveVirtualCopy = false;
-                                    ctx.RestorePreOverwriteState();
-                                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
-                                    AppLogger.Warn("WinFsp", $"[VirtualCopy] Форвардинг для '{nodeName}' вернул null. Возможно, исходное сообщение удалено из Telegram.");
-                                }
-                            }
-                            catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                            _repository.EnqueueVirtualForward(
+                                targetNodeId: node.Id,
+                                sourceNodeId: ctx.VirtualSourceNode.Id,
+                                sourceMessageId: srcMsgId,
+                                sourcePreviewMessageId: srcPreviewId,
+                                sourceChannelId: sourceChannelId,
+                                targetChannelId: targetChannelId,
+                                sourceParts: sourceParts,
+                                includePreview: includePreview,
+                                enableCaptions: enableCaptions,
+                                targetFolderName: targetFolderName);
+
+                            _telegramService.TriggerVirtualForwardProcessing();
+
+                            UnregisterActiveVirtualCopy(prevActiveTargetId);
+                            if (ctx.TotalBytesWritten == 0 && ctx.VirtualSourceNode.Size > 0)
                             {
-                                UnregisterActiveVirtualCopy(prevActiveTargetId);
-                                ctx.OwnsActiveVirtualCopy = false;
-                                ctx.RestorePreOverwriteState();
-                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
-                                AppLogger.Warn("WinFsp", $"[VirtualCopy] Пересылка '{nodeName}' прервана из-за FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек). Файл не записан.");
+                                RegisterTwoPassVirtualCopy(cleanFilePath, node.Id, ctx.VirtualSourceNode.Id, ctx.VirtualSourceNode.Size, ctx.CreatorProcessId);
+                                // Продлеваем Read Bypass до завершения второго прохода записи (Pass 2), чтобы Проводник не скачивал оригинал из Telegram
+                                RegisterActiveVirtualCopy(node.Id, ctx.VirtualSourceNode.Id, ctx.CreatorProcessId, TimeSpan.FromSeconds(20));
                             }
-                            catch (InvalidOperationException invEx) when (_telegramService.TryGetForwardHardStop(out _, out _, nodeName, notifyBanner: false))
-                            {
-                                UnregisterActiveVirtualCopy(prevActiveTargetId);
-                                ctx.OwnsActiveVirtualCopy = false;
-                                ctx.RestorePreOverwriteState();
-                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
-                                AppLogger.Warn("WinFsp", $"[VirtualCopy] {invEx.Message}");
-                            }
-                            catch (Exception ex)
-                            {
-                                UnregisterActiveVirtualCopy(prevActiveTargetId);
-                                ctx.OwnsActiveVirtualCopy = false;
-                                ctx.RestorePreOverwriteState();
-                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
-                                AppLogger.Error("WinFsp", $"[VirtualCopy] Ошибка завершения ForwardTask для '{nodeName}': {ex.Message}", ex);
-                            }
-                            finally
-                            {
-                                try { ctx.UploadCts?.Dispose(); } catch { }
-                                ctx.UploadCts = null;
-                            }
+                            ctx.OwnsActiveVirtualCopy = false;
+
+                            MarkSessionFileCompleted(cleanFilePath);
+                            AppLogger.Info("WinFsp", $"[VirtualCopy] Файл '{nodeName}' принят и поставлен в фоновую пакетную очередь пересылки (Node {node.Id}, SrcMsg #{srcMsgId}, канал {sourceChannelId} -> {targetChannelId}, размер: {AppLogger.FormatSizeDetailed(node.Size)}).");
                         }
                         else
                         {
@@ -3165,7 +3027,12 @@ namespace TGramFS.Services
                     return NT_STATUS_END_OF_FILE;
                 }
 
-                if (node.TgMessageId == null)
+                int readMessageId = node.TgMessageId ?? 0;
+                long? readChannelId = node.TgChannelId;
+                int? readNodeId = node.Id;
+                List<NodePart>? explicitReadParts = null;
+
+                if (readMessageId <= 0)
                 {
                     if (node.InlineData != null && node.InlineData.Length > 0)
                     {
@@ -3178,8 +3045,19 @@ namespace TGramFS.Services
                         }
                     }
 
-                    bytesTransferred = 0;
-                    return NT_STATUS_UNSUCCESSFUL;
+                    var pendingVForward = node.Id > 0 ? _repository.TryGetPendingVirtualForwardForNode(node.Id) : null;
+                    if (pendingVForward != null && pendingVForward.SourceMessageId > 0)
+                    {
+                        readMessageId = pendingVForward.SourceMessageId;
+                        readChannelId = pendingVForward.SourceChannelId;
+                        readNodeId = null;
+                        explicitReadParts = pendingVForward.SourceParts;
+                    }
+                    else
+                    {
+                        bytesTransferred = 0;
+                        return NT_STATUS_UNSUCCESSFUL;
+                    }
                 }
 
                 unsafe
@@ -3189,7 +3067,7 @@ namespace TGramFS.Services
 
                     // Прямой стриминг в предоставленный ядром Windows буфер без создания промежуточных файлов на диске C:!
                     using var memStream = new UnmanagedMemoryStream((byte*)buffer.ToPointer(), toRead, toRead, FileAccess.Write);
-                    var downloadTask = _telegramService.DownloadFileAsync(node.TgMessageId.Value, memStream, (long)offset, (long)toRead, node.Name, node.Size, node.TgChannelId, node.Id, fullVPath);
+                    var downloadTask = _telegramService.DownloadFileAsync(readMessageId, memStream, (long)offset, (long)toRead, node.Name, node.Size, readChannelId, readNodeId, fullVPath, explicitReadParts);
                     if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
                     {
                         LogNetworkWarning(node.Name, "прервано по таймауту 25 сек (сеть Telegram недоступна или восстанавливается)");
@@ -4724,6 +4602,53 @@ namespace TGramFS.Services
             return virtualSource;
         }
 
+        private static bool IsVirtualCopyCandidateReady(Node? node, NodeRepository repository)
+        {
+            if (node == null || node.IsDir) return false;
+            if ((node.TgMessageId ?? 0) > 0) return true;
+            return node.Id > 0 && repository.TryGetPendingVirtualForwardForNode(node.Id) != null;
+        }
+
+        private bool TryResolveEffectiveVirtualSource(
+            Node sourceNode,
+            out int sourceMessageId,
+            out int? sourcePreviewMessageId,
+            out long sourceChannelId,
+            out List<NodePart>? sourceParts)
+        {
+            sourceMessageId = 0;
+            sourcePreviewMessageId = null;
+            sourceChannelId = 0;
+            sourceParts = null;
+
+            if (sourceNode == null) return false;
+
+            if (sourceNode.TgMessageId.HasValue && sourceNode.TgMessageId.Value > 0)
+            {
+                sourceMessageId = sourceNode.TgMessageId.Value;
+                sourcePreviewMessageId = sourceNode.TgPreviewMessageId;
+                sourceChannelId = sourceNode.TgChannelId ?? _repository.GetEffectiveChannelId(sourceNode.ParentId) ?? 0L;
+                var loadedParts = _repository.GetNodeParts(sourceNode.Id);
+                sourceParts = loadedParts.Count > 1 ? loadedParts : null;
+                return true;
+            }
+
+            if (sourceNode.Id > 0)
+            {
+                var pending = _repository.TryGetPendingVirtualForwardForNode(sourceNode.Id);
+                if (pending != null && pending.SourceMessageId > 0)
+                {
+                    sourceMessageId = pending.SourceMessageId;
+                    sourcePreviewMessageId = pending.SourcePreviewMessageId;
+                    sourceChannelId = pending.SourceChannelId;
+                    sourceParts = pending.SourceParts;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static Node? MatchVirtualCandidate(string candidatePath, string targetFileName, string targetVirtualPath, NodeRepository repository)
         {
             string? vPath = GetVirtualPathFromMountedPath(candidatePath);
@@ -4741,7 +4666,7 @@ namespace TGramFS.Services
             if (string.Equals(candName, targetFileName, StringComparison.OrdinalIgnoreCase))
             {
                 var node = repository.GetNodeByPath(vPath);
-                if (node != null && !node.IsDir && (node.TgMessageId ?? 0) > 0)
+                if (IsVirtualCopyCandidateReady(node, repository))
                 {
                     return node;
                 }
@@ -4760,7 +4685,7 @@ namespace TGramFS.Services
                 }
 
                 var childNode = repository.GetNodeByPath(childPath);
-                if (childNode != null && !childNode.IsDir && (childNode.TgMessageId ?? 0) > 0) return childNode;
+                if (IsVirtualCopyCandidateReady(childNode, repository)) return childNode;
 
                 // Сценарий 2б: по относительному пути поддерева
                 if (!string.IsNullOrEmpty(targetVirtualPath))
@@ -4777,7 +4702,7 @@ namespace TGramFS.Services
                         }
 
                         var subNode = repository.GetNodeByPath(fullSub);
-                        if (subNode != null && !subNode.IsDir && (subNode.TgMessageId ?? 0) > 0) return subNode;
+                        if (IsVirtualCopyCandidateReady(subNode, repository)) return subNode;
                     }
                 }
             }
@@ -4816,7 +4741,7 @@ namespace TGramFS.Services
                     continue;
 
                 var candNode = repository.GetNodeByPath(vPath);
-                if (candNode == null || candNode.IsDir || (candNode.TgMessageId ?? 0) <= 0)
+                if (candNode == null || !IsVirtualCopyCandidateReady(candNode, repository))
                     continue;
 
                 if (!string.Equals(Path.GetExtension(candNode.Name), targetExt, StringComparison.OrdinalIgnoreCase))
@@ -4983,7 +4908,7 @@ namespace TGramFS.Services
                 return null;
 
             var fresh = repository.GetNodeById(bestNode.Id);
-            if (fresh != null && !fresh.IsDir && !fresh.InTrash && (fresh.TgMessageId ?? 0) > 0)
+            if (fresh != null && !fresh.InTrash && IsVirtualCopyCandidateReady(fresh, repository))
             {
                 return fresh;
             }
@@ -5002,7 +4927,6 @@ namespace TGramFS.Services
 
             // Виртуальный источник для серверного клонирования (Zero-Traffic Copy)
             public Node? VirtualSourceNode { get; set; }
-            public Task<FileUploadResult?>? ForwardTask { get; set; }
             public bool IsVirtualCopyPassThrough { get; set; }
             public long VirtualCopyPassThroughTargetSize { get; set; }
             public bool OwnsActiveVirtualCopy { get; set; }
