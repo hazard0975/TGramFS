@@ -1238,6 +1238,7 @@ namespace TGramFS.Services
             public int PartIndex { get; init; }
             public long PartSize { get; init; }
             public int SourceMessageId { get; init; }
+            public bool DropCaptions { get; init; }
             public int NewMessageId { get; set; }
             public bool PermanentError { get; set; }
             public string? ErrorMessage { get; set; }
@@ -1299,7 +1300,9 @@ namespace TGramFS.Services
             {
                 if (itemSlots.Count == 0) continue;
 
+                bool itemDropCaptions = itemSlots[0].DropCaptions;
                 bool hasInternalDuplicate = false;
+                bool hasMixedDropCaptions = false;
                 bool conflictsWithCurrentBatch = false;
                 var itemSeen = new HashSet<int>(itemSlots.Count);
                 foreach (var s in itemSlots)
@@ -1308,15 +1311,20 @@ namespace TGramFS.Services
                     {
                         hasInternalDuplicate = true;
                     }
+                    if (s.DropCaptions != itemDropCaptions)
+                    {
+                        hasMixedDropCaptions = true;
+                    }
                     if (usedSourceMsgIds.Contains(s.SourceMessageId))
                     {
                         conflictsWithCurrentBatch = true;
                     }
                 }
 
-                if (itemSlots.Count <= maxSlotsPerRpc && !hasInternalDuplicate)
+                if (itemSlots.Count <= maxSlotsPerRpc && !hasInternalDuplicate && !hasMixedDropCaptions)
                 {
-                    if ((currentBatch.Count + itemSlots.Count > maxSlotsPerRpc || conflictsWithCurrentBatch) && currentBatch.Count > 0)
+                    bool dropCaptionsMismatch = currentBatch.Count > 0 && currentBatch[0].DropCaptions != itemDropCaptions;
+                    if ((currentBatch.Count + itemSlots.Count > maxSlotsPerRpc || conflictsWithCurrentBatch || dropCaptionsMismatch) && currentBatch.Count > 0)
                     {
                         FlushCurrentBatch();
                     }
@@ -1332,7 +1340,8 @@ namespace TGramFS.Services
 
                     foreach (var s in itemSlots)
                     {
-                        if ((currentBatch.Count >= maxSlotsPerRpc || usedSourceMsgIds.Contains(s.SourceMessageId)) && currentBatch.Count > 0)
+                        bool dropCaptionsMismatch = currentBatch.Count > 0 && currentBatch[0].DropCaptions != s.DropCaptions;
+                        if ((currentBatch.Count >= maxSlotsPerRpc || usedSourceMsgIds.Contains(s.SourceMessageId) || dropCaptionsMismatch) && currentBatch.Count > 0)
                         {
                             FlushCurrentBatch();
                         }
@@ -1406,13 +1415,19 @@ namespace TGramFS.Services
                 randomIds[i] = rnd;
             }
 
+            var fwdFlags = TL.Methods.Messages_ForwardMessages.Flags.drop_author;
+            if (slots[0].DropCaptions)
+            {
+                fwdFlags |= TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions;
+            }
+
             var fwdReq = new TL.Methods.Messages_ForwardMessages
             {
                 from_peer = sourcePeer,
                 to_peer = targetPeer,
                 id = ids,
                 random_id = randomIds,
-                flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
+                flags = fwdFlags
             };
 
             try
@@ -1776,6 +1791,7 @@ namespace TGramFS.Services
                         for (int idx = 0; idx < groupItems.Count; idx++)
                         {
                             var vItem = groupItems[idx];
+                            bool dropCaptions = !vItem.EnableCaptions;
                             var slotsForItem = new List<ForwardSlotRequest>();
 
                             if (vItem.IncludePreview && vItem.SourcePreviewMessageId.HasValue && vItem.SourcePreviewMessageId.Value > 0)
@@ -1784,7 +1800,8 @@ namespace TGramFS.Services
                                 {
                                     OwnerIndex = idx,
                                     SlotKind = 1,
-                                    SourceMessageId = vItem.SourcePreviewMessageId.Value
+                                    SourceMessageId = vItem.SourcePreviewMessageId.Value,
+                                    DropCaptions = dropCaptions
                                 });
                             }
 
@@ -1798,7 +1815,8 @@ namespace TGramFS.Services
                                         SlotKind = part.PartIndex == 0 ? 0 : 2,
                                         PartIndex = part.PartIndex,
                                         PartSize = part.PartSize,
-                                        SourceMessageId = part.TgMessageId
+                                        SourceMessageId = part.TgMessageId,
+                                        DropCaptions = dropCaptions
                                     });
                                 }
                             }
@@ -1808,7 +1826,8 @@ namespace TGramFS.Services
                                 {
                                     OwnerIndex = idx,
                                     SlotKind = 0,
-                                    SourceMessageId = vItem.SourceMessageId
+                                    SourceMessageId = vItem.SourceMessageId,
+                                    DropCaptions = dropCaptions
                                 });
                             }
 
@@ -2103,6 +2122,7 @@ namespace TGramFS.Services
                         for (int idx = 0; idx < validEntries.Count; idx++)
                         {
                             var entry = validEntries[idx];
+                            bool dropCaptions = !entry.TargetCaptionsEnabled;
                             var slotsForEntry = new List<ForwardSlotRequest>();
 
                             if (entry.TargetPreviewEnabled && entry.File.TgPreviewMessageId.HasValue && entry.File.TgPreviewMessageId.Value > 0)
@@ -2111,7 +2131,8 @@ namespace TGramFS.Services
                                 {
                                     OwnerIndex = idx,
                                     SlotKind = 1,
-                                    SourceMessageId = entry.File.TgPreviewMessageId.Value
+                                    SourceMessageId = entry.File.TgPreviewMessageId.Value,
+                                    DropCaptions = dropCaptions
                                 });
                             }
 
@@ -2125,7 +2146,8 @@ namespace TGramFS.Services
                                         SlotKind = part.PartIndex == 0 ? 0 : 2,
                                         PartIndex = part.PartIndex,
                                         PartSize = part.PartSize,
-                                        SourceMessageId = part.TgMessageId
+                                        SourceMessageId = part.TgMessageId,
+                                        DropCaptions = dropCaptions
                                     });
                                 }
                             }
@@ -2135,7 +2157,8 @@ namespace TGramFS.Services
                                 {
                                     OwnerIndex = idx,
                                     SlotKind = 0,
-                                    SourceMessageId = entry.File.TgMessageId!.Value
+                                    SourceMessageId = entry.File.TgMessageId!.Value,
+                                    DropCaptions = dropCaptions
                                 });
                             }
 
@@ -6781,6 +6804,12 @@ namespace TGramFS.Services
                 targetPeer = await GetStoragePeerAsync(targetChannelId);
                 long effectiveTargetChannelId = targetChannelId ?? (targetPeer is TL.InputPeerChannel tipc ? tipc.channel_id : 0);
 
+                var fwdFlags = TL.Methods.Messages_ForwardMessages.Flags.drop_author;
+                if (!enableCaptions)
+                {
+                    fwdFlags |= TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions;
+                }
+
                 int? newPreviewId = null;
                 int newMsgId = 0;
 
@@ -6802,7 +6831,7 @@ namespace TGramFS.Services
                             to_peer = targetPeer,
                             id = new int[] { sourcePreviewMessageId.Value },
                             random_id = new long[] { Random.Shared.NextInt64() },
-                            flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
+                            flags = fwdFlags
                         };
 
                         _activeForwardFileName = forwardFileLabel;
@@ -6858,7 +6887,7 @@ namespace TGramFS.Services
                     to_peer = targetPeer,
                     id = new int[] { sourceMessageId },
                     random_id = new long[] { Random.Shared.NextInt64() },
-                    flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
+                    flags = fwdFlags
                 };
 
                 _activeForwardFileName = forwardFileLabel;
@@ -6928,7 +6957,7 @@ namespace TGramFS.Services
                             to_peer = targetPeer,
                             id = new int[] { childPart.TgMessageId },
                             random_id = new long[] { Random.Shared.NextInt64() },
-                            flags = TL.Methods.Messages_ForwardMessages.Flags.drop_author
+                            flags = fwdFlags
                         };
 
                         _activeForwardFileName = forwardFileLabel;

@@ -5001,5 +5001,25 @@ _telegramService.UpdateSettings(_settings);
 - В `TelegramService.cs` значение `DefaultForwardPerMessageDelayMs` увеличено с `35` до `60` мс/сообщ. (`2.4` сек пост-RPC кулдаун после пачки из `40` сообщений; спад адаптивной задержки после флуда теперь также останавливается не ниже `60` мс/сообщ., потолок сохранён на `150` мс/сообщ.).
 - Решение с разнесением `DeletionQueue` после окончания `MigrationQueue` пока отложено до проверки работы с увеличенной базовой паузой.
 
+---
+
+## 173. Сброс исходных подписей через `drop_media_captions` при пересылке в папки с отключёнными подписями (`TelegramService.cs`)
+
+### Контекст и первопричина:
+- При копировании (`VirtualForwardQueue`, `ForwardFileAsync` / WebDAV `COPY`) или переносе между каналами (`MigrationQueue`) во всех вызовах `TL.Methods.Messages_ForwardMessages` передавался только флаг `Flags.drop_author` без `Flags.drop_media_captions`.
+- Если у целевой папки подписи были отключены (`enableCaptions == false`), очередь `pending_caption_updates` пропускала обновление подписи, но сам Telegram сохранял у пересланного сообщения прежнюю подпись от исходника (со старым путём и исходным `ID`).
+- При обычном перемещении (`MoveNode`) в пределах того же канала без вызова Telegram API подписи редактировать не требуется, чтобы не тратить часовую квоту `Messages_EditMessage`.
+
+### Принятое решение:
+1. **Пакетный движок пересылки (`TelegramService.cs`)**:
+   - В `ForwardSlotRequest` добавлено поле `DropCaptions`.
+   - В `BuildRpcForwardBatches` добавлено разделение пачек по признаку `DropCaptions`, чтобы сообщения с разными правилами целевых папок не смешивались в одном RPC-запросе.
+   - В `ForwardBatchSlotsWithBisectAsync` при `slots[0].DropCaptions == true` к `Flags.drop_author` добавляется `TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions` (сброс подписи выполняется сервером Telegram в рамках самого форварда без лишних вызовов `Messages_EditMessage`).
+   - В `ProcessVirtualForwardQueueAsync` передаётся `DropCaptions = !vItem.EnableCaptions`, в `ProcessChannelMigrationsAsync` — `DropCaptions = !entry.TargetCaptionsEnabled`.
+2. **Одиночная пересылка (`ForwardFileAsync`)**:
+   - При `!enableCaptions` во всех трёх запросах (`fwdPreviewReq`, `fwdReq`, `fwdChildReq`) к `Flags.drop_author` добавляется `Flags.drop_media_captions`.
+3. **Перемещение внутри одного канала (`MoveNode`)**:
+   - Поведение сохранено без изменений: сетевые `Messages_EditMessage` для удаления прежней подписи не выполняются, квота редактирования не расходуется.
+
 
 

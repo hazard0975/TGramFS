@@ -1592,5 +1592,7 @@
   - В `NodeRepository.MoveNode`, `UpdateChildrenTrashStateRecursive` и `UpdateNodeTelegramData` убрано перезатирание `updated_at = CURRENT_TIMESTAMP`, а рекурсивное обновление `in_trash` вызывается только при переносе в/из `.Trash` для строк с `in_trash != @inTrash`.
 - [x] **8.164. Повышение базовой пост-RPC паузы пересылки `DefaultForwardPerMessageDelayMs` с `35` до `60` мс/сообщ. (`DECISIONS_LOG #172`, `TelegramService.cs`)**:
   - В `TelegramService.cs` базовая задержка между пачками `Messages_ForwardMessages` повышена до `60` мс/сообщ. (`2.4` сек после пачки из `40` слотов) для предотвращения `FLOOD_WAIT` при пакетном копировании и миграции каналов.
+- [x] **8.165. Сброс исходных подписей через `drop_media_captions` при пересылке в папки с отключёнными подписями (`DECISIONS_LOG #173`, `TelegramService.cs`)**:
+  - В `ForwardSlotRequest`, `BuildRpcForwardBatches`, `ForwardBatchSlotsWithBisectAsync` (`VirtualForwardQueue` и `MigrationQueue`) и `ForwardFileAsync` (включая превью и части многотомников) при выключенных подписях у целевой папки выставляется флаг `TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions` без расхода квоты `Messages_EditMessage`; при обычном перемещении внутри одного канала (`MoveNode`) старые подписи не редактируются.
 
 
