@@ -2150,8 +2150,28 @@ namespace TGramFS.Services
                 bool targetInTrash = targetParent.InTrash || _repository.IsNodeInTrash(targetParent.Id);
                 long? sourceChannelId = _repository.GetEffectiveChannelId(node.ParentId);
                 long? targetChannelId = _repository.GetEffectiveChannelId(targetParent.Id);
+                bool isBoundDir = node.IsDir && node.TgChannelId.HasValue && node.TgChannelId.Value != 0;
 
-                _repository.MoveNode(node.Id, targetParent.Id, newName);
+                bool skipCaptionQueueOnMove = false;
+                if (!targetInTrash && targetChannelId.HasValue)
+                {
+                    if (node.IsDir && !isBoundDir && (wasInTrash || sourceChannelId != targetChannelId))
+                    {
+                        skipCaptionQueueOnMove = true;
+                    }
+                    else if (!node.IsDir)
+                    {
+                        long actualSourceChannelIdPre = (node.TgChannelId.HasValue && node.TgChannelId.Value != 0)
+                            ? node.TgChannelId.Value
+                            : (sourceChannelId ?? 0);
+                        if (actualSourceChannelIdPre != 0 && actualSourceChannelIdPre != targetChannelId.Value && node.TgMessageId.HasValue && node.TgMessageId.Value > 0)
+                        {
+                            skipCaptionQueueOnMove = true;
+                        }
+                    }
+                }
+
+                _repository.MoveNode(node.Id, targetParent.Id, newName, skipCaptionQueue: skipCaptionQueueOnMove);
                 node.Name = newName;
                 node.ParentId = targetParent.Id;
                 if (fileDesc is FspNodeContext renameCtx)
@@ -2162,11 +2182,11 @@ namespace TGramFS.Services
 
                 if (node.IsDir)
                 {
-                    if (node.TgChannelId.HasValue && node.TgChannelId.Value != 0)
+                    if (isBoundDir)
                     {
                         long primaryId = _repository.GetPrimaryTelegramChannel()?.ChannelId ?? 0;
                         long? parentEffectiveChannelId = _repository.GetEffectiveChannelId(node.ParentId);
-                        if (node.TgChannelId.Value != primaryId && node.TgChannelId.Value != parentEffectiveChannelId)
+                        if (node.TgChannelId!.Value != primaryId && node.TgChannelId.Value != parentEffectiveChannelId)
                         {
                             long channelToEdit = node.TgChannelId.Value;
                             string titleToEdit = newName;
@@ -2175,45 +2195,65 @@ namespace TGramFS.Services
                                 await _telegramService.EditChannelTitleAsync(channelToEdit, titleToEdit);
                             });
                         }
-                    }
-                    else if (!targetInTrash && (wasInTrash || sourceChannelId != targetChannelId) && targetChannelId.HasValue)
-                    {
-                        var migrationFiles = _repository.GetFilesForChannelMigration(node.Id)
-                            .Where(n => n.TgMessageId.HasValue && n.TgMessageId.Value > 0)
-                            .OrderBy(n => n.TgMessageId!.Value)
-                            .ToList();
 
-                        var groupsBySource = migrationFiles
-                            .Select(n => new
-                            {
-                                NodeId = n.Id,
-                                SourceChannelId = (n.TgChannelId.HasValue && n.TgChannelId.Value != 0)
-                                    ? n.TgChannelId.Value
-                                    : (sourceChannelId ?? 0)
-                            })
-                            .Where(x => x.SourceChannelId != 0 && x.SourceChannelId != targetChannelId.Value)
-                            .GroupBy(x => x.SourceChannelId)
-                            .ToList();
-
-                        int totalQueued = 0;
-                        foreach (var group in groupsBySource)
+                        if (!targetInTrash)
                         {
-                            var ids = group.Select(x => x.NodeId).ToList();
-                            _repository.EnqueueChannelMigrations(ids, group.Key, targetChannelId.Value);
-                            totalQueued += ids.Count;
+                            int updatedBoundVForwards = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, node.TgChannelId.Value, newName);
+                            if (updatedBoundVForwards > 0)
+                            {
+                                _telegramService.TriggerVirtualForwardProcessing();
+                                AppLogger.Info("WinFsp", $"[MOVE] Для {updatedBoundVForwards} файлов фонового форвардинга внутри привязанной папки '{newName}' обновлены правила/папка назначения.");
+                            }
+                        }
+                    }
+                    else if (!targetInTrash && targetChannelId.HasValue)
+                    {
+                        var migratedNodeIds = new HashSet<int>();
+                        if (wasInTrash || sourceChannelId != targetChannelId)
+                        {
+                            var migrationFiles = _repository.GetFilesForChannelMigration(node.Id)
+                                .Where(n => n.TgMessageId.HasValue && n.TgMessageId.Value > 0)
+                                .OrderBy(n => n.TgMessageId!.Value)
+                                .ToList();
+
+                            var groupsBySource = migrationFiles
+                                .Select(n => new
+                                {
+                                    NodeId = n.Id,
+                                    SourceChannelId = (n.TgChannelId.HasValue && n.TgChannelId.Value != 0)
+                                        ? n.TgChannelId.Value
+                                        : (sourceChannelId ?? 0)
+                                })
+                                .Where(x => x.SourceChannelId != 0 && x.SourceChannelId != targetChannelId.Value)
+                                .GroupBy(x => x.SourceChannelId)
+                                .ToList();
+
+                            int totalQueued = 0;
+                            foreach (var group in groupsBySource)
+                            {
+                                var ids = group.Select(x => x.NodeId).ToList();
+                                _repository.EnqueueChannelMigrations(ids, group.Key, targetChannelId.Value);
+                                foreach (int id in ids) migratedNodeIds.Add(id);
+                                totalQueued += ids.Count;
+                            }
+
+                            if (totalQueued > 0)
+                            {
+                                _telegramService.TriggerChannelMigrationProcessing();
+                                AppLogger.Info("WinFsp", $"[MOVE] Перемещение папки '{newName}': {totalQueued} файлов поставлено в очередь миграции каналов (-> {targetChannelId.Value}).");
+                            }
                         }
 
-                        if (totalQueued > 0)
+                        if (skipCaptionQueueOnMove)
                         {
-                            _telegramService.TriggerChannelMigrationProcessing();
-                            AppLogger.Info("WinFsp", $"[MOVE] Перемещение папки '{newName}': {totalQueued} файлов поставлено в очередь миграции каналов (-> {targetChannelId.Value}).");
+                            _repository.EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding(node.Id, migratedNodeIds);
                         }
 
                         int updatedPendingVForwards = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, targetChannelId.Value, newName);
                         if (updatedPendingVForwards > 0)
                         {
                             _telegramService.TriggerVirtualForwardProcessing();
-                            AppLogger.Info("WinFsp", $"[MOVE] Для {updatedPendingVForwards} файлов фонового форвардинга внутри '{newName}' обновлён целевой канал -> {targetChannelId.Value}.");
+                            AppLogger.Info("WinFsp", $"[MOVE] Для {updatedPendingVForwards} файлов фонового форвардинга внутри '{newName}' обновлён целевой канал/правила -> {targetChannelId.Value}.");
                         }
                     }
                 }
@@ -2231,11 +2271,12 @@ namespace TGramFS.Services
                     }
                     else if ((node.TgMessageId ?? 0) <= 0)
                     {
-                        int updatedPendingVForward = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, targetChannelId.Value, targetParent.Name);
+                        string folderLabel = targetParent.Id > 1 ? targetParent.Name : "Корень диска";
+                        int updatedPendingVForward = _repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(node.Id, targetChannelId.Value, folderLabel);
                         if (updatedPendingVForward > 0)
                         {
                             _telegramService.TriggerVirtualForwardProcessing();
-                            AppLogger.Info("WinFsp", $"[MOVE] Для файла фонового форвардинга '{node.Name}' обновлён целевой канал -> {targetChannelId.Value}.");
+                            AppLogger.Info("WinFsp", $"[MOVE] Для файла фонового форвардинга '{node.Name}' обновлён целевой канал/правила -> {targetChannelId.Value}.");
                         }
                     }
                 }

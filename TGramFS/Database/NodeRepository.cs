@@ -1468,7 +1468,7 @@ namespace TGramFS.Database
         /// <summary>
         /// Перемещение / Переименование
         /// </summary>
-        public void MoveNode(int nodeId, int newParentId, string newName)
+        public void MoveNode(int nodeId, int newParentId, string newName, bool skipCaptionQueue = false)
         {
             bool isTrash = IsNodeInTrash(newParentId);
             int inTrashVal = isTrash ? 1 : 0;
@@ -1517,7 +1517,7 @@ namespace TGramFS.Database
                     EnqueueCaptionUpdatesForFiles(preTrashCaptionFiles);
                 }
             }
-            else
+            else if (!skipCaptionQueue)
             {
                 EnqueueCaptionUpdatesForSubtreeIfEnabled(nodeId);
             }
@@ -2725,9 +2725,20 @@ namespace TGramFS.Database
         /// </summary>
         public void EnqueueCaptionUpdatesForSubtreeIfEnabled(int nodeId)
         {
+            EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding(nodeId, excludedNodeIds: null);
+        }
+
+        /// <summary>
+        /// Поставить в очередь обновление подписей для файлов поддерева (если подписи включены),
+        /// исключая файлы, поставленные в очередь миграции каналов (они получат подписи после переноса с новым MessageId).
+        /// </summary>
+        public void EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding(int nodeId, ISet<int>? excludedNodeIds)
+        {
             var filesToUpdate = new List<Node>();
             GetFilesRecursive(nodeId, filesToUpdate);
-            var enabledFiles = filesToUpdate.Where(f => GetEffectiveCaptionsEnabled(f.ParentId)).ToList();
+            var enabledFiles = filesToUpdate
+                .Where(f => (excludedNodeIds == null || !excludedNodeIds.Contains(f.Id)) && GetEffectiveCaptionsEnabled(f.ParentId))
+                .ToList();
             if (enabledFiles.Count > 0)
             {
                 EnqueueCaptionUpdatesForFiles(enabledFiles);
@@ -3169,6 +3180,7 @@ namespace TGramFS.Database
                 try
                 {
                     using (var command = connection.CreateCommand())
+                    using (var deleteCaptionCmd = connection.CreateCommand())
                     {
                         command.Transaction = transaction;
                         command.CommandText = @"
@@ -3176,14 +3188,21 @@ namespace TGramFS.Database
                             VALUES (@nodeId, @sourceChannelId, @targetChannelId, 'pending');
                         ";
 
+                        deleteCaptionCmd.Transaction = transaction;
+                        deleteCaptionCmd.CommandText = "DELETE FROM pending_caption_updates WHERE node_id = @nodeId;";
+
                         var pNodeId = command.Parameters.Add("@nodeId", SqliteType.Integer);
                         command.Parameters.AddWithValue("@sourceChannelId", sourceChannelId);
                         command.Parameters.AddWithValue("@targetChannelId", targetChannelId);
+                        var pDelNodeId = deleteCaptionCmd.Parameters.Add("@nodeId", SqliteType.Integer);
 
                         foreach (int nodeId in nodeIds)
                         {
                             pNodeId.Value = nodeId;
                             command.ExecuteNonQuery();
+
+                            pDelNodeId.Value = nodeId;
+                            deleteCaptionCmd.ExecuteNonQuery();
                         }
                     }
 
@@ -3442,38 +3461,160 @@ namespace TGramFS.Database
         {
             if (rootNodeId <= 0) return 0;
 
-            var subtree = GetPhysicalSubtreeNodesBottomUp(rootNodeId);
-            var ids = subtree.Select(n => n.Id).Where(id => id > 0).Distinct().ToList();
-            if (ids.Count == 0) ids.Add(rootNodeId);
+            using var connection = _dbManager.GetConnection();
+            using (var existsCmd = connection.CreateCommand())
+            {
+                existsCmd.CommandText = "SELECT EXISTS (SELECT 1 FROM pending_virtual_forwards LIMIT 1);";
+                if (Convert.ToInt32(existsCmd.ExecuteScalar()) == 0)
+                {
+                    return 0;
+                }
+            }
+
+            var rootNode = GetNodeById(rootNodeId);
+            if (rootNode == null) return 0;
+
+            var candidateFiles = new List<(int NodeId, int? ParentId)>();
+            if (!rootNode.IsDir)
+            {
+                candidateFiles.Add((rootNode.Id, rootNode.ParentId));
+            }
+            else
+            {
+                var visitedDirs = new HashSet<int> { rootNode.Id };
+                var currentDirs = new List<int> { rootNode.Id };
+                const int bfsChunkSize = 400;
+
+                while (currentDirs.Count > 0)
+                {
+                    var nextDirs = new List<int>();
+                    for (int offset = 0; offset < currentDirs.Count; offset += bfsChunkSize)
+                    {
+                        int count = Math.Min(bfsChunkSize, currentDirs.Count - offset);
+                        using var cmd = connection.CreateCommand();
+                        var pNames = new string[count];
+                        for (int i = 0; i < count; i++)
+                        {
+                            pNames[i] = $"@pid{i}";
+                            cmd.Parameters.AddWithValue(pNames[i], currentDirs[offset + i]);
+                        }
+
+                        cmd.CommandText = $"SELECT id, is_dir, tg_channel_id, parent_id FROM nodes WHERE parent_id IN ({string.Join(",", pNames)});";
+                        using var reader = cmd.ExecuteReader();
+                        while (reader.Read())
+                        {
+                            int childId = reader.GetInt32(0);
+                            bool isDir = reader.GetInt32(1) == 1;
+                            long childChannelId = reader.IsDBNull(2) ? 0L : reader.GetInt64(2);
+                            int? childParentId = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
+
+                            if (isDir)
+                            {
+                                // Не проникаем во вложенные папки со своим привязанным Telegram-каналом
+                                if (childChannelId != 0) continue;
+                                if (visitedDirs.Add(childId))
+                                {
+                                    nextDirs.Add(childId);
+                                }
+                            }
+                            else
+                            {
+                                candidateFiles.Add((childId, childParentId));
+                            }
+                        }
+                    }
+                    currentDirs = nextDirs;
+                }
+            }
+
+            if (candidateFiles.Count == 0) return 0;
+
+            var parentByNodeId = new Dictionary<int, int?>(candidateFiles.Count);
+            foreach (var (nid, pid) in candidateFiles)
+            {
+                parentByNodeId[nid] = pid;
+            }
+
+            var matchedNodeIds = new List<int>();
+            const int checkChunkSize = 400;
+            var allCandidateIds = parentByNodeId.Keys.ToList();
+            for (int offset = 0; offset < allCandidateIds.Count; offset += checkChunkSize)
+            {
+                int count = Math.Min(checkChunkSize, allCandidateIds.Count - offset);
+                using var checkCmd = connection.CreateCommand();
+                var pNames = new string[count];
+                for (int i = 0; i < count; i++)
+                {
+                    pNames[i] = $"@cid{i}";
+                    checkCmd.Parameters.AddWithValue(pNames[i], allCandidateIds[offset + i]);
+                }
+                checkCmd.CommandText = $"SELECT target_node_id FROM pending_virtual_forwards WHERE target_node_id IN ({string.Join(",", pNames)});";
+                using var r = checkCmd.ExecuteReader();
+                while (r.Read())
+                {
+                    matchedNodeIds.Add(r.GetInt32(0));
+                }
+            }
+
+            if (matchedNodeIds.Count == 0) return 0;
+
+            var rulesCache = new Dictionary<int, (bool Preview, bool Captions)>();
+            var groupedUpdates = new Dictionary<(bool Preview, bool Captions), List<int>>();
+            foreach (int nid in matchedNodeIds)
+            {
+                int? pid = parentByNodeId.TryGetValue(nid, out var p) ? p : null;
+                int cacheKey = pid ?? -1;
+                if (!rulesCache.TryGetValue(cacheKey, out var rules))
+                {
+                    rules = (GetEffectivePhotoPreviewEnabled(pid), GetEffectiveCaptionsEnabled(pid));
+                    rulesCache[cacheKey] = rules;
+                }
+
+                if (!groupedUpdates.TryGetValue(rules, out var list))
+                {
+                    list = new List<int>();
+                    groupedUpdates[rules] = list;
+                }
+                list.Add(nid);
+            }
 
             int updated = 0;
             const int chunkSize = 400;
-            using var connection = _dbManager.GetConnection();
             using var transaction = connection.BeginTransaction();
             try
             {
-                for (int offset = 0; offset < ids.Count; offset += chunkSize)
+                foreach (var kvp in groupedUpdates)
                 {
-                    int count = Math.Min(chunkSize, ids.Count - offset);
-                    using var cmd = connection.CreateCommand();
-                    cmd.Transaction = transaction;
-                    var pNames = new string[count];
-                    for (int i = 0; i < count; i++)
+                    bool includePreview = kvp.Key.Preview;
+                    bool enableCaptions = kvp.Key.Captions;
+                    var ids = kvp.Value;
+
+                    for (int offset = 0; offset < ids.Count; offset += chunkSize)
                     {
-                        pNames[i] = $"@nid{i}";
-                        cmd.Parameters.AddWithValue(pNames[i], ids[offset + i]);
+                        int count = Math.Min(chunkSize, ids.Count - offset);
+                        using var cmd = connection.CreateCommand();
+                        cmd.Transaction = transaction;
+                        var pNames = new string[count];
+                        for (int i = 0; i < count; i++)
+                        {
+                            pNames[i] = $"@nid{i}";
+                            cmd.Parameters.AddWithValue(pNames[i], ids[offset + i]);
+                        }
+                        cmd.Parameters.AddWithValue("@targetChId", newTargetChannelId);
+                        cmd.Parameters.AddWithValue("@includePreview", includePreview ? 1 : 0);
+                        cmd.Parameters.AddWithValue("@enableCaptions", enableCaptions ? 1 : 0);
+
+                        if (!string.IsNullOrEmpty(newFolderName))
+                        {
+                            cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, include_preview = @includePreview, enable_captions = @enableCaptions, target_folder_name = @folderName, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
+                            cmd.Parameters.AddWithValue("@folderName", newFolderName);
+                        }
+                        else
+                        {
+                            cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, include_preview = @includePreview, enable_captions = @enableCaptions, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
+                        }
+                        updated += cmd.ExecuteNonQuery();
                     }
-                    cmd.Parameters.AddWithValue("@targetChId", newTargetChannelId);
-                    if (!string.IsNullOrEmpty(newFolderName))
-                    {
-                        cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, target_folder_name = @folderName, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
-                        cmd.Parameters.AddWithValue("@folderName", newFolderName);
-                    }
-                    else
-                    {
-                        cmd.CommandText = $"UPDATE pending_virtual_forwards SET target_channel_id = @targetChId, updated_at = CURRENT_TIMESTAMP WHERE target_node_id IN ({string.Join(",", pNames)});";
-                    }
-                    updated += cmd.ExecuteNonQuery();
                 }
                 transaction.Commit();
             }

@@ -662,6 +662,7 @@ namespace TGramFS.Services
         private static TelegramService? _activeInstance;
         private static string? _activeUploadFileName;
         private static string? _activeForwardFileName;
+        private static volatile bool _activeForwardAllowHardStop;
 
         public TelegramService(ConfigManager configManager, NodeRepository? repository = null)
         {
@@ -757,7 +758,7 @@ namespace TGramFS.Services
                         }
                         else if (activeForwards > 0 && activeUploads == 0 && activeUploadMsgs == 0 && activeDownloads == 0 && activeCaptions == 0 && activeBackground == 0)
                         {
-                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName);
+                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName, allowHardStop: _activeForwardAllowHardStop);
                         }
                         else if (activeUploads == 0 && activeUploadMsgs == 0 && activeDownloads == 0 && activeCaptions == 0 && activeBackground == 0 && activeForwards == 0 && IsAuthorized)
                         {
@@ -773,7 +774,7 @@ namespace TGramFS.Services
                         }
                         else if (activeForwards > 0 && activeUploadMsgs == 0 && activeDownloads == 0 && activeCaptions == 0 && activeBackground == 0)
                         {
-                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName);
+                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName, allowHardStop: _activeForwardAllowHardStop);
                         }
                         else if (activeDownloads > 0 && activeUploadMsgs == 0 && activeCaptions == 0 && activeBackground == 0 && activeForwards == 0)
                         {
@@ -794,7 +795,7 @@ namespace TGramFS.Services
                         }
                         else if (activeForwards > 0)
                         {
-                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName);
+                            RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName, allowHardStop: _activeForwardAllowHardStop);
                         }
                         else if (activeDownloads > 0)
                         {
@@ -1390,7 +1391,7 @@ namespace TGramFS.Services
             try
             {
                 _activeForwardFileName = statusLabel;
-                BeginForwardRpc();
+                BeginForwardRpc(allowHardStopFlood);
                 RecordForwardHourlyRequest();
                 TL.UpdatesBase updates;
                 try
@@ -2217,7 +2218,7 @@ namespace TGramFS.Services
 
                             string migrationLabel = validEntries.Count == 1
                                 ? validEntries[0].File.Name
-                                : $"миграция ({validEntries.Count} ф.)";
+                                : $"Перенос: {validEntries[0].File.Name} (+{validEntries.Count - 1} ф.)";
 
                             try
                             {
@@ -3590,12 +3591,18 @@ namespace TGramFS.Services
             }
         }
 
-        private static void BeginForwardRpc() => Interlocked.Increment(ref _activeForwardRequestCount);
+        private static void BeginForwardRpc(bool allowHardStop = true)
+        {
+            _activeForwardAllowHardStop = allowHardStop;
+            Interlocked.Increment(ref _activeForwardRequestCount);
+        }
+
         private static void EndForwardRpc()
         {
-            if (Interlocked.Decrement(ref _activeForwardRequestCount) < 0)
+            if (Interlocked.Decrement(ref _activeForwardRequestCount) <= 0)
             {
                 Interlocked.Exchange(ref _activeForwardRequestCount, 0);
+                _activeForwardAllowHardStop = false;
             }
         }
 
@@ -3872,8 +3879,10 @@ namespace TGramFS.Services
                 bool hasActiveUploads = activeInstance != null &&
                     (Volatile.Read(ref activeInstance._activeUploadPipelineCount) > 0 ||
                      Volatile.Read(ref activeInstance._pendingUploadsCount) > 0);
-                int priorityYieldDelayMs = (hourlyPreventiveMs > 0 && hasActiveUploads)
-                    ? Math.Min(40000, Math.Max(5000, hourlyPreventiveMs * 2))
+                int priorityYieldDelayMs = hasActiveUploads
+                    ? (hourlyPreventiveMs > 0
+                        ? Math.Min(40000, Math.Max(5000, hourlyPreventiveMs * 2))
+                        : 2500)
                     : 0;
                 int effectiveDelayMs = Math.Max(Math.Max(tierDelayMs, _captionAdaptiveFloorDelayMs), Math.Max(hourlyPreventiveMs, priorityYieldDelayMs));
                 if (hourlyPreventiveMs > _lastLoggedCaptionPreventiveDelayMs)

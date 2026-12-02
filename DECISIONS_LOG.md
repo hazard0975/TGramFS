@@ -4896,5 +4896,53 @@ _telegramService.UpdateSettings(_settings);
    - Добавлен `UpdateVirtualForwardProgress(VirtualForwardProgressState?)`, подписка `OnVirtualForwardProgressChanged` и гидрация при старте через `GetCurrentVirtualForwardProgress()` в `TrayContext`.
    - В `TrayProgressOverlay.OnPaint` при отсутствии активной прямой передачи и активных баннеров `FLOOD_WAIT` отображается карточка `ФОНОВОЕ КОПИРОВАНИЕ В TELEGRAM` / `Фоновое копирование в папку «...» (400 / 2 654)` с процентом, остатком файлов, замедлением (`DelayMs > 0`) и финальной 2.2-секундной плашкой завершения; для `FloodWaitScope.Forward` статус паузы приведён к формату `Пауза: ... • До HH:mm:ss • Диск активен`.
 
+---
 
+## 168. Изоляция привязанных подпапок, пересчёт флагов превью/подписей и синхронизация `WebDavMiddleware.HandleMoveAsync` при перемещении элементов из очереди `pending_virtual_forwards` (`NodeRepository.cs`, `WinFspServer.cs`, `WebDavMiddleware.cs`)
+
+### Контекст и найденные узкие места (развитие `#167`):
+1. `NodeRepository.UpdatePendingVirtualForwardsTargetChannelForSubtree` использовал `GetPhysicalSubtreeNodesBottomUp`, не останавливаясь на вложенных подпапках с собственным привязанным `tg_channel_id`, из-за чего перенос родительской папки перезаписывал `target_channel_id` вложенного привязанного канала для недоехавших задач `pending_virtual_forwards`.
+2. При перемещении (`Вырезать -> Вставить`) ещё не пересланных файлов или папок между каталогами обновлялись только `target_channel_id` и `target_folder_name`, без пересчёта флагов `include_preview` и `enable_captions` по правилам новой целевой папки.
+3. В `WinFspServer.Rename` для папок ветка `UpdatePendingVirtualForwardsTargetChannelForSubtree` срабатывала только при смене канала (и не запускалась для привязанных папок при изменении правил родителя или при переносе обычной папки внутри того же канала), а в `WebDavMiddleware.HandleMoveAsync` синхронизация `pending_virtual_forwards` отсутствовала.
+
+### Принятое решение:
+1. **Граница привязанных каналов и пересчёт правил (`NodeRepository.UpdatePendingVirtualForwardsTargetChannelForSubtree`)**:
+   - Добавлена мгновенная проверка `SELECT EXISTS (SELECT 1 FROM pending_virtual_forwards LIMIT 1)` (нулевой оверхед при пустой очереди).
+   - Обход дерева в ширину (`nodes.parent_id`) останавливается на любых дочерних папках с `tg_channel_id != 0` (по аналогии с `GetFilesForChannelMigration`).
+   - Для найденных `target_node_id` вычисляются актуальные `include_preview` (`GetEffectivePhotoPreviewEnabled`) и `enable_captions` (`GetEffectiveCaptionsEnabled`) с кэшированием по `parent_id` и пакетным обновлением сгруппированных ID в транзакции.
+2. **Единое поведение в `WinFspServer.Rename` и `WebDavMiddleware.HandleMoveAsync`**:
+   - При перемещении обычных папок (в том числе в пределах одного канала), привязанных папок (без смены собственного канала) и одиночных непересланных файлов (`tg_message_id <= 0`, включая перенос в корень с меткой `"Корень диска"`) вызывается `UpdatePendingVirtualForwardsTargetChannelForSubtree` и `TriggerVirtualForwardProcessing()`.
+
+---
+
+## 169. Исключение старых ID из `pending_caption_updates` при миграции каналов, фикс ложного `HardStop` в `HandleWTelegramLog`, информативное имя пачки миграции и мгновенная уступка подписей активной выгрузке (`NodeRepository.cs`, `WinFspServer.cs`, `WebDavMiddleware.cs`, `TelegramService.cs`)
+
+### Контекст и найденные причины по логу (`log.MD` / `TGramFS-v1.0.496.exe`):
+1. **Гонка `MoveNode` -> `EnqueueChannelMigrations` и лавина `MESSAGE_ID_INVALID` (`Send + Edit`)**:
+   - При перемещении («Вырезать -> Вставить») папки или файла со сменой канала `MoveNode` ставил все затронутые узлы поддерева в `pending_caption_updates` с их **прежними** `tg_message_id` и старым `tg_channel_id`, а следом `EnqueueChannelMigrations` ставил те же файлы в `pending_channel_migrations`.
+   - Пока `ProcessChannelMigrationsAsync` переносил файлы в новый канал (и удалял/инвалидировал старые сообщения в исходном канале), воркер `ProcessCaptionQueueAsync` пытался вызывать `Messages_EditMessage` по старым ID, вызывая сотни ошибок `400 MESSAGE_ID_INVALID`, либо зря тратил общую квоту `Send + Edit` на сообщения, которые всё равно сразу будут удалены и заменены в новом канале (где мигратор уже ставит подпись с новым `tg_message_id`).
+   - В тестовом прогоне (`v1.0.496`) это дало `446` ошибок `MESSAGE_ID_INVALID` и `112` бесполезных `Messages_EditMessage`, подняв общий счётчик `Send + Edit` до `1 701 / 2 000`.
+2. **Ложный красный `КОПИРОВАНИЕ ОСТАНОВЛЕНО • FLOOD_WAIT` при фоновой пересылке**:
+   - Внутренний перехватчик логов `WTelegram` (`HandleWTelegramLog`) вызывал `RegisterForwardFloodWait` со значением по умолчанию `allowHardStop = true`, даже когда `ForwardBatchSlotsWithBisectAsync` работал в фоновом режиме (`ProcessVirtualForwardQueueAsync` / `ProcessChannelMigrationsAsync` с `allowHardStopFlood: false`).
+   - Из-за этого при срабатывании `FLOOD_WAIT > 60` сек в логе `WTelegram` до возврата `RpcException` выставлялся `_forwardHardStopUntilUtc`, и вместо жёлтой плашки `ПАУЗА ПЕРЕСЫЛКИ • FLOOD_WAIT` оверлей показывал красный `КОПИРОВАНИЕ ОСТАНОВЛЕНО • FLOOD_WAIT`.
+3. **Неинформативный заголовок пачки миграции (`"миграция (100 ф.)"`)**:
+   - При миграции более `1` файла в оверлей передавалась строка `$"миграция ({validEntries.Count} ф.)"` без имени файла/папки.
+4. **Запоздалая уступка подписей активным выгрузкам**:
+   - В `EnsureCaptionPacingDelayAsync` уступка активным выгрузкам (`priorityYieldDelayMs`) срабатывала только при `hourlyPreventiveMs > 0` (после `1 500` запросов за час), из-за чего до этого порога фоновые подписи конкурировали с прямой заливкой новых файлов.
+
+### Принятое решение:
+1. **Исключение мигрирующих узлов из очереди старых подписей (`NodeRepository.cs`, `WinFspServer.cs`, `WebDavMiddleware.cs`)**:
+   - В `NodeRepository.MoveNode(..., bool skipCaptionQueue = false)` добавлен флаг пропуска постановки старых подписей для ветки `!isTrash`.
+   - В `NodeRepository` добавлен `EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding(int nodeId, ISet<int>? excludedNodeIds)`, который ставит в `pending_caption_updates` только те узлы поддерева, которые **не** уходят в миграцию каналов (например, файлы во вложенных подпапках со своим `tg_channel_id != 0` или уже находящиеся в целевом канале при восстановлении из `.Trash`), а `EnqueueCaptionUpdatesForSubtreeIfEnabled` оставлен обёрткой над ним.
+   - В `NodeRepository.EnqueueChannelMigrations` внутри той же SQLite-транзакции удаляются уже имевшиеся в `pending_caption_updates` старые задачи для мигрирующих `node_id` (`DELETE FROM pending_caption_updates WHERE node_id = @nodeId`).
+   - В `WinFspServer.Rename` и `WebDavMiddleware.HandleMoveAsync` до `MoveNode` определяется необходимость миграции (`isBoundDir` или смена `TargetChannelId` для файла/папки): для мигрирующих файлов подписи ставятся только после успешного завершения `ProcessChannelMigrationsAsync` уже с новым `tg_message_id`, а для немигрирующих узлов перемещаемой папки вызывается `EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding`.
+2. **Контекстная передача `allowHardStop` в `HandleWTelegramLog` (`TelegramService.cs`)**:
+   - Добавлен флаг `_activeForwardAllowHardStop`, обновляемый в `BeginForwardRpc(bool allowHardStop = true)` (из `ForwardBatchSlotsWithBisectAsync` передаётся `allowHardStopFlood`, из `ForwardFileAsync` — `true`).
+   - Все вызовы `RegisterForwardFloodWait` в `HandleWTelegramLog` передают `allowHardStop: _activeForwardAllowHardStop`, гарантируя отображение янтарной плашки `ПАУЗА ПЕРЕСЫЛКИ • FLOOD_WAIT` для фоновых очередей без ложного `HardStop`.
+3. **Информативная метка пачки миграции (`TelegramService.cs`)**:
+   - В `ProcessChannelMigrationsAsync` строка `batchDisplayName` для нескольких файлов изменена на `$"Перенос: {validEntries[0].File.Name} (+{validEntries.Count - 1} ф.)"`.
+4. **Немедленная уступка приоритета выгрузке (`TelegramService.cs`)**:
+   - В `EnsureCaptionPacingDelayAsync` при наличии активных выгрузок (`_activeUploadPipelineCount > 0 || _pendingUploadsCount > 0`) очередь подписей сразу уступает `2 500` мс (даже если `hourlyPreventiveMs == 0`), а при превышении часового порога `1 500` сохраняется усиленная уступка `Math.Min(40000, Math.Max(5000, hourlyPreventiveMs * 2))`.
+5. **Оперативное замечание (чистка ранее накопленных записей в `base.db`)**:
+   - Решение предотвращает появление новых дублей на точке записи; при наличии уже отложенных в локальной `base.db` устаревших записей с предыдущих прогонов пользователь может разово выполнить `DELETE FROM pending_caption_updates WHERE node_id IN (SELECT node_id FROM pending_channel_migrations);`.
 

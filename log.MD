@@ -1,542 +1,941 @@
 
-[2026-11-30 22:36:28.250] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
-[2026-11-30 22:36:28.253] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
-[2026-11-30 22:36:45.506] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'без ничего' (/Сборняк/без ничего) (ID 4460), элементов: 12
-[2026-11-30 22:36:45.519] [INFO ] [WinFsp] Открыт каталог: '/миграция тест (2)/сайт' (ID 22630)
-[2026-11-30 22:36:45.567] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (виртуальный путь: '/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3')...
-[2026-11-30 22:36:45.572] [INFO ] [WinFsp] [Источник: Буфер обмена] Найдено прямое совпадение в буфере обмена Windows (Виртуальная копия): 'T:\Сборняк\без ничего\09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3'
-[2026-11-30 22:36:45.572] [INFO ] [WinFsp] [VirtualCopy] Обнаружен исходный виртуальный файл для '/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3': ID 4473 ('09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3'), размер: 12,58 МБ (13 191 016 байт), MsgId: 8.
-[2026-11-30 22:36:45.576] [INFO ] [WinFsp] [VirtualCopy] Запуск мгновенного форвардинга сообщения #8 в Telegram (5916172612 -> 5600772517)...
-[2026-11-30 22:36:45.576] [INFO ] [WinFsp] Создан файл виртуальной копии (в памяти): '/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (размер: 12,58 МБ (13 191 016 байт))
-[2026-11-30 22:36:45.702] [INFO ] [TelegramService] [ForwardFileAsync] Файл (Msg #8) успешно скопирован в Telegram! Новый Msg #2452 (канал 5916172612 -> 5600772517)
-[2026-11-30 22:36:45.924] [INFO ] [WinFsp] [VirtualCopy] Файл '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' успешно сохранен через Telegram ForwardMessages (новый Msg ID: 2452, размер: 12,58 МБ (13 191 016 байт)).
-[2026-11-30 22:36:45.929] [INFO ] [WinFsp] [VirtualCopy Pass2] Обнаружен второй проход записи (Open opts=0x03000064, access=0x0017019F) для '/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 25772, 12,58 МБ (13 191 016 байт)). Повторная отправка в Telegram отключена.
-[2026-11-30 22:36:45.956] [INFO ] [WinFsp] Обновлены системные даты для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 25772): Изменен: 2008-02-21 12:54:41.000, Создан: 2026-11-30 20:36:45.573
-[2026-11-30 22:36:45.957] [INFO ] [WinFsp] [VirtualCopy Pass2] Второй проход записи для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 25772) подтвержден без дублирования в Telegram (записано: 13191016, размер в БД: 12,58 МБ (13 191 016 байт)).
-[2026-11-30 22:36:45.961] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (виртуальный путь: '/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3')...
-[2026-11-30 22:36:45.962] [INFO ] [WinFsp] [Источник: Буфер обмена] Найдено прямое совпадение в буфере обмена Windows (Виртуальная копия): 'T:\Сборняк\без ничего\06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3'
-[2026-11-30 22:36:45.962] [INFO ] [WinFsp] [VirtualCopy] Обнаружен исходный виртуальный файл для '/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3': ID 4472 ('06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3'), размер: 7,71 МБ (8 082 073 байт), MsgId: 7.
-[2026-11-30 22:36:45.962] [INFO ] [WinFsp] [VirtualCopy] Запуск мгновенного форвардинга сообщения #7 в Telegram (5916172612 -> 5600772517)...
-[2026-11-30 22:36:45.962] [INFO ] [WinFsp] Создан файл виртуальной копии (в памяти): '/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (размер: 7,71 МБ (8 082 073 байт))
-[2026-11-30 22:36:45.970] [INFO ] [WinFsp] Обновлены системные даты для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (ID -2): Изменен: 2016-08-13 20:33:01.836, Создан: 2026-11-30 20:36:45.962
-[2026-11-30 22:36:46.074] [INFO ] [TelegramService] [ForwardFileAsync] Файл (Msg #7) успешно скопирован в Telegram! Новый Msg #2453 (канал 5916172612 -> 5600772517)
-[2026-11-30 22:36:46.075] [INFO ] [WinFsp] [VirtualCopy] Файл '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' успешно сохранен через Telegram ForwardMessages (новый Msg ID: 2453, размер: 7,71 МБ (8 082 073 байт)).
-[2026-11-30 22:36:46.127] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Сборняк' (/Сборняк) (ID 4455), элементов: 3
-[2026-11-30 22:36:46.573] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'logo.png' (ID 12): Глобальный Чанк #1 (смещение 0, 556 байт). Скачано 1 из 1 чанков (100%).
-[2026-11-30 22:36:46.575] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'logoz.png' (ID 13): Глобальный Чанк #1 (смещение 4 096, 211 байт). Скачано 1 из 1 чанков (100%).
-[2026-11-30 22:36:46.642] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/8 для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
-[2026-11-30 22:36:46.821] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/13 для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
-[2026-11-30 22:36:46.972] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 10
-[2026-11-30 22:36:46.991] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/8 для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3) (1 048 576 б за 349 мс) [Полный чанк].
-[2026-11-30 22:36:46.992] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
-[2026-11-30 22:36:47.001] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #8/8 для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3) (смещение 7 340 032 б, размер 745 472 б) [Остаток 728,00 КБ]...
-[2026-11-30 22:36:47.142] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/13 для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3) (1 048 576 б за 320 мс) [Полный чанк].
-[2026-11-30 22:36:47.144] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
-[2026-11-30 22:36:47.181] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #13/13 для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3) (смещение 12 582 912 б, размер 610 304 б) [Остаток 596,00 КБ]...
-[2026-11-30 22:36:47.253] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #8/8 для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (/миграция тест (2)/сайт/06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3) (742 041 б за 252 мс) [Остаток 724,65 КБ].
-[2026-11-30 22:36:47.255] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для '06_david_guetta_play_hard_feat_ne_yo_and_akon_ (7mb).mp3' (ID 2453): Глобальный Чанк #1 (смещение 32 768, 32 768 байт). Скачано 2 из 8 чанков (25%).
-[2026-11-30 22:36:47.366] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #13/13 для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (/миграция тест (2)/сайт/09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3) (608 104 б за 185 мс) [Остаток 593,85 КБ].
-[2026-11-30 22:36:47.367] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 2452): Глобальный Чанк #1 (смещение 32 768, 32 768 байт). Скачано 2 из 13 чанков (15,4%).
-[2026-11-30 22:36:47.368] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 2452): Глобальный Чанк #1 (смещение 65 536, 32 768 байт). Скачано 2 из 13 чанков (15,4%).
-[2026-11-30 22:36:47.369] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 2452): Глобальный Чанк #1 (смещение 98 304, 81 920 байт). Скачано 2 из 13 чанков (15,4%).
-[2026-11-30 22:36:47.370] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для '09. Исполнитель записи - Запись 9 (есть обложка, кракозябры).mp3' (ID 2452): Глобальный Чанк #1 (смещение 180 224, 163 840 байт). Скачано 2 из 13 чанков (15,4%).
-[2026-11-30 22:36:51.466] [INFO ] [TrayProgressOverlay] Таймаут неактивности передачи (4,1 сек). Скрытие оверлея.
-[2026-11-30 22:37:32.187] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'en-GB' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB) (ID 22059), элементов: 270
-[2026-11-30 22:37:32.192] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_categories.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini')...
-[2026-11-30 22:37:32.192] [INFO ] [WinFsp] [Источник] Предыдущая сессия копирования завершена по таймауту бездействия (20 сек).
-[2026-11-30 22:37:32.223] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:32.278] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98459 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:32.359] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini' (alloc: 0)
-[2026-11-30 22:37:32.456] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_categories.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:32.510] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_categories.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini) (323 б за 53 мс) [Остаток 0,32 КБ].
-[2026-11-30 22:37:32.510] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_categories.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini): Размер: 323 б (0,00 МБ) | Из сети TG: 323 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:32.510] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_categories.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:32.510] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_categories.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:32.511] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_categories.sys.ini' (ID -3): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:32.359
-[2026-11-30 22:37:32.515] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_categories.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_categories.sys.ini')...
-[2026-11-30 22:37:32.515] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:32.534] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98586 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:32.569] [INFO ] [WinFsp] Отправка файла 'en-GB.com_categories.sys.ini' (323 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:32.579] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_categories.sys.ini' (323 байт) в Telegram...
-[2026-11-30 22:37:32.631] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_categories.sys.ini
-[2026-11-30 22:37:32.632] [INFO ] [TelegramService] Файл 'en-GB.com_categories.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:32.738] [INFO ] [TelegramService] Файл 'en-GB.com_categories.sys.ini' успешно сохранен в Telegram. Message ID: 2454
-[2026-11-30 22:37:32.738] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_categories.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:32.739] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_categories.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:32.741] [INFO ] [WinFsp] Файл 'en-GB.com_categories.sys.ini' успешно сохранен в Telegram (Msg ID: 2454, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:32.755] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_checkin.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini')...
-[2026-11-30 22:37:32.756] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:32.784] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98770 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:32.833] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini' (alloc: 0)
-[2026-11-30 22:37:33.323] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_checkin.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:33.586] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_checkin.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini) (1 519 б за 262 мс) [Остаток 1,48 КБ].
-[2026-11-30 22:37:33.586] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_checkin.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini): Размер: 1 519 б (0,00 МБ) | Из сети TG: 1 519 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:33.586] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_checkin.ini' получено из TelegramService.
-[2026-11-30 22:37:33.586] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_checkin.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:33.587] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_checkin.ini' (ID -4): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:32.833
-[2026-11-30 22:37:33.589] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_checkin.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.ini')...
-[2026-11-30 22:37:33.590] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:33.619] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98489 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:33.661] [INFO ] [WinFsp] Отправка файла 'en-GB.com_checkin.ini' (1,5 КБ (1 519 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:33.661] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_checkin.ini' (1519 байт) в Telegram...
-[2026-11-30 22:37:34.108] [INFO ] [TelegramService] Файл 'en-GB.com_checkin.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:34.108] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_checkin.ini
-[2026-11-30 22:37:34.333] [INFO ] [TelegramService] Файл 'en-GB.com_checkin.ini' успешно сохранен в Telegram. Message ID: 2455
-[2026-11-30 22:37:34.333] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_checkin.ini' получено из TelegramService.
-[2026-11-30 22:37:34.333] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_checkin.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:34.334] [INFO ] [WinFsp] Файл 'en-GB.com_checkin.ini' успешно сохранен в Telegram (Msg ID: 2455, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:34.349] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_checkin.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini')...
-[2026-11-30 22:37:34.350] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:34.382] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98668 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:34.439] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini' (alloc: 0)
-[2026-11-30 22:37:34.565] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_checkin.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:34.705] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_checkin.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini) (300 б за 140 мс) [Остаток 0,29 КБ].
-[2026-11-30 22:37:34.705] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_checkin.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini): Размер: 300 б (0,00 МБ) | Из сети TG: 300 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:34.705] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_checkin.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:34.706] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_checkin.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:34.706] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_checkin.sys.ini' (ID -5): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:34.439
-[2026-11-30 22:37:34.708] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_checkin.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_checkin.sys.ini')...
-[2026-11-30 22:37:34.709] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:34.738] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98844 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:34.762] [INFO ] [WinFsp] Отправка файла 'en-GB.com_checkin.sys.ini' (300 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:34.763] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_checkin.sys.ini' (300 байт) в Telegram...
-[2026-11-30 22:37:35.011] [INFO ] [TelegramService] Файл 'en-GB.com_checkin.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:35.011] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_checkin.sys.ini
-[2026-11-30 22:37:35.200] [INFO ] [TelegramService] Файл 'en-GB.com_checkin.sys.ini' успешно сохранен в Telegram. Message ID: 2456
-[2026-11-30 22:37:35.200] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_checkin.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:35.201] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_checkin.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:35.202] [INFO ] [WinFsp] Файл 'en-GB.com_checkin.sys.ini' успешно сохранен в Telegram (Msg ID: 2456, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:35.219] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_config.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini')...
-[2026-11-30 22:37:35.219] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:35.247] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98504 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:35.291] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini' (alloc: 24576)
-[2026-11-30 22:37:35.370] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_config.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini) (смещение 0 б, размер 24 576 б) [Остаток 24,00 КБ]...
-[2026-11-30 22:37:35.436] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_config.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini) (20 569 б за 65 мс) [Остаток 20,09 КБ].
-[2026-11-30 22:37:35.436] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_config.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini): Размер: 20 569 б (0,02 МБ) | Из сети TG: 20 569 б (0,02 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:35.436] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_config.ini' получено из TelegramService.
-[2026-11-30 22:37:35.436] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_config.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:35.437] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_config.ini' (ID -6): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:35.291
-[2026-11-30 22:37:35.439] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_config.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.ini')...
-[2026-11-30 22:37:35.439] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:35.455] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98680 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:35.491] [INFO ] [WinFsp] Отправка файла 'en-GB.com_config.ini' (20,1 КБ (20 569 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:35.491] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_config.ini' (20569 байт) в Telegram...
-[2026-11-30 22:37:35.542] [INFO ] [TelegramService] Файл 'en-GB.com_config.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:35.542] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_config.ini
-[2026-11-30 22:37:35.631] [INFO ] [TelegramService] Файл 'en-GB.com_config.ini' успешно сохранен в Telegram. Message ID: 2457
-[2026-11-30 22:37:35.631] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_config.ini' получено из TelegramService.
-[2026-11-30 22:37:35.631] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_config.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:35.633] [INFO ] [WinFsp] Файл 'en-GB.com_config.ini' успешно сохранен в Telegram (Msg ID: 2457, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:35.648] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_config.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini')...
-[2026-11-30 22:37:35.648] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:35.681] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98503 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:35.729] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini' (alloc: 0)
-[2026-11-30 22:37:35.789] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_config.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:35.850] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_config.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini) (641 б за 61 мс) [Остаток 0,63 КБ].
-[2026-11-30 22:37:35.850] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_config.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini): Размер: 641 б (0,00 МБ) | Из сети TG: 641 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:35.850] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_config.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:35.850] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_config.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:35.851] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_config.sys.ini' (ID -7): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:35.729
-[2026-11-30 22:37:35.853] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_config.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_config.sys.ini')...
-[2026-11-30 22:37:35.854] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:35.871] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98680 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:35.899] [INFO ] [WinFsp] Отправка файла 'en-GB.com_config.sys.ini' (641 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:35.899] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_config.sys.ini' (641 байт) в Telegram...
-[2026-11-30 22:37:35.948] [INFO ] [TelegramService] Файл 'en-GB.com_config.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:35.948] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_config.sys.ini
-[2026-11-30 22:37:36.034] [INFO ] [TelegramService] Файл 'en-GB.com_config.sys.ini' успешно сохранен в Telegram. Message ID: 2458
-[2026-11-30 22:37:36.034] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_config.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:36.034] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_config.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:36.035] [INFO ] [WinFsp] Файл 'en-GB.com_config.sys.ini' успешно сохранен в Telegram (Msg ID: 2458, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:36.048] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contact.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini')...
-[2026-11-30 22:37:36.048] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:36.083] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98857 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:36.116] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini' (alloc: 24576)
-[2026-11-30 22:37:36.178] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_contact.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini) (смещение 0 б, размер 24 576 б) [Остаток 24,00 КБ]...
-[2026-11-30 22:37:36.243] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_contact.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini) (20 778 б за 65 мс) [Остаток 20,29 КБ].
-[2026-11-30 22:37:36.243] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_contact.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini): Размер: 20 778 б (0,02 МБ) | Из сети TG: 20 778 б (0,02 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:36.243] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_contact.ini' получено из TelegramService.
-[2026-11-30 22:37:36.243] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_contact.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:36.244] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_contact.ini' (ID -8): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:36.116
-[2026-11-30 22:37:36.245] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contact.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.ini')...
-[2026-11-30 22:37:36.245] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:36.267] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98505 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:36.304] [INFO ] [WinFsp] Отправка файла 'en-GB.com_contact.ini' (20,3 КБ (20 778 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:36.304] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_contact.ini' (20778 байт) в Telegram...
-[2026-11-30 22:37:36.355] [INFO ] [TelegramService] Файл 'en-GB.com_contact.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:36.355] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_contact.ini
-[2026-11-30 22:37:36.442] [INFO ] [TelegramService] Файл 'en-GB.com_contact.ini' успешно сохранен в Telegram. Message ID: 2459
-[2026-11-30 22:37:36.442] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_contact.ini' получено из TelegramService.
-[2026-11-30 22:37:36.442] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_contact.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:36.443] [INFO ] [WinFsp] Файл 'en-GB.com_contact.ini' успешно сохранен в Telegram (Msg ID: 2459, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:36.456] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contact.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini')...
-[2026-11-30 22:37:36.457] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:36.490] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98682 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:36.543] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini' (alloc: 0)
-[2026-11-30 22:37:36.602] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_contact.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:36.658] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_contact.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini) (1 377 б за 55 мс) [Остаток 1,34 КБ].
-[2026-11-30 22:37:36.658] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_contact.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini): Размер: 1 377 б (0,00 МБ) | Из сети TG: 1 377 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:36.658] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_contact.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:36.658] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_contact.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:36.660] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_contact.sys.ini' (ID -9): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:36.543
-[2026-11-30 22:37:36.662] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contact.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contact.sys.ini')...
-[2026-11-30 22:37:36.662] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:36.679] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98858 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:36.685] [INFO ] [WinFsp] Отправка файла 'en-GB.com_contact.sys.ini' (1,3 КБ (1 377 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:36.686] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_contact.sys.ini' (1377 байт) в Telegram...
-[2026-11-30 22:37:36.742] [INFO ] [TelegramService] Файл 'en-GB.com_contact.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:36.742] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_contact.sys.ini
-[2026-11-30 22:37:36.832] [INFO ] [TelegramService] Файл 'en-GB.com_contact.sys.ini' успешно сохранен в Telegram. Message ID: 2460
-[2026-11-30 22:37:36.832] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_contact.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:36.832] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_contact.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:36.833] [INFO ] [WinFsp] Файл 'en-GB.com_contact.sys.ini' успешно сохранен в Telegram (Msg ID: 2460, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:36.844] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_content.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini')...
-[2026-11-30 22:37:36.845] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:36.877] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98496 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:36.938] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini' (alloc: 16384)
-[2026-11-30 22:37:36.996] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_content.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini) (смещение 0 б, размер 16 384 б) [Остаток 16,00 КБ]...
-[2026-11-30 22:37:37.046] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_content.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini) (14 437 б за 50 мс) [Остаток 14,10 КБ].
-[2026-11-30 22:37:37.047] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_content.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini): Размер: 14 437 б (0,01 МБ) | Из сети TG: 14 437 б (0,01 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:37.047] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_content.ini' получено из TelegramService.
-[2026-11-30 22:37:37.047] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_content.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:37.047] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_content.ini' (ID -10): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:36.938
-[2026-11-30 22:37:37.050] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_content.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.ini')...
-[2026-11-30 22:37:37.050] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:37.069] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98672 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:37.094] [INFO ] [WinFsp] Отправка файла 'en-GB.com_content.ini' (14,1 КБ (14 437 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:37.094] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_content.ini' (14437 байт) в Telegram...
-[2026-11-30 22:37:37.149] [INFO ] [TelegramService] Файл 'en-GB.com_content.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:37.149] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_content.ini
-[2026-11-30 22:37:37.242] [INFO ] [TelegramService] Файл 'en-GB.com_content.ini' успешно сохранен в Telegram. Message ID: 2461
-[2026-11-30 22:37:37.242] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_content.ini' получено из TelegramService.
-[2026-11-30 22:37:37.242] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_content.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:37.243] [INFO ] [WinFsp] Файл 'en-GB.com_content.ini' успешно сохранен в Telegram (Msg ID: 2461, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:37.257] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_content.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini')...
-[2026-11-30 22:37:37.257] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:37.280] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98496 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:37.332] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini' (alloc: 0)
-[2026-11-30 22:37:37.391] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_content.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:37.443] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_content.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini) (2 263 б за 51 мс) [Остаток 2,21 КБ].
-[2026-11-30 22:37:37.443] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_content.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini): Размер: 2 263 б (0,00 МБ) | Из сети TG: 2 263 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:37.443] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_content.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:37.443] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_content.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:37.444] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_content.sys.ini' (ID -11): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:37.332
-[2026-11-30 22:37:37.445] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_content.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_content.sys.ini')...
-[2026-11-30 22:37:37.446] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:37.468] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98672 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:37.494] [INFO ] [WinFsp] Отправка файла 'en-GB.com_content.sys.ini' (2,2 КБ (2 263 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:37.494] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_content.sys.ini' (2263 байт) в Telegram...
-[2026-11-30 22:37:37.544] [INFO ] [TelegramService] Файл 'en-GB.com_content.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:37.544] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_content.sys.ini
-[2026-11-30 22:37:37.633] [INFO ] [TelegramService] Файл 'en-GB.com_content.sys.ini' успешно сохранен в Telegram. Message ID: 2462
-[2026-11-30 22:37:37.633] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_content.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:37.633] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_content.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:37.635] [INFO ] [WinFsp] Файл 'en-GB.com_content.sys.ini' успешно сохранен в Telegram (Msg ID: 2462, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:37.647] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contenthistory.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini')...
-[2026-11-30 22:37:37.648] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:37.672] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98837 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:37.700] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini' (alloc: 0)
-[2026-11-30 22:37:37.764] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_contenthistory.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:37.854] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_contenthistory.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini) (3 169 б за 89 мс) [Остаток 3,09 КБ].
-[2026-11-30 22:37:37.854] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_contenthistory.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini): Размер: 3 169 б (0,00 МБ) | Из сети TG: 3 169 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:37.854] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_contenthistory.ini' получено из TelegramService.
-[2026-11-30 22:37:37.854] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_contenthistory.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:37.855] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_contenthistory.ini' (ID -12): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:37.700
-[2026-11-30 22:37:37.860] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contenthistory.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.ini')...
-[2026-11-30 22:37:37.860] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:37.878] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98478 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:37.906] [INFO ] [WinFsp] Отправка файла 'en-GB.com_contenthistory.ini' (3,1 КБ (3 169 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:37.907] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_contenthistory.ini' (3169 байт) в Telegram...
-[2026-11-30 22:37:37.968] [INFO ] [TelegramService] Файл 'en-GB.com_contenthistory.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:37.968] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_contenthistory.ini
-[2026-11-30 22:37:38.075] [INFO ] [TelegramService] Файл 'en-GB.com_contenthistory.ini' успешно сохранен в Telegram. Message ID: 2463
-[2026-11-30 22:37:38.075] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_contenthistory.ini' получено из TelegramService.
-[2026-11-30 22:37:38.075] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_contenthistory.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:38.077] [INFO ] [WinFsp] Файл 'en-GB.com_contenthistory.ini' успешно сохранен в Telegram (Msg ID: 2463, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:38.089] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contenthistory.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini')...
-[2026-11-30 22:37:38.090] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:38.121] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98647 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:38.169] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini' (alloc: 0)
-[2026-11-30 22:37:38.227] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_contenthistory.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:38.295] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_contenthistory.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini) (328 б за 68 мс) [Остаток 0,32 КБ].
-[2026-11-30 22:37:38.296] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_contenthistory.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini): Размер: 328 б (0,00 МБ) | Из сети TG: 328 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:38.296] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_contenthistory.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:38.296] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_contenthistory.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:38.297] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_contenthistory.sys.ini' (ID -13): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:38.168
-[2026-11-30 22:37:38.299] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_contenthistory.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_contenthistory.sys.ini')...
-[2026-11-30 22:37:38.300] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:38.317] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98820 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:38.332] [INFO ] [WinFsp] Отправка файла 'en-GB.com_contenthistory.sys.ini' (328 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:38.332] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_contenthistory.sys.ini' (328 байт) в Telegram...
-[2026-11-30 22:37:38.380] [INFO ] [TelegramService] Файл 'en-GB.com_contenthistory.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:38.380] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_contenthistory.sys.ini
-[2026-11-30 22:37:38.463] [INFO ] [TelegramService] Файл 'en-GB.com_contenthistory.sys.ini' успешно сохранен в Telegram. Message ID: 2464
-[2026-11-30 22:37:38.463] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_contenthistory.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:38.463] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_contenthistory.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:38.464] [INFO ] [WinFsp] Файл 'en-GB.com_contenthistory.sys.ini' успешно сохранен в Telegram (Msg ID: 2464, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:38.478] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_cpanel.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini')...
-[2026-11-30 22:37:38.478] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:38.506] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98467 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:38.556] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini' (alloc: 0)
-[2026-11-30 22:37:38.636] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_cpanel.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:38.704] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_cpanel.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini) (2 387 б за 68 мс) [Остаток 2,33 КБ].
-[2026-11-30 22:37:38.704] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_cpanel.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini): Размер: 2 387 б (0,00 МБ) | Из сети TG: 2 387 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:38.704] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_cpanel.ini' получено из TelegramService.
-[2026-11-30 22:37:38.704] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_cpanel.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:38.705] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_cpanel.ini' (ID -14): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:38.556
-[2026-11-30 22:37:38.706] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_cpanel.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.ini')...
-[2026-11-30 22:37:38.706] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:38.722] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98643 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:38.747] [INFO ] [WinFsp] Отправка файла 'en-GB.com_cpanel.ini' (2,3 КБ (2 387 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:38.748] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_cpanel.ini' (2387 байт) в Telegram...
-[2026-11-30 22:37:38.797] [INFO ] [TelegramService] Файл 'en-GB.com_cpanel.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:38.797] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_cpanel.ini
-[2026-11-30 22:37:38.883] [INFO ] [TelegramService] Файл 'en-GB.com_cpanel.ini' успешно сохранен в Telegram. Message ID: 2465
-[2026-11-30 22:37:38.883] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_cpanel.ini' получено из TelegramService.
-[2026-11-30 22:37:38.883] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_cpanel.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:38.884] [INFO ] [WinFsp] Файл 'en-GB.com_cpanel.ini' успешно сохранен в Telegram (Msg ID: 2465, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:38.898] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_cpanel.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini')...
-[2026-11-30 22:37:38.899] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:38.926] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98467 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:38.976] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini' (alloc: 0)
-[2026-11-30 22:37:39.036] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_cpanel.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:39.095] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_cpanel.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini) (308 б за 59 мс) [Остаток 0,30 КБ].
-[2026-11-30 22:37:39.095] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_cpanel.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini): Размер: 308 б (0,00 МБ) | Из сети TG: 308 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:39.095] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_cpanel.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:39.096] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_cpanel.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:39.097] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_cpanel.sys.ini' (ID -15): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:38.976
-[2026-11-30 22:37:39.099] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_cpanel.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_cpanel.sys.ini')...
-[2026-11-30 22:37:39.099] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:39.119] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98632 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:39.149] [INFO ] [WinFsp] Отправка файла 'en-GB.com_cpanel.sys.ini' (308 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:39.149] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_cpanel.sys.ini' (308 байт) в Telegram...
-[2026-11-30 22:37:39.201] [INFO ] [TelegramService] Файл 'en-GB.com_cpanel.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:39.202] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_cpanel.sys.ini
-[2026-11-30 22:37:39.313] [INFO ] [TelegramService] Файл 'en-GB.com_cpanel.sys.ini' успешно сохранен в Telegram. Message ID: 2466
-[2026-11-30 22:37:39.313] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_cpanel.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:39.314] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_cpanel.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:39.315] [INFO ] [WinFsp] Файл 'en-GB.com_cpanel.sys.ini' успешно сохранен в Telegram (Msg ID: 2466, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:39.328] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_finder.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini')...
-[2026-11-30 22:37:39.329] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:39.362] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98801 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:39.404] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini' (alloc: 20480)
-[2026-11-30 22:37:39.461] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_finder.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini) (смещение 0 б, размер 20 480 б) [Остаток 20,00 КБ]...
-[2026-11-30 22:37:39.523] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_finder.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini) (16 530 б за 62 мс) [Остаток 16,14 КБ].
-[2026-11-30 22:37:39.524] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_finder.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini): Размер: 16 530 б (0,02 МБ) | Из сети TG: 16 530 б (0,02 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:39.524] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_finder.ini' получено из TelegramService.
-[2026-11-30 22:37:39.524] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_finder.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:39.525] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_finder.ini' (ID -16): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:39.404
-[2026-11-30 22:37:39.526] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_finder.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.ini')...
-[2026-11-30 22:37:39.527] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:39.547] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98440 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:39.573] [INFO ] [WinFsp] Отправка файла 'en-GB.com_finder.ini' (16,1 КБ (16 530 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:39.573] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_finder.ini' (16530 байт) в Telegram...
-[2026-11-30 22:37:39.652] [INFO ] [TelegramService] Файл 'en-GB.com_finder.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:39.653] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_finder.ini
-[2026-11-30 22:37:39.745] [INFO ] [TelegramService] Файл 'en-GB.com_finder.ini' успешно сохранен в Telegram. Message ID: 2467
-[2026-11-30 22:37:39.745] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_finder.ini' получено из TelegramService.
-[2026-11-30 22:37:39.745] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_finder.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:39.747] [INFO ] [WinFsp] Файл 'en-GB.com_finder.ini' успешно сохранен в Telegram (Msg ID: 2467, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:39.760] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_finder.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini')...
-[2026-11-30 22:37:39.761] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:39.789] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98617 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:39.824] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini' (alloc: 0)
-[2026-11-30 22:37:39.921] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_finder.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:39.971] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_finder.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini) (418 б за 49 мс) [Остаток 0,41 КБ].
-[2026-11-30 22:37:39.971] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_finder.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini): Размер: 418 б (0,00 МБ) | Из сети TG: 418 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:39.971] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_finder.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:39.971] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_finder.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:39.972] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_finder.sys.ini' (ID -17): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:39.824
-[2026-11-30 22:37:39.973] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_finder.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_finder.sys.ini')...
-[2026-11-30 22:37:39.973] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:39.991] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98793 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:40.022] [INFO ] [WinFsp] Отправка файла 'en-GB.com_finder.sys.ini' (418 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:40.022] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_finder.sys.ini' (418 байт) в Telegram...
-[2026-11-30 22:37:40.070] [INFO ] [TelegramService] Файл 'en-GB.com_finder.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:40.070] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_finder.sys.ini
-[2026-11-30 22:37:40.155] [INFO ] [TelegramService] Файл 'en-GB.com_finder.sys.ini' успешно сохранен в Telegram. Message ID: 2468
-[2026-11-30 22:37:40.156] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_finder.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:40.156] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_finder.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:40.157] [INFO ] [WinFsp] Файл 'en-GB.com_finder.sys.ini' успешно сохранен в Telegram (Msg ID: 2468, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:40.169] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_hikashop.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini')...
-[2026-11-30 22:37:40.169] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:40.203] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98593 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:40.262] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini' (alloc: 0)
-[2026-11-30 22:37:40.326] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_hikashop.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:40.383] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_hikashop.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini) (1 202 б за 57 мс) [Остаток 1,17 КБ].
-[2026-11-30 22:37:40.383] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_hikashop.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini): Размер: 1 202 б (0,00 МБ) | Из сети TG: 1 202 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:40.383] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_hikashop.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:40.384] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_hikashop.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:40.384] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_hikashop.sys.ini' (ID -18): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:40.262
-[2026-11-30 22:37:40.386] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_hikashop.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_hikashop.sys.ini')...
-[2026-11-30 22:37:40.386] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:40.403] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98763 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:40.427] [INFO ] [WinFsp] Отправка файла 'en-GB.com_hikashop.sys.ini' (1,2 КБ (1 202 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:40.427] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_hikashop.sys.ini' (1202 байт) в Telegram...
-[2026-11-30 22:37:40.474] [INFO ] [TelegramService] Файл 'en-GB.com_hikashop.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:40.474] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_hikashop.sys.ini
-[2026-11-30 22:37:40.555] [INFO ] [TelegramService] Файл 'en-GB.com_hikashop.sys.ini' успешно сохранен в Telegram. Message ID: 2469
-[2026-11-30 22:37:40.555] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_hikashop.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:40.555] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_hikashop.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:40.557] [INFO ] [WinFsp] Файл 'en-GB.com_hikashop.sys.ini' успешно сохранен в Telegram (Msg ID: 2469, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:40.570] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_installer.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini')...
-[2026-11-30 22:37:40.570] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:40.602] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98419 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:40.654] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini' (alloc: 20480)
-[2026-11-30 22:37:40.729] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_installer.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini) (смещение 0 б, размер 20 480 б) [Остаток 20,00 КБ]...
-[2026-11-30 22:37:40.780] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_installer.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini) (18 788 б за 51 мс) [Остаток 18,35 КБ].
-[2026-11-30 22:37:40.780] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_installer.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini): Размер: 18 788 б (0,02 МБ) | Из сети TG: 18 788 б (0,02 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:40.780] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_installer.ini' получено из TelegramService.
-[2026-11-30 22:37:40.780] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_installer.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:40.781] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_installer.ini' (ID -19): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:40.654
-[2026-11-30 22:37:40.784] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_installer.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.ini')...
-[2026-11-30 22:37:40.784] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:40.802] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98595 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:40.835] [INFO ] [WinFsp] Отправка файла 'en-GB.com_installer.ini' (18,3 КБ (18 788 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:40.836] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_installer.ini' (18788 байт) в Telegram...
-[2026-11-30 22:37:40.893] [INFO ] [TelegramService] Файл 'en-GB.com_installer.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:40.893] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_installer.ini
-[2026-11-30 22:37:40.985] [INFO ] [TelegramService] Файл 'en-GB.com_installer.ini' успешно сохранен в Telegram. Message ID: 2470
-[2026-11-30 22:37:40.985] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_installer.ini' получено из TelegramService.
-[2026-11-30 22:37:40.985] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_installer.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:40.986] [INFO ] [WinFsp] Файл 'en-GB.com_installer.ini' успешно сохранен в Telegram (Msg ID: 2470, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:41.000] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_installer.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini')...
-[2026-11-30 22:37:41.000] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:41.024] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98412 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:41.086] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini' (alloc: 0)
-[2026-11-30 22:37:41.187] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_installer.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:41.236] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_installer.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini) (363 б за 49 мс) [Остаток 0,35 КБ].
-[2026-11-30 22:37:41.236] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_installer.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini): Размер: 363 б (0,00 МБ) | Из сети TG: 363 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:41.236] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_installer.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:41.236] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_installer.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:41.237] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_installer.sys.ini' (ID -20): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:41.086
-[2026-11-30 22:37:41.238] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_installer.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_installer.sys.ini')...
-[2026-11-30 22:37:41.238] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:41.256] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98602 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:41.281] [INFO ] [WinFsp] Отправка файла 'en-GB.com_installer.sys.ini' (363 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:41.282] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_installer.sys.ini' (363 байт) в Telegram...
-[2026-11-30 22:37:41.354] [INFO ] [TelegramService] Файл 'en-GB.com_installer.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:41.354] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_installer.sys.ini
-[2026-11-30 22:37:41.527] [INFO ] [TelegramService] Файл 'en-GB.com_installer.sys.ini' успешно сохранен в Telegram. Message ID: 2471
-[2026-11-30 22:37:41.527] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_installer.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:41.527] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_installer.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:41.529] [INFO ] [WinFsp] Файл 'en-GB.com_installer.sys.ini' успешно сохранен в Telegram (Msg ID: 2471, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:41.542] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_joomlaupdate.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini')...
-[2026-11-30 22:37:41.542] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:41.567] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98779 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:41.593] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini' (alloc: 0)
-[2026-11-30 22:37:41.693] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_joomlaupdate.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:41.744] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_joomlaupdate.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini) (3 667 б за 50 мс) [Остаток 3,58 КБ].
-[2026-11-30 22:37:41.744] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_joomlaupdate.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini): Размер: 3 667 б (0,00 МБ) | Из сети TG: 3 667 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:41.744] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_joomlaupdate.ini' получено из TelegramService.
-[2026-11-30 22:37:41.744] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_joomlaupdate.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:41.745] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_joomlaupdate.ini' (ID -21): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:41.593
-[2026-11-30 22:37:41.746] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_joomlaupdate.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.ini')...
-[2026-11-30 22:37:41.746] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:41.767] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98427 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:41.793] [INFO ] [WinFsp] Отправка файла 'en-GB.com_joomlaupdate.ini' (3,6 КБ (3 667 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:41.793] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_joomlaupdate.ini' (3667 байт) в Telegram...
-[2026-11-30 22:37:41.854] [INFO ] [TelegramService] Файл 'en-GB.com_joomlaupdate.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:41.854] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_joomlaupdate.ini
-[2026-11-30 22:37:41.938] [INFO ] [TelegramService] Файл 'en-GB.com_joomlaupdate.ini' успешно сохранен в Telegram. Message ID: 2472
-[2026-11-30 22:37:41.938] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_joomlaupdate.ini' получено из TelegramService.
-[2026-11-30 22:37:41.939] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_joomlaupdate.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:41.940] [INFO ] [WinFsp] Файл 'en-GB.com_joomlaupdate.ini' успешно сохранен в Telegram (Msg ID: 2472, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:41.953] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_joomlaupdate.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini')...
-[2026-11-30 22:37:41.953] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:41.981] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98604 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:42.035] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini' (alloc: 0)
-[2026-11-30 22:37:42.094] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_joomlaupdate.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:42.146] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_joomlaupdate.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini) (343 б за 51 мс) [Остаток 0,33 КБ].
-[2026-11-30 22:37:42.147] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_joomlaupdate.sys.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini): Размер: 343 б (0,00 МБ) | Из сети TG: 343 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:42.147] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_joomlaupdate.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:42.147] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_joomlaupdate.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:42.148] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_joomlaupdate.sys.ini' (ID -22): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:42.035
-[2026-11-30 22:37:42.149] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_joomlaupdate.sys.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_joomlaupdate.sys.ini')...
-[2026-11-30 22:37:42.150] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:42.172] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98780 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:42.186] [INFO ] [WinFsp] Отправка файла 'en-GB.com_joomlaupdate.sys.ini' (343 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:42.186] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_joomlaupdate.sys.ini' (343 байт) в Telegram...
-[2026-11-30 22:37:42.235] [INFO ] [TelegramService] Файл 'en-GB.com_joomlaupdate.sys.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:42.235] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_joomlaupdate.sys.ini
-[2026-11-30 22:37:42.319] [INFO ] [TelegramService] Файл 'en-GB.com_joomlaupdate.sys.ini' успешно сохранен в Telegram. Message ID: 2473
-[2026-11-30 22:37:42.319] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_joomlaupdate.sys.ini' получено из TelegramService.
-[2026-11-30 22:37:42.319] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_joomlaupdate.sys.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:42.320] [INFO ] [WinFsp] Файл 'en-GB.com_joomlaupdate.sys.ini' успешно сохранен в Telegram (Msg ID: 2473, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:42.332] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini')...
-[2026-11-30 22:37:42.332] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:42.364] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98429 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:42.426] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini' (alloc: 73728)
-[2026-11-30 22:37:42.484] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'en-GB.com_k2.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini) (смещение 0 б, размер 73 728 б) [Остаток 72,00 КБ]...
-[2026-11-30 22:37:42.590] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'en-GB.com_k2.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini) (69 849 б за 106 мс) [Остаток 68,21 КБ].
-[2026-11-30 22:37:42.590] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_k2.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini): Размер: 69 849 б (0,07 МБ) | Из сети TG: 69 849 б (0,07 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:42.590] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_k2.ini' получено из TelegramService.
-[2026-11-30 22:37:42.590] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_k2.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:42.591] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_k2.ini' (ID -23): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:42.426
-[2026-11-30 22:37:42.592] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.ini')...
-[2026-11-30 22:37:42.593] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:42.615] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98603 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:42.656] [INFO ] [WinFsp] Отправка файла 'en-GB.com_k2.ini' (68,2 КБ (69 849 байт)) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:42.656] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_k2.ini' (69849 байт) в Telegram...
-[2026-11-30 22:37:42.720] [INFO ] [TelegramService] Файл 'en-GB.com_k2.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:42.720] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_k2.ini
-[2026-11-30 22:37:42.807] [INFO ] [TelegramService] Файл 'en-GB.com_k2.ini' успешно сохранен в Telegram. Message ID: 2474
-[2026-11-30 22:37:42.807] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_k2.ini' получено из TelegramService.
-[2026-11-30 22:37:42.807] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_k2.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:42.808] [INFO ] [WinFsp] Файл 'en-GB.com_k2.ini' успешно сохранен в Telegram (Msg ID: 2474, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:42.822] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.j16.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini')...
-[2026-11-30 22:37:42.822] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:42.856] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98425 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:42.909] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini' (alloc: 0)
-[2026-11-30 22:37:43.009] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'en-GB.com_k2.j16.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:43.109] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'en-GB.com_k2.j16.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini) (374 б за 99 мс) [Остаток 0,37 КБ].
-[2026-11-30 22:37:43.109] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_k2.j16.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini): Размер: 374 б (0,00 МБ) | Из сети TG: 374 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:43.109] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_k2.j16.ini' получено из TelegramService.
-[2026-11-30 22:37:43.109] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_k2.j16.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:43.110] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_k2.j16.ini' (ID -24): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:42.909
-[2026-11-30 22:37:43.111] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.j16.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.j16.ini')...
-[2026-11-30 22:37:43.112] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:43.141] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98601 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:43.180] [INFO ] [WinFsp] Отправка файла 'en-GB.com_k2.j16.ini' (374 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:43.182] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_k2.j16.ini' (374 байт) в Telegram...
-[2026-11-30 22:37:43.236] [INFO ] [TelegramService] Файл 'en-GB.com_k2.j16.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:43.236] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_k2.j16.ini
-[2026-11-30 22:37:43.325] [INFO ] [TelegramService] Файл 'en-GB.com_k2.j16.ini' успешно сохранен в Telegram. Message ID: 2475
-[2026-11-30 22:37:43.325] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_k2.j16.ini' получено из TelegramService.
-[2026-11-30 22:37:43.325] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_k2.j16.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:43.326] [INFO ] [WinFsp] Файл 'en-GB.com_k2.j16.ini' успешно сохранен в Telegram (Msg ID: 2475, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:43.340] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.menu.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini')...
-[2026-11-30 22:37:43.340] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:43.369] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98780 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:43.427] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini' (alloc: 0)
-[2026-11-30 22:37:43.486] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'en-GB.com_k2.menu.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini) (смещение 0 б, размер 4 096 б) [Остаток 4,00 КБ]...
-[2026-11-30 22:37:43.542] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'en-GB.com_k2.menu.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini) (598 б за 56 мс) [Остаток 0,58 КБ].
-[2026-11-30 22:37:43.542] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'en-GB.com_k2.menu.ini' (/Сборняк/без ничего/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini): Размер: 598 б (0,00 МБ) | Из сети TG: 598 б (0,00 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
-[2026-11-30 22:37:43.542] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'en-GB.com_k2.menu.ini' получено из TelegramService.
-[2026-11-30 22:37:43.542] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'en-GB.com_k2.menu.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:43.543] [INFO ] [WinFsp] Обновлены системные даты для 'en-GB.com_k2.menu.ini' (ID -25): Изменен: 2014-06-12 06:36:36.000, Создан: 2026-11-30 20:37:43.427
-[2026-11-30 22:37:43.546] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'en-GB.com_k2.menu.ini' (виртуальный путь: '/миграция тест (2)/Новая папка/сайт/gk_university_quickstart_J30/administrator/language/en-GB/en-GB.com_k2.menu.ini')...
-[2026-11-30 22:37:43.546] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 15052, вызывающий процесс: explorer (PID: 15052))...
-[2026-11-30 22:37:43.566] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 98948 дескрипторов ядра (File Type Index: 36).
-[2026-11-30 22:37:43.592] [INFO ] [WinFsp] Отправка файла 'en-GB.com_k2.menu.ini' (598 байт) из памяти в Telegram (Zero-Temp), канал: 5600772517...
-[2026-11-30 22:37:43.592] [INFO ] [TelegramService] Прямая потоковая передача файла 'en-GB.com_k2.menu.ini' (598 байт) в Telegram...
-[2026-11-30 22:37:43.641] [INFO ] [TelegramService] Файл 'en-GB.com_k2.menu.ini' загружен в MTProto, финализация сообщения в канале (без подписи)...
-[2026-11-30 22:37:43.641] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла en-GB.com_k2.menu.ini
-[2026-11-30 22:37:43.742] [INFO ] [TelegramService] Файл 'en-GB.com_k2.menu.ini' успешно сохранен в Telegram. Message ID: 2476
-[2026-11-30 22:37:43.742] [INFO ] [TrayContext] Событие OnUploadCompleted для 'en-GB.com_k2.menu.ini' получено из TelegramService.
-[2026-11-30 22:37:43.742] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'en-GB.com_k2.menu.ini'. Запуск _completionTimer...
-[2026-11-30 22:37:43.743] [INFO ] [WinFsp] Файл 'en-GB.com_k2.menu.ini' успешно сохранен в Telegram (Msg ID: 2476, дата изменения: 2014-06-12 06:36:36).
-[2026-11-30 22:37:45.155] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
-[2026-11-30 22:37:45.164] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
-[2026-11-30 22:37:45.678] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'миграция тест (2)' (/миграция тест (2)) (ID 3481), элементов: 7
-[2026-11-30 22:37:46.429] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 10
-[2026-11-30 22:37:47.915] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'миграция тест (2)' (/миграция тест (2)) (ID 3481), элементов: 7
-[2026-11-30 22:38:43.745] [INFO ] [DatabaseBackup] Сработал Debounce-таймер резервного копирования (1 мин тишины).
-[2026-11-30 22:38:43.745] [INFO ] [TelegramService] Запрос к Telegram: поиск последней резервной копии базы данных...
-[2026-11-30 22:38:43.815] [INFO ] [TelegramService] Найден файл бэкапа базы в Telegram: Message #236, 'base_2026-11-30_22-36-04.db', 4320,0 КБ, дата: 2026-11-30 22:36:08
-[2026-11-30 22:38:43.815] [INFO ] [DatabaseBackup] Запуск резервного копирования базы данных. Причина: 'Автоматический бэкап (1 мин тишины)'...
-[2026-11-30 22:38:43.816] [INFO ] [Database] Создание консистентного снимка базы данных в: D:\Temp\TGramFS\backups\base_2026-11-30_22-38-43.db...
-[2026-11-30 22:38:44.879] [INFO ] [Database] Снимок базы данных успешно создан: D:\Temp\TGramFS\backups\base_2026-11-30_22-38-43.db
-[2026-11-30 22:38:44.895] [INFO ] [TelegramService] Загрузка резервной копии 'base_2026-11-30_22-38-43.db' в Telegram (канал ID: 4439566709)...
-[2026-11-30 22:38:45.751] [INFO ] [TelegramService] Резервная копия 'base_2026-11-30_22-38-43.db' успешно загружена в Telegram. Message ID: 237
-[2026-11-30 22:38:45.786] [INFO ] [DatabaseBackup] Резервная копия базы данных успешно отправлена в Telegram! (Размер: 4,22 МБ).
+[2026-12-02 06:27:57.725] [INFO ] [TelegramService] Подпись сообщения #3473 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/languages/tmpl/index_v1.html
+ID: 3473
+#latest'.
+[2026-12-02 15:59:01.522] [INFO ] [TelegramService] Зафиксирован выход Windows из сна/гибернации (временной скачок: 34271 сек). Проверка связи с Telegram...
+[2026-12-02 15:59:04.229] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=False
+[2026-12-02 15:59:05.751] [INFO ] [WTelegram] 2>Disposing the client
+[2026-12-02 15:59:05.840] [WARN ] [TelegramService] Не удалось обновить подпись сообщения #3471 в Telegram: Cannot access a disposed object.
+Object name: 'WTelegram.Client was disposed'.
+[2026-12-02 15:59:05.840] [INFO ] [TelegramService] [Caption Pacing] Простой >= 5 мин: серия и интервал подписей сброшены к базовому режиму (360 мс).
+[2026-12-02 15:59:05.849] [WARN ] [TelegramService] Не удалось обновить подпись сообщения #3474 в Telegram: You must connect to Telegram first
+[2026-12-02 15:59:06.507] [INFO ] [TelegramService] [Reactor] Подключение к интернету подтверждено (api.telegram.org доступен). Запуск сессии Telegram...
+[2026-12-02 15:59:06.507] [INFO ] [TelegramService] Проверка сессии и подключение к Telegram...
+[2026-12-02 15:59:06.508] [INFO ] [TelegramService] [Streaming Config] Воркеры: 3 | Пейсинг: 180 мс | RAM Кэш: 128 МБ (TTL: 10 мин) | Буфер аудио: 2 МБ | Окно стриминга: 20 МБ | Дисковый кэш: ВЫКЛ (100% RAM)
+[2026-12-02 15:59:06.940] [INFO ] [WTelegram] Loaded previous session
+[2026-12-02 15:59:06.967] [INFO ] [WTelegram] Connecting to 149.154.167.50:443...
+[2026-12-02 15:59:07.150] [INFO ] [WTelegram] Connected to DC 2... default_p2p_contacts, revoke_pm_inbox
+[2026-12-02 15:59:07.288] [INFO ] [TelegramService] Подпись сообщения #3477 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/multilangstatus/tmpl/index_v1.html
+ID: 3477
+#latest'.
+[2026-12-02 15:59:07.381] [INFO ] [TelegramService] Успешная авторизация пользователя: Vitaly (ID: 317057068)
+[2026-12-02 15:59:07.382] [INFO ] [TelegramService] [Reactor] Сессия Telegram успешно восстановлена!
+[2026-12-02 15:59:07.437] [INFO ] [TelegramService] Подключен канал-хранилище из базы SQLite: 'TGramFS Storage' (ID: 4377159476).
+[2026-12-02 15:59:07.666] [INFO ] [TelegramService] Подпись сообщения #3475 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/multilangstatus/view.html_v1.php
+ID: 3475
+#latest'.
+[2026-12-02 15:59:08.088] [INFO ] [TelegramService] Подпись сообщения #3478 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/override/index_v1.html
+ID: 3478
+#latest'.
+[2026-12-02 15:59:08.427] [INFO ] [TelegramService] Подпись сообщения #3480 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/override/tmpl/edit_v1.php
+ID: 3480
+#latest'.
+[2026-12-02 15:59:08.727] [INFO ] [TelegramService] Подпись сообщения #3481 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/override/tmpl/index_v1.html
+ID: 3481
+#latest'.
+[2026-12-02 15:59:09.078] [INFO ] [TelegramService] Подпись сообщения #3479 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/override/view.html_v1.php
+ID: 3479
+#latest'.
+[2026-12-02 15:59:09.452] [INFO ] [TelegramService] Подпись сообщения #3482 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/overrides/index_v1.html
+ID: 3482
+#latest'.
+[2026-12-02 15:59:09.811] [INFO ] [TelegramService] Подпись сообщения #3484 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/overrides/tmpl/default_v1.php
+ID: 3484
+#latest'.
+[2026-12-02 15:59:10.248] [INFO ] [TelegramService] Подпись сообщения #3485 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/overrides/tmpl/index_v1.html
+ID: 3485
+#latest'.
+[2026-12-02 15:59:10.668] [INFO ] [TelegramService] Подпись сообщения #3483 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_languages/views/overrides/view.html_v1.php
+ID: 3483
+#latest'.
+[2026-12-02 15:59:10.902] [INFO ] [TelegramService] Подпись сообщения #3486 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/controller_v1.php
+ID: 3486
+#latest'.
+[2026-12-02 15:59:11.238] [INFO ] [TelegramService] Подпись сообщения #3487 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/index_v1.html
+ID: 3487
+#latest'.
+[2026-12-02 15:59:11.589] [INFO ] [TelegramService] Подпись сообщения #3488 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/login_v1.php
+ID: 3488
+#latest'.
+[2026-12-02 15:59:12.886] [INFO ] [TelegramService] [VirtualForwardQueue] Пакет (100 сообщ. в канал 5916172612) обработан. Готово в сессии: 106.
+[2026-12-02 15:59:13.017] [ERROR] [WTelegram]              → RpcError 420 FLOOD_WAIT_3             #619B
+[2026-12-02 15:59:13.017] [WARN ] [TelegramService] [Forward FloodWait] Зафиксирован FLOOD_WAIT_3 (3 сек, источник: WTelegram). Фоновая пересылка на авто-паузе до 15:59:16. Обычная отправка и очередь продолжат работу.
+[2026-12-02 15:59:13.074] [INFO ] [TelegramService] Подпись сообщения #3489 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/login_v1.xml
+ID: 3489
+#latest'.
+[2026-12-02 15:59:13.365] [INFO ] [TelegramService] Подпись сообщения #3490 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/models/index_v1.html
+ID: 3490
+#latest'.
+[2026-12-02 15:59:13.720] [INFO ] [TelegramService] Подпись сообщения #3491 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/models/login_v1.php
+ID: 3491
+#latest'.
+[2026-12-02 15:59:14.079] [INFO ] [TelegramService] Подпись сообщения #3492 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/views/index_v1.html
+ID: 3492
+#latest'.
+[2026-12-02 15:59:14.467] [INFO ] [TelegramService] Подпись сообщения #3493 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/views/login/index_v1.html
+ID: 3493
+#latest'.
+[2026-12-02 15:59:14.807] [INFO ] [TelegramService] Подпись сообщения #3495 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/views/login/tmpl/default_v1.php
+ID: 3495
+#latest'.
+[2026-12-02 15:59:15.498] [INFO ] [TelegramService] Подпись сообщения #3496 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/views/login/tmpl/index_v1.html
+ID: 3496
+#latest'.
+[2026-12-02 15:59:15.582] [INFO ] [TelegramService] Подпись сообщения #3494 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_login/views/login/view.html_v1.php
+ID: 3494
+#latest'.
+[2026-12-02 15:59:15.947] [INFO ] [TelegramService] Подпись сообщения #3497 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/access_v1.xml
+ID: 3497
+#latest'.
+[2026-12-02 15:59:16.294] [INFO ] [TelegramService] Подпись сообщения #3498 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/config_v1.xml
+ID: 3498
+#latest'.
+[2026-12-02 15:59:16.655] [INFO ] [TelegramService] Подпись сообщения #3499 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/controller_v1.php
+ID: 3499
+#latest'.
+[2026-12-02 15:59:17.018] [INFO ] [TelegramService] Подпись сообщения #3503 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/controllers/file.json_v1.php
+ID: 3503
+#latest'.
+[2026-12-02 15:59:17.376] [INFO ] [TelegramService] Подпись сообщения #3504 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/controllers/file_v1.php
+ID: 3504
+#latest'.
+[2026-12-02 15:59:17.732] [INFO ] [TelegramService] Подпись сообщения #3505 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/controllers/folder_v1.php
+ID: 3505
+#latest'.
+[2026-12-02 15:59:17.923] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=False
+[2026-12-02 15:59:18.090] [INFO ] [TelegramService] Подпись сообщения #3506 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/controllers/index_v1.html
+ID: 3506
+#latest'.
+[2026-12-02 15:59:18.457] [INFO ] [TelegramService] Подпись сообщения #3507 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/helpers/index_v1.html
+ID: 3507
+#latest'.
+[2026-12-02 15:59:18.820] [INFO ] [TelegramService] Подпись сообщения #3508 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/helpers/media_v1.php
+ID: 3508
+#latest'.
+[2026-12-02 15:59:19.176] [INFO ] [TelegramService] Подпись сообщения #3500 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/index_v1.html
+ID: 3500
+#latest'.
+[2026-12-02 15:59:19.539] [INFO ] [TelegramService] Подпись сообщения #3509 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/layouts/index_v1.html
+ID: 3509
+#latest'.
+[2026-12-02 15:59:19.836] [INFO ] [TelegramService] [VirtualForwardQueue] Пакет (100 сообщ. в канал 5916172612) обработан. Готово в сессии: 206.
+[2026-12-02 15:59:19.890] [INFO ] [TelegramService] Подпись сообщения #3510 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/layouts/toolbar/deletemedia_v1.php
+ID: 3510
+#latest'.
+[2026-12-02 15:59:19.895] [ERROR] [WTelegram]              → RpcError 420 FLOOD_WAIT_22            #9582
+[2026-12-02 15:59:19.895] [WARN ] [TelegramService] [Forward FloodWait] Зафиксирован FLOOD_WAIT_22 (22 сек, источник: WTelegram). Фоновая пересылка на авто-паузе до 15:59:41. Обычная отправка и очередь продолжат работу.
+[2026-12-02 15:59:20.250] [INFO ] [TelegramService] Подпись сообщения #3511 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/layouts/toolbar/index_v1.html
+ID: 3511
+#latest'.
+[2026-12-02 15:59:20.714] [INFO ] [TelegramService] Подпись сообщения #3512 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/layouts/toolbar/newfolder_v1.php
+ID: 3512
+#latest'.
+[2026-12-02 15:59:20.998] [INFO ] [TelegramService] Подпись сообщения #3513 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/layouts/toolbar/uploadmedia_v1.php
+ID: 3513
+#latest'.
+[2026-12-02 15:59:21.338] [INFO ] [TelegramService] Подпись сообщения #3501 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/media_v1.php
+ID: 3501
+#latest'.
+[2026-12-02 15:59:21.692] [INFO ] [TelegramService] Подпись сообщения #3502 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/media_v1.xml
+ID: 3502
+#latest'.
+[2026-12-02 15:59:22.109] [INFO ] [TelegramService] Подпись сообщения #3517 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/models/forms/index_v1.html
+ID: 3517
+#latest'.
+[2026-12-02 15:59:22.424] [INFO ] [TelegramService] Подпись сообщения #3514 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/models/index_v1.html
+ID: 3514
+#latest'.
+[2026-12-02 15:59:22.773] [INFO ] [TelegramService] Подпись сообщения #3515 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/models/list_v1.php
+ID: 3515
+#latest'.
+[2026-12-02 15:59:23.132] [INFO ] [TelegramService] Подпись сообщения #3516 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/models/manager_v1.php
+ID: 3516
+#latest'.
+[2026-12-02 15:59:23.505] [INFO ] [TelegramService] Подпись сообщения #3519 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/images/index_v1.html
+ID: 3519
+#latest'.
+[2026-12-02 15:59:23.871] [INFO ] [TelegramService] Подпись сообщения #3521 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/images/tmpl/default_v1.php
+ID: 3521
+#latest'.
+[2026-12-02 15:59:24.207] [INFO ] [TelegramService] Подпись сообщения #3522 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/images/tmpl/index_v1.html
+ID: 3522
+#latest'.
+[2026-12-02 15:59:24.653] [INFO ] [TelegramService] Подпись сообщения #3520 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/images/view.html_v1.php
+ID: 3520
+#latest'.
+[2026-12-02 15:59:25.022] [INFO ] [TelegramService] Подпись сообщения #3523 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/index_v1.html
+ID: 3523
+#latest'.
+[2026-12-02 15:59:25.315] [INFO ] [TelegramService] Подпись сообщения #3525 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/tmpl/default_v1.php
+ID: 3525
+#latest'.
+[2026-12-02 15:59:25.679] [INFO ] [TelegramService] Подпись сообщения #3526 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/tmpl/default_folder_v1.php
+ID: 3526
+#latest'.
+[2026-12-02 15:59:26.011] [INFO ] [TelegramService] Подпись сообщения #3527 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/tmpl/default_image_v1.php
+ID: 3527
+#latest'.
+[2026-12-02 15:59:26.381] [INFO ] [TelegramService] Подпись сообщения #3528 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/tmpl/index_v1.html
+ID: 3528
+#latest'.
+[2026-12-02 15:59:26.736] [INFO ] [TelegramService] Подпись сообщения #3524 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/imageslist/view.html_v1.php
+ID: 3524
+#latest'.
+[2026-12-02 15:59:27.117] [INFO ] [TelegramService] Подпись сообщения #3518 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/index_v1.html
+ID: 3518
+#latest'.
+[2026-12-02 15:59:27.463] [INFO ] [TelegramService] Подпись сообщения #3529 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/index_v1.html
+ID: 3529
+#latest'.
+[2026-12-02 15:59:27.852] [INFO ] [TelegramService] Подпись сообщения #3531 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/tmpl/default_v1.php
+ID: 3531
+#latest'.
+[2026-12-02 15:59:28.212] [INFO ] [TelegramService] Подпись сообщения #3532 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/tmpl/default_folders_v1.php
+ID: 3532
+#latest'.
+[2026-12-02 15:59:28.535] [INFO ] [TelegramService] Подпись сообщения #3533 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/tmpl/default_navigation_v1.php
+ID: 3533
+#latest'.
+[2026-12-02 15:59:28.959] [INFO ] [TelegramService] Подпись сообщения #3534 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/tmpl/index_v1.html
+ID: 3534
+#latest'.
+[2026-12-02 15:59:29.292] [INFO ] [TelegramService] Подпись сообщения #3530 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/media/view.html_v1.php
+ID: 3530
+#latest'.
+[2026-12-02 15:59:29.685] [INFO ] [TelegramService] Подпись сообщения #3535 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/index_v1.html
+ID: 3535
+#latest'.
+[2026-12-02 15:59:30.032] [INFO ] [TelegramService] Подпись сообщения #3537 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/default_v1.php
+ID: 3537
+#latest'.
+[2026-12-02 15:59:30.399] [INFO ] [TelegramService] Подпись сообщения #3538 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/details_v1.php
+ID: 3538
+#latest'.
+[2026-12-02 15:59:30.726] [INFO ] [TelegramService] Подпись сообщения #3539 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/details_doc_v1.php
+ID: 3539
+#latest'.
+[2026-12-02 15:59:31.055] [INFO ] [TelegramService] Подпись сообщения #3540 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/details_folder_v1.php
+ID: 3540
+#latest'.
+[2026-12-02 15:59:31.481] [INFO ] [TelegramService] Подпись сообщения #3541 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/details_img_v1.php
+ID: 3541
+#latest'.
+[2026-12-02 15:59:31.797] [INFO ] [TelegramService] Подпись сообщения #3542 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/details_up_v1.php
+ID: 3542
+#latest'.
+[2026-12-02 15:59:32.212] [INFO ] [TelegramService] Подпись сообщения #3543 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/index_v1.html
+ID: 3543
+#latest'.
+[2026-12-02 15:59:32.566] [INFO ] [TelegramService] Подпись сообщения #3544 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/thumbs_v1.php
+ID: 3544
+#latest'.
+[2026-12-02 15:59:32.893] [INFO ] [TelegramService] Подпись сообщения #3545 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/thumbs_doc_v1.php
+ID: 3545
+#latest'.
+[2026-12-02 15:59:33.273] [INFO ] [TelegramService] Подпись сообщения #3546 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/thumbs_folder_v1.php
+ID: 3546
+#latest'.
+[2026-12-02 15:59:33.569] [INFO ] [TelegramService] Подпись сообщения #3547 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/thumbs_img_v1.php
+ID: 3547
+#latest'.
+[2026-12-02 15:59:33.937] [INFO ] [TelegramService] Подпись сообщения #3548 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/tmpl/thumbs_up_v1.php
+ID: 3548
+#latest'.
+[2026-12-02 15:59:34.411] [INFO ] [TelegramService] Подпись сообщения #3536 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_media/views/medialist/view.html_v1.php
+ID: 3536
+#latest'.
+[2026-12-02 15:59:34.738] [INFO ] [TelegramService] Подпись сообщения #3549 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/access_v1.xml
+ID: 3549
+#latest'.
+[2026-12-02 15:59:35.021] [INFO ] [TelegramService] Подпись сообщения #3550 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/config_v1.xml
+ID: 3550
+#latest'.
+[2026-12-02 15:59:35.422] [INFO ] [TelegramService] Подпись сообщения #3551 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controller_v1.php
+ID: 3551
+#latest'.
+[2026-12-02 15:59:35.766] [INFO ] [TelegramService] Подпись сообщения #3555 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controllers/index_v1.html
+ID: 3555
+#latest'.
+[2026-12-02 15:59:36.167] [INFO ] [TelegramService] Подпись сообщения #3556 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controllers/item_v1.php
+ID: 3556
+#latest'.
+[2026-12-02 15:59:36.452] [INFO ] [TelegramService] Подпись сообщения #3557 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controllers/items_v1.php
+ID: 3557
+#latest'.
+[2026-12-02 15:59:36.822] [INFO ] [TelegramService] Подпись сообщения #3558 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controllers/menu_v1.php
+ID: 3558
+#latest'.
+[2026-12-02 15:59:37.194] [INFO ] [TelegramService] Подпись сообщения #3559 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/controllers/menus_v1.php
+ID: 3559
+#latest'.
+[2026-12-02 15:59:37.534] [INFO ] [TelegramService] Подпись сообщения #3562 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/helpers/html/index_v1.html
+ID: 3562
+#latest'.
+[2026-12-02 15:59:37.906] [INFO ] [TelegramService] Подпись сообщения #3563 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/helpers/html/menus_v1.php
+ID: 3563
+#latest'.
+[2026-12-02 15:59:38.248] [INFO ] [TelegramService] Подпись сообщения #3560 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/helpers/index_v1.html
+ID: 3560
+#latest'.
+[2026-12-02 15:59:38.609] [INFO ] [TelegramService] Подпись сообщения #3561 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/helpers/menus_v1.php
+ID: 3561
+#latest'.
+[2026-12-02 15:59:38.970] [INFO ] [TelegramService] Подпись сообщения #3552 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/index_v1.html
+ID: 3552
+#latest'.
+[2026-12-02 15:59:39.329] [INFO ] [TelegramService] Подпись сообщения #3565 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/layouts/joomla/searchtools/default/bar_v1.php
+ID: 3565
+#latest'.
+[2026-12-02 15:59:39.689] [INFO ] [TelegramService] Подпись сообщения #3564 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/layouts/joomla/searchtools/default_v1.php
+ID: 3564
+#latest'.
+[2026-12-02 15:59:40.063] [INFO ] [TelegramService] Подпись сообщения #3553 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/menus_v1.php
+ID: 3553
+#latest'.
+[2026-12-02 15:59:40.424] [INFO ] [TelegramService] Подпись сообщения #3554 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/menus_v1.xml
+ID: 3554
+#latest'.
+[2026-12-02 15:59:40.788] [INFO ] [TelegramService] Подпись сообщения #3572 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/fields/index_v1.html
+ID: 3572
+#latest'.
+[2026-12-02 15:59:41.138] [INFO ] [TelegramService] Подпись сообщения #3573 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/fields/menuordering_v1.php
+ID: 3573
+#latest'.
+[2026-12-02 15:59:41.496] [INFO ] [TelegramService] Подпись сообщения #3574 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/fields/menuparent_v1.php
+ID: 3574
+#latest'.
+[2026-12-02 15:59:41.855] [INFO ] [TelegramService] Подпись сообщения #3575 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/fields/menutype_v1.php
+ID: 3575
+#latest'.
+[2026-12-02 15:59:42.223] [INFO ] [TelegramService] Подпись сообщения #3576 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/filter_items_v1.xml
+ID: 3576
+#latest'.
+[2026-12-02 15:59:42.585] [INFO ] [TelegramService] Подпись сообщения #3577 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/index_v1.html
+ID: 3577
+#latest'.
+[2026-12-02 15:59:42.983] [INFO ] [TelegramService] Подпись сообщения #3578 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_v1.xml
+ID: 3578
+#latest'.
+[2026-12-02 15:59:43.308] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-02 15:59:43.351] [INFO ] [TelegramService] Подпись сообщения #3579 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_alias_v1.xml
+ID: 3579
+#latest'.
+[2026-12-02 15:59:43.716] [INFO ] [TelegramService] Подпись сообщения #3580 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_component_v1.xml
+ID: 3580
+#latest'.
+[2026-12-02 15:59:44.012] [INFO ] [TelegramService] Подпись сообщения #3581 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_heading_v1.xml
+ID: 3581
+#latest'.
+[2026-12-02 15:59:44.469] [INFO ] [TelegramService] Подпись сообщения #3582 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_separator_v1.xml
+ID: 3582
+#latest'.
+[2026-12-02 15:59:44.771] [INFO ] [TelegramService] Подпись сообщения #3583 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/item_url_v1.xml
+ID: 3583
+#latest'.
+[2026-12-02 15:59:45.127] [INFO ] [TelegramService] Подпись сообщения #3584 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/forms/menu_v1.xml
+ID: 3584
+#latest'.
+[2026-12-02 15:59:45.485] [INFO ] [TelegramService] [VirtualForwardQueue] Пакет (100 сообщ. в канал 5916172612) обработан. Готово в сессии: 306.
+[2026-12-02 15:59:45.495] [INFO ] [TelegramService] Подпись сообщения #3566 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/index_v1.html
+ID: 3566
+#latest'.
+[2026-12-02 15:59:45.559] [ERROR] [WTelegram]              → RpcError 420 FLOOD_WAIT_5             #E648
+[2026-12-02 15:59:45.559] [WARN ] [TelegramService] [Forward FloodWait] Зафиксирован FLOOD_WAIT_5 (5 сек, источник: WTelegram). Фоновая пересылка на авто-паузе до 15:59:50. Обычная отправка и очередь продолжат работу.
+[2026-12-02 15:59:45.811] [INFO ] [TelegramService] Подпись сообщения #3567 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/item_v1.php
+ID: 3567
+#latest'.
+[2026-12-02 15:59:46.176] [INFO ] [TelegramService] Подпись сообщения #3568 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/items_v1.php
+ID: 3568
+#latest'.
+[2026-12-02 15:59:46.538] [INFO ] [TelegramService] Подпись сообщения #3569 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/menu_v1.php
+ID: 3569
+#latest'.
+[2026-12-02 15:59:46.943] [INFO ] [TelegramService] Подпись сообщения #3570 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/menus_v1.php
+ID: 3570
+#latest'.
+[2026-12-02 15:59:47.289] [INFO ] [TelegramService] Подпись сообщения #3571 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/models/menutypes_v1.php
+ID: 3571
+#latest'.
+[2026-12-02 15:59:47.653] [INFO ] [TelegramService] Подпись сообщения #3585 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/tables/index_v1.html
+ID: 3585
+#latest'.
+[2026-12-02 15:59:47.987] [INFO ] [TelegramService] Подпись сообщения #3586 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/tables/menu_v1.php
+ID: 3586
+#latest'.
+[2026-12-02 15:59:48.331] [INFO ] [TelegramService] Подпись сообщения #3587 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/index_v1.html
+ID: 3587
+#latest'.
+[2026-12-02 15:59:48.756] [INFO ] [TelegramService] Подпись сообщения #3588 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/index_v1.html
+ID: 3588
+#latest'.
+[2026-12-02 15:59:49.067] [INFO ] [TelegramService] Подпись сообщения #3590 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/tmpl/edit_v1.php
+ID: 3590
+#latest'.
+[2026-12-02 15:59:49.420] [INFO ] [TelegramService] Подпись сообщения #3591 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/tmpl/edit_associations_v1.php
+ID: 3591
+#latest'.
+[2026-12-02 15:59:49.807] [INFO ] [TelegramService] Подпись сообщения #3592 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/tmpl/edit_modules_v1.php
+ID: 3592
+#latest'.
+[2026-12-02 15:59:50.133] [INFO ] [TelegramService] Подпись сообщения #3593 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/tmpl/index_v1.html
+ID: 3593
+#latest'.
+[2026-12-02 15:59:50.566] [INFO ] [TelegramService] Подпись сообщения #3589 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/item/view.html_v1.php
+ID: 3589
+#latest'.
+[2026-12-02 15:59:50.993] [INFO ] [TelegramService] Подпись сообщения #3594 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/items/index_v1.html
+ID: 3594
+#latest'.
+[2026-12-02 15:59:51.333] [INFO ] [TelegramService] Подпись сообщения #3596 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/items/tmpl/default_v1.php
+ID: 3596
+#latest'.
+[2026-12-02 15:59:51.580] [INFO ] [TelegramService] Подпись сообщения #3597 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/items/tmpl/default_batch_v1.php
+ID: 3597
+#latest'.
+[2026-12-02 15:59:51.944] [INFO ] [TelegramService] Подпись сообщения #3598 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/items/tmpl/index_v1.html
+ID: 3598
+#latest'.
+[2026-12-02 15:59:52.315] [INFO ] [TelegramService] Подпись сообщения #3595 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/items/view.html_v1.php
+ID: 3595
+#latest'.
+[2026-12-02 15:59:52.464] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-02 15:59:52.667] [INFO ] [TelegramService] Подпись сообщения #3599 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menu/index_v1.html
+ID: 3599
+#latest'.
+[2026-12-02 15:59:53.123] [INFO ] [TelegramService] Подпись сообщения #3601 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menu/tmpl/edit_v1.php
+ID: 3601
+#latest'.
+[2026-12-02 15:59:53.398] [INFO ] [TelegramService] Подпись сообщения #3602 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menu/tmpl/index_v1.html
+ID: 3602
+#latest'.
+[2026-12-02 15:59:53.735] [INFO ] [TelegramService] Подпись сообщения #3600 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menu/view.html_v1.php
+ID: 3600
+#latest'.
+[2026-12-02 15:59:54.118] [INFO ] [TelegramService] Подпись сообщения #3603 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menus/index_v1.html
+ID: 3603
+#latest'.
+[2026-12-02 15:59:54.162] [INFO ] [TelegramService] [VirtualForwardQueue] Пакет (100 сообщ. в канал 5916172612) обработан. Готово в сессии: 406.
+[2026-12-02 15:59:54.227] [ERROR] [WTelegram]              → RpcError 420 FLOOD_WAIT_21            #8799
+[2026-12-02 15:59:54.227] [WARN ] [TelegramService] [Forward FloodWait] Зафиксирован FLOOD_WAIT_21 (21 сек, источник: WTelegram). Фоновая пересылка на авто-паузе до 16:00:15. Обычная отправка и очередь продолжат работу.
+[2026-12-02 15:59:54.467] [INFO ] [TelegramService] Подпись сообщения #3605 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menus/tmpl/default_v1.php
+ID: 3605
+#latest'.
+[2026-12-02 15:59:54.826] [INFO ] [TelegramService] Подпись сообщения #3606 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menus/tmpl/index_v1.html
+ID: 3606
+#latest'.
+[2026-12-02 15:59:55.226] [INFO ] [TelegramService] Подпись сообщения #3604 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menus/view.html_v1.php
+ID: 3604
+#latest'.
+[2026-12-02 15:59:55.567] [INFO ] [TelegramService] Подпись сообщения #3607 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menutypes/index_v1.html
+ID: 3607
+#latest'.
+[2026-12-02 15:59:55.942] [INFO ] [TelegramService] Подпись сообщения #3609 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menutypes/tmpl/default_v1.php
+ID: 3609
+#latest'.
+[2026-12-02 15:59:56.254] [INFO ] [TelegramService] Подпись сообщения #3610 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menutypes/tmpl/index_v1.html
+ID: 3610
+#latest'.
+[2026-12-02 15:59:56.646] [INFO ] [TelegramService] Подпись сообщения #3608 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_menus/views/menutypes/view.html_v1.php
+ID: 3608
+#latest'.
+[2026-12-02 15:59:56.994] [INFO ] [TelegramService] Подпись сообщения #3611 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/access_v1.xml
+ID: 3611
+#latest'.
+[2026-12-02 15:59:57.361] [INFO ] [TelegramService] Подпись сообщения #3612 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/config_v1.xml
+ID: 3612
+#latest'.
+[2026-12-02 15:59:57.695] [INFO ] [TelegramService] Подпись сообщения #3613 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/controller_v1.php
+ID: 3613
+#latest'.
+[2026-12-02 15:59:58.052] [INFO ] [TelegramService] Подпись сообщения #3617 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/controllers/config_v1.php
+ID: 3617
+#latest'.
+[2026-12-02 15:59:58.436] [INFO ] [TelegramService] Подпись сообщения #3618 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/controllers/index_v1.html
+ID: 3618
+#latest'.
+[2026-12-02 15:59:58.776] [INFO ] [TelegramService] Подпись сообщения #3619 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/controllers/message_v1.php
+ID: 3619
+#latest'.
+[2026-12-02 15:59:59.148] [INFO ] [TelegramService] Подпись сообщения #3620 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/controllers/messages_v1.php
+ID: 3620
+#latest'.
+[2026-12-02 15:59:59.521] [INFO ] [TelegramService] Подпись сообщения #3623 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/helpers/html/index_v1.html
+ID: 3623
+#latest'.
+[2026-12-02 15:59:59.890] [INFO ] [TelegramService] Подпись сообщения #3624 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/helpers/html/messages_v1.php
+ID: 3624
+#latest'.
+[2026-12-02 16:00:00.251] [INFO ] [TelegramService] Подпись сообщения #3621 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/helpers/index_v1.html
+ID: 3621
+#latest'.
+[2026-12-02 16:00:00.593] [INFO ] [TelegramService] Подпись сообщения #3622 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/helpers/messages_v1.php
+ID: 3622
+#latest'.
+[2026-12-02 16:00:01.001] [INFO ] [TelegramService] Подпись сообщения #3614 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/index_v1.html
+ID: 3614
+#latest'.
+[2026-12-02 16:00:01.324] [INFO ] [TelegramService] Подпись сообщения #3625 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/layouts/index_v1.html
+ID: 3625
+#latest'.
+[2026-12-02 16:00:01.685] [INFO ] [TelegramService] Подпись сообщения #3626 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/layouts/toolbar/index_v1.html
+ID: 3626
+#latest'.
+[2026-12-02 16:00:02.048] [INFO ] [TelegramService] Подпись сообщения #3627 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/layouts/toolbar/mysettings_v1.php
+ID: 3627
+#latest'.
+[2026-12-02 16:00:02.375] [INFO ] [TelegramService] Подпись сообщения #3615 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/messages_v1.php
+ID: 3615
+#latest'.
+[2026-12-02 16:00:02.736] [INFO ] [TelegramService] Подпись сообщения #3616 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/messages_v1.xml
+ID: 3616
+#latest'.
+[2026-12-02 16:00:03.146] [INFO ] [TelegramService] Подпись сообщения #3628 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/config_v1.php
+ID: 3628
+#latest'.
+[2026-12-02 16:00:03.464] [INFO ] [TelegramService] Подпись сообщения #3632 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/fields/index_v1.html
+ID: 3632
+#latest'.
+[2026-12-02 16:00:03.836] [INFO ] [TelegramService] Подпись сообщения #3633 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/fields/usermessages_v1.php
+ID: 3633
+#latest'.
+[2026-12-02 16:00:04.183] [INFO ] [TelegramService] Подпись сообщения #3634 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/forms/config_v1.xml
+ID: 3634
+#latest'.
+[2026-12-02 16:00:04.562] [INFO ] [TelegramService] Подпись сообщения #3635 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/forms/index_v1.html
+ID: 3635
+#latest'.
+[2026-12-02 16:00:04.990] [INFO ] [TelegramService] Подпись сообщения #3636 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/forms/message_v1.xml
+ID: 3636
+#latest'.
+[2026-12-02 16:00:05.347] [INFO ] [TelegramService] Подпись сообщения #3629 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/index_v1.html
+ID: 3629
+#latest'.
+[2026-12-02 16:00:05.747] [INFO ] [TelegramService] Подпись сообщения #3630 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/message_v1.php
+ID: 3630
+#latest'.
+[2026-12-02 16:00:06.124] [INFO ] [TelegramService] Подпись сообщения #3631 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/models/messages_v1.php
+ID: 3631
+#latest'.
+[2026-12-02 16:00:06.345] [INFO ] [TelegramService] Подпись сообщения #3637 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/tables/index_v1.html
+ID: 3637
+#latest'.
+[2026-12-02 16:00:06.770] [INFO ] [TelegramService] Подпись сообщения #3638 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/tables/message_v1.php
+ID: 3638
+#latest'.
+[2026-12-02 16:00:07.071] [INFO ] [TelegramService] Подпись сообщения #3640 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/config/index_v1.html
+ID: 3640
+#latest'.
+[2026-12-02 16:00:07.439] [INFO ] [TelegramService] Подпись сообщения #3642 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/config/tmpl/default_v1.php
+ID: 3642
+#latest'.
+[2026-12-02 16:00:07.793] [INFO ] [TelegramService] Подпись сообщения #3643 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/config/tmpl/index_v1.html
+ID: 3643
+#latest'.
+[2026-12-02 16:00:08.144] [INFO ] [TelegramService] Подпись сообщения #3641 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/config/view.html_v1.php
+ID: 3641
+#latest'.
+[2026-12-02 16:00:08.508] [INFO ] [TelegramService] Подпись сообщения #3639 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/index_v1.html
+ID: 3639
+#latest'.
+[2026-12-02 16:00:08.880] [INFO ] [TelegramService] Подпись сообщения #3644 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/message/index_v1.html
+ID: 3644
+#latest'.
+[2026-12-02 16:00:09.242] [INFO ] [TelegramService] Подпись сообщения #3646 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/message/tmpl/default_v1.php
+ID: 3646
+#latest'.
+[2026-12-02 16:00:09.583] [INFO ] [TelegramService] Подпись сообщения #3647 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/message/tmpl/edit_v1.php
+ID: 3647
+#latest'.
+[2026-12-02 16:00:09.955] [INFO ] [TelegramService] Подпись сообщения #3648 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/message/tmpl/index_v1.html
+ID: 3648
+#latest'.
+[2026-12-02 16:00:10.303] [INFO ] [TelegramService] Подпись сообщения #3645 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/message/view.html_v1.php
+ID: 3645
+#latest'.
+[2026-12-02 16:00:10.683] [INFO ] [TelegramService] Подпись сообщения #3649 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/messages/index_v1.html
+ID: 3649
+#latest'.
+[2026-12-02 16:00:11.042] [INFO ] [TelegramService] Подпись сообщения #3651 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/messages/tmpl/default_v1.php
+ID: 3651
+#latest'.
+[2026-12-02 16:00:11.379] [INFO ] [TelegramService] Подпись сообщения #3652 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/messages/tmpl/index_v1.html
+ID: 3652
+#latest'.
+[2026-12-02 16:00:11.744] [INFO ] [TelegramService] Подпись сообщения #3650 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_messages/views/messages/view.html_v1.php
+ID: 3650
+#latest'.
+[2026-12-02 16:00:12.094] [INFO ] [TelegramService] Подпись сообщения #3653 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/access_v1.xml
+ID: 3653
+#latest'.
+[2026-12-02 16:00:12.455] [INFO ] [TelegramService] Подпись сообщения #3654 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/config_v1.xml
+ID: 3654
+#latest'.
+[2026-12-02 16:00:12.820] [INFO ] [TelegramService] Подпись сообщения #3655 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/controller_v1.php
+ID: 3655
+#latest'.
+[2026-12-02 16:00:13.189] [INFO ] [TelegramService] Подпись сообщения #3659 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/controllers/index_v1.html
+ID: 3659
+#latest'.
+[2026-12-02 16:00:13.541] [INFO ] [TelegramService] Подпись сообщения #3660 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/controllers/module_v1.php
+ID: 3660
+#latest'.
+[2026-12-02 16:00:13.893] [INFO ] [TelegramService] Подпись сообщения #3661 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/controllers/modules_v1.php
+ID: 3661
+#latest'.
+[2026-12-02 16:00:14.274] [INFO ] [TelegramService] Подпись сообщения #3665 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/helpers/html/index_v1.html
+ID: 3665
+#latest'.
+[2026-12-02 16:00:14.626] [INFO ] [TelegramService] Подпись сообщения #3666 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/helpers/html/modules_v1.php
+ID: 3666
+#latest'.
+[2026-12-02 16:00:15.007] [INFO ] [TelegramService] Подпись сообщения #3662 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/helpers/index_v1.html
+ID: 3662
+#latest'.
+[2026-12-02 16:00:15.363] [INFO ] [TelegramService] Подпись сообщения #3663 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/helpers/modules_v1.php
+ID: 3663
+#latest'.
+[2026-12-02 16:00:15.718] [INFO ] [TelegramService] Подпись сообщения #3664 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/helpers/xml_v1.php
+ID: 3664
+#latest'.
+[2026-12-02 16:00:16.086] [INFO ] [TelegramService] Подпись сообщения #3656 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/index_v1.html
+ID: 3656
+#latest'.
+[2026-12-02 16:00:16.417] [INFO ] [TelegramService] Подпись сообщения #3667 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/layouts/index_v1.html
+ID: 3667
+#latest'.
+[2026-12-02 16:00:16.774] [INFO ] [TelegramService] Подпись сообщения #3668 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/layouts/toolbar/cancelselect_v1.php
+ID: 3668
+#latest'.
+[2026-12-02 16:00:17.137] [INFO ] [TelegramService] Подпись сообщения #3669 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/layouts/toolbar/index_v1.html
+ID: 3669
+#latest'.
+[2026-12-02 16:00:17.140] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-02 16:00:17.524] [INFO ] [TelegramService] Подпись сообщения #3670 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/layouts/toolbar/newmodule_v1.php
+ID: 3670
+#latest'.
+[2026-12-02 16:00:17.938] [INFO ] [TelegramService] Подпись сообщения #3676 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/forms/advanced_v1.xml
+ID: 3676
+#latest'.
+[2026-12-02 16:00:18.214] [INFO ] [TelegramService] Подпись сообщения #3677 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/forms/index_v1.html
+ID: 3677
+#latest'.
+[2026-12-02 16:00:18.583] [INFO ] [TelegramService] Подпись сообщения #3678 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/forms/module_v1.xml
+ID: 3678
+#latest'.
+[2026-12-02 16:00:18.982] [INFO ] [TelegramService] Подпись сообщения #3671 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/index_v1.html
+ID: 3671
+#latest'.
+[2026-12-02 16:00:19.309] [INFO ] [TelegramService] Подпись сообщения #3672 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/module_v1.php
+ID: 3672
+#latest'.
+[2026-12-02 16:00:19.345] [INFO ] [TelegramService] [VirtualForwardQueue] Пакет (98 сообщ. в канал 5916172612) обработан. Готово в сессии: 504.
+[2026-12-02 16:00:19.664] [INFO ] [TelegramService] Подпись сообщения #3673 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/modules_v1.php
+ID: 3673
+#latest'.
+[2026-12-02 16:00:20.016] [INFO ] [TelegramService] Подпись сообщения #3674 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/positions_v1.php
+ID: 3674
+#latest'.
+[2026-12-02 16:00:20.384] [INFO ] [TelegramService] Подпись сообщения #3675 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/models/select_v1.php
+ID: 3675
+#latest'.
+[2026-12-02 16:00:20.763] [INFO ] [TelegramService] Подпись сообщения #3657 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/modules_v1.php
+ID: 3657
+#latest'.
+[2026-12-02 16:00:21.098] [INFO ] [TelegramService] Подпись сообщения #3658 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/modules_v1.xml
+ID: 3658
+#latest'.
+[2026-12-02 16:00:21.464] [INFO ] [TelegramService] Подпись сообщения #3679 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/index_v1.html
+ID: 3679
+#latest'.
+[2026-12-02 16:00:21.833] [INFO ] [TelegramService] Подпись сообщения #3680 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/index_v1.html
+ID: 3680
+#latest'.
+[2026-12-02 16:00:22.183] [INFO ] [TelegramService] Подпись сообщения #3682 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/edit_v1.php
+ID: 3682
+#latest'.
+[2026-12-02 16:00:22.536] [INFO ] [TelegramService] Подпись сообщения #3683 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/edit_assignment_v1.php
+ID: 3683
+#latest'.
+[2026-12-02 16:00:22.899] [INFO ] [TelegramService] Подпись сообщения #3684 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/edit_options_v1.php
+ID: 3684
+#latest'.
+[2026-12-02 16:00:23.296] [INFO ] [TelegramService] Подпись сообщения #3685 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/edit_positions_v1.php
+ID: 3685
+#latest'.
+[2026-12-02 16:00:23.628] [INFO ] [TelegramService] Подпись сообщения #3686 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/index_v1.html
+ID: 3686
+#latest'.
+[2026-12-02 16:00:24.063] [INFO ] [TelegramService] Подпись сообщения #3687 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/tmpl/modal_v1.php
+ID: 3687
+#latest'.
+[2026-12-02 16:00:24.343] [INFO ] [TelegramService] Подпись сообщения #3681 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/module/view.html_v1.php
+ID: 3681
+#latest'.
+[2026-12-02 16:00:24.695] [INFO ] [TelegramService] Подпись сообщения #3688 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/modules/index_v1.html
+ID: 3688
+#latest'.
+[2026-12-02 16:00:25.134] [INFO ] [TelegramService] Подпись сообщения #3690 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/modules/tmpl/default_v1.php
+ID: 3690
+#latest'.
+[2026-12-02 16:00:25.503] [INFO ] [TelegramService] Подпись сообщения #3691 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/modules/tmpl/default_batch_v1.php
+ID: 3691
+#latest'.
+[2026-12-02 16:00:25.860] [INFO ] [TelegramService] Подпись сообщения #3692 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/modules/tmpl/index_v1.html
+ID: 3692
+#latest'.
+[2026-12-02 16:00:26.261] [INFO ] [TelegramService] Подпись сообщения #3689 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/modules/view.html_v1.php
+ID: 3689
+#latest'.
+[2026-12-02 16:00:26.572] [INFO ] [TelegramService] Подпись сообщения #3693 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/positions/index_v1.html
+ID: 3693
+#latest'.
+[2026-12-02 16:00:26.911] [INFO ] [TelegramService] Подпись сообщения #3695 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/positions/tmpl/index_v1.html
+ID: 3695
+#latest'.
+[2026-12-02 16:00:27.250] [INFO ] [TelegramService] Подпись сообщения #3696 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/positions/tmpl/modal_v1.php
+ID: 3696
+#latest'.
+[2026-12-02 16:00:27.594] [INFO ] [TelegramService] Подпись сообщения #3694 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/positions/view.html_v1.php
+ID: 3694
+#latest'.
+[2026-12-02 16:00:27.977] [INFO ] [TelegramService] Подпись сообщения #3697 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/preview/index_v1.html
+ID: 3697
+#latest'.
+[2026-12-02 16:00:28.309] [INFO ] [TelegramService] Подпись сообщения #3699 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/preview/tmpl/default_v1.php
+ID: 3699
+#latest'.
+[2026-12-02 16:00:28.670] [INFO ] [TelegramService] Подпись сообщения #3700 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/preview/tmpl/index_v1.html
+ID: 3700
+#latest'.
+[2026-12-02 16:00:29.034] [INFO ] [TelegramService] Подпись сообщения #3698 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/preview/view.html_v1.php
+ID: 3698
+#latest'.
+[2026-12-02 16:00:29.371] [INFO ] [TelegramService] Подпись сообщения #3701 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/select/index_v1.html
+ID: 3701
+#latest'.
+[2026-12-02 16:00:29.745] [INFO ] [TelegramService] Подпись сообщения #3703 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/select/tmpl/default_v1.php
+ID: 3703
+#latest'.
+[2026-12-02 16:00:30.101] [INFO ] [TelegramService] Подпись сообщения #3704 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/select/tmpl/index_v1.html
+ID: 3704
+#latest'.
+[2026-12-02 16:00:30.471] [INFO ] [TelegramService] Подпись сообщения #3702 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_modules/views/select/view.html_v1.php
+ID: 3702
+#latest'.
+[2026-12-02 16:00:30.831] [INFO ] [TelegramService] Подпись сообщения #3705 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/access_v1.xml
+ID: 3705
+#latest'.
+[2026-12-02 16:00:31.172] [INFO ] [TelegramService] Подпись сообщения #3706 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/config_v1.xml
+ID: 3706
+#latest'.
+[2026-12-02 16:00:31.547] [INFO ] [TelegramService] Подпись сообщения #3707 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/controller_v1.php
+ID: 3707
+#latest'.
+[2026-12-02 16:00:31.907] [INFO ] [TelegramService] Подпись сообщения #3711 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/controllers/index_v1.html
+ID: 3711
+#latest'.
+[2026-12-02 16:00:32.259] [INFO ] [TelegramService] Подпись сообщения #3712 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/controllers/newsfeed_v1.php
+ID: 3712
+#latest'.
+[2026-12-02 16:00:32.618] [INFO ] [TelegramService] Подпись сообщения #3713 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/controllers/newsfeeds_v1.php
+ID: 3713
+#latest'.
+[2026-12-02 16:00:32.987] [INFO ] [TelegramService] Подпись сообщения #3716 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/helpers/html/index_v1.html
+ID: 3716
+#latest'.
+[2026-12-02 16:00:33.334] [INFO ] [TelegramService] Подпись сообщения #3717 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/helpers/html/newsfeed_v1.php
+ID: 3717
+#latest'.
+[2026-12-02 16:00:33.730] [INFO ] [TelegramService] Подпись сообщения #3714 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/helpers/index_v1.html
+ID: 3714
+#latest'.
+[2026-12-02 16:00:34.146] [INFO ] [TelegramService] Подпись сообщения #3715 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/helpers/newsfeeds_v1.php
+ID: 3715
+#latest'.
+[2026-12-02 16:00:34.451] [INFO ] [TelegramService] Подпись сообщения #3708 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/index_v1.html
+ID: 3708
+#latest'.
+[2026-12-02 16:00:34.775] [INFO ] [TelegramService] Подпись сообщения #3721 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/fields/index_v1.html
+ID: 3721
+#latest'.
+[2026-12-02 16:00:35.139] [INFO ] [TelegramService] Подпись сообщения #3723 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/fields/modal/index_v1.html
+ID: 3723
+#latest'.
+[2026-12-02 16:00:35.550] [INFO ] [TelegramService] Подпись сообщения #3724 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/fields/modal/newsfeed_v1.php
+ID: 3724
+#latest'.
+[2026-12-02 16:00:35.892] [INFO ] [TelegramService] Подпись сообщения #3722 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/fields/newsfeeds_v1.php
+ID: 3722
+#latest'.
+[2026-12-02 16:00:36.254] [INFO ] [TelegramService] Подпись сообщения #3725 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/forms/index_v1.html
+ID: 3725
+#latest'.
+[2026-12-02 16:00:36.607] [INFO ] [TelegramService] Подпись сообщения #3726 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/forms/newsfeed_v1.xml
+ID: 3726
+#latest'.
+[2026-12-02 16:00:37.087] [INFO ] [TelegramService] Подпись сообщения #3718 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/index_v1.html
+ID: 3718
+#latest'.
+[2026-12-02 16:00:37.392] [INFO ] [TelegramService] Подпись сообщения #3719 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/newsfeed_v1.php
+ID: 3719
+#latest'.
+[2026-12-02 16:00:37.657] [INFO ] [TelegramService] Подпись сообщения #3720 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/models/newsfeeds_v1.php
+ID: 3720
+#latest'.
+[2026-12-02 16:00:38.069] [INFO ] [TelegramService] Подпись сообщения #3709 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/newsfeeds_v1.php
+ID: 3709
+#latest'.
+[2026-12-02 16:00:38.400] [INFO ] [TelegramService] Подпись сообщения #3710 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/newsfeeds_v1.xml
+ID: 3710
+#latest'.
+[2026-12-02 16:00:38.737] [INFO ] [TelegramService] Подпись сообщения #3727 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/sql/index_v1.html
+ID: 3727
+#latest'.
+[2026-12-02 16:00:39.095] [INFO ] [TelegramService] Подпись сообщения #3728 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/sql/install.mysql.utf8_v1.sql
+ID: 3728
+#latest'.
+[2026-12-02 16:00:39.462] [INFO ] [TelegramService] Подпись сообщения #3729 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/sql/uninstall.mysql.utf8_v1.sql
+ID: 3729
+#latest'.
+[2026-12-02 16:00:39.850] [INFO ] [TelegramService] Подпись сообщения #3730 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/tables/index_v1.html
+ID: 3730
+#latest'.
+[2026-12-02 16:00:40.230] [INFO ] [TelegramService] Подпись сообщения #3731 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/tables/newsfeed_v1.php
+ID: 3731
+#latest'.
+[2026-12-02 16:00:40.595] [INFO ] [TelegramService] Подпись сообщения #3732 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/index_v1.html
+ID: 3732
+#latest'.
+[2026-12-02 16:00:40.903] [INFO ] [TelegramService] Подпись сообщения #3733 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/index_v1.html
+ID: 3733
+#latest'.
+[2026-12-02 16:00:41.257] [INFO ] [TelegramService] Подпись сообщения #3735 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/edit_v1.php
+ID: 3735
+#latest'.
+[2026-12-02 16:00:41.618] [INFO ] [TelegramService] Подпись сообщения #3736 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/edit_associations_v1.php
+ID: 3736
+#latest'.
+[2026-12-02 16:00:41.989] [INFO ] [TelegramService] Подпись сообщения #3737 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/edit_display_v1.php
+ID: 3737
+#latest'.
+[2026-12-02 16:00:42.352] [INFO ] [TelegramService] Подпись сообщения #3738 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/edit_metadata_v1.php
+ID: 3738
+#latest'.
+[2026-12-02 16:00:42.719] [INFO ] [TelegramService] Подпись сообщения #3739 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/edit_params_v1.php
+ID: 3739
+#latest'.
+[2026-12-02 16:00:43.154] [INFO ] [TelegramService] Подпись сообщения #3740 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/index_v1.html
+ID: 3740
+#latest'.
+[2026-12-02 16:00:43.512] [INFO ] [TelegramService] Подпись сообщения #3741 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/modal_v1.php
+ID: 3741
+#latest'.
+[2026-12-02 16:00:43.829] [INFO ] [TelegramService] Подпись сообщения #3742 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/modal_associations_v1.php
+ID: 3742
+#latest'.
+[2026-12-02 16:00:44.135] [INFO ] [TelegramService] Подпись сообщения #3743 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/modal_display_v1.php
+ID: 3743
+#latest'.
+[2026-12-02 16:00:44.498] [INFO ] [TelegramService] Подпись сообщения #3744 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/modal_metadata_v1.php
+ID: 3744
+#latest'.
+[2026-12-02 16:00:44.875] [INFO ] [TelegramService] Подпись сообщения #3745 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/tmpl/modal_params_v1.php
+ID: 3745
+#latest'.
+[2026-12-02 16:00:45.244] [INFO ] [TelegramService] Подпись сообщения #3734 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeed/view.html_v1.php
+ID: 3734
+#latest'.
+[2026-12-02 16:00:45.577] [INFO ] [TelegramService] Подпись сообщения #3746 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/index_v1.html
+ID: 3746
+#latest'.
+[2026-12-02 16:00:45.952] [INFO ] [TelegramService] Подпись сообщения #3748 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/tmpl/default_v1.php
+ID: 3748
+#latest'.
+[2026-12-02 16:00:46.299] [INFO ] [TelegramService] Подпись сообщения #3749 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/tmpl/default_batch_v1.php
+ID: 3749
+#latest'.
+[2026-12-02 16:00:46.662] [INFO ] [TelegramService] Подпись сообщения #3750 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/tmpl/index_v1.html
+ID: 3750
+#latest'.
+[2026-12-02 16:00:47.057] [INFO ] [TelegramService] Подпись сообщения #3751 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/tmpl/modal_v1.php
+ID: 3751
+#latest'.
+[2026-12-02 16:00:47.463] [INFO ] [TelegramService] Подпись сообщения #3747 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_newsfeeds/views/newsfeeds/view.html_v1.php
+ID: 3747
+#latest'.
+[2026-12-02 16:00:47.839] [INFO ] [TelegramService] Подпись сообщения #3752 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/access_v1.xml
+ID: 3752
+#latest'.
+[2026-12-02 16:00:48.104] [INFO ] [TelegramService] Подпись сообщения #3753 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/config_v1.xml
+ID: 3753
+#latest'.
+[2026-12-02 16:00:48.482] [INFO ] [TelegramService] Подпись сообщения #3754 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/controller_v1.php
+ID: 3754
+#latest'.
+[2026-12-02 16:00:48.816] [INFO ] [TelegramService] Подпись сообщения #3758 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/controllers/index_v1.html
+ID: 3758
+#latest'.
+[2026-12-02 16:00:49.175] [INFO ] [TelegramService] Подпись сообщения #3759 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/controllers/plugin_v1.php
+ID: 3759
+#latest'.
+[2026-12-02 16:00:49.537] [INFO ] [TelegramService] Подпись сообщения #3760 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/controllers/plugins_v1.php
+ID: 3760
+#latest'.
+[2026-12-02 16:00:49.947] [INFO ] [TelegramService] Подпись сообщения #3761 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/helpers/index_v1.html
+ID: 3761
+#latest'.
+[2026-12-02 16:00:50.260] [INFO ] [TelegramService] Подпись сообщения #3762 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/helpers/plugins_v1.php
+ID: 3762
+#latest'.
+[2026-12-02 16:00:50.616] [INFO ] [TelegramService] Подпись сообщения #3755 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/index_v1.html
+ID: 3755
+#latest'.
+[2026-12-02 16:00:51.007] [INFO ] [TelegramService] Подпись сообщения #3766 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/fields/index_v1.html
+ID: 3766
+#latest'.
+[2026-12-02 16:00:51.373] [INFO ] [TelegramService] Подпись сообщения #3767 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/fields/pluginordering_v1.php
+ID: 3767
+#latest'.
+[2026-12-02 16:00:51.702] [INFO ] [TelegramService] Подпись сообщения #3768 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/forms/index_v1.html
+ID: 3768
+#latest'.
+[2026-12-02 16:00:52.078] [INFO ] [TelegramService] Подпись сообщения #3769 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/forms/plugin_v1.xml
+ID: 3769
+#latest'.
+[2026-12-02 16:00:52.445] [INFO ] [TelegramService] Подпись сообщения #3763 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/index_v1.html
+ID: 3763
+#latest'.
+[2026-12-02 16:00:52.791] [INFO ] [TelegramService] Подпись сообщения #3764 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/plugin_v1.php
+ID: 3764
+#latest'.
+[2026-12-02 16:00:53.135] [INFO ] [TelegramService] Подпись сообщения #3765 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/models/plugins_v1.php
+ID: 3765
+#latest'.
+[2026-12-02 16:00:53.507] [INFO ] [TelegramService] Подпись сообщения #3756 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/plugins_v1.php
+ID: 3756
+#latest'.
+[2026-12-02 16:00:53.871] [INFO ] [TelegramService] Подпись сообщения #3757 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/plugins_v1.xml
+ID: 3757
+#latest'.
+[2026-12-02 16:00:54.230] [INFO ] [TelegramService] Подпись сообщения #3770 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/index_v1.html
+ID: 3770
+#latest'.
+[2026-12-02 16:00:54.576] [INFO ] [TelegramService] Подпись сообщения #3771 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugin/index_v1.html
+ID: 3771
+#latest'.
+[2026-12-02 16:00:55.020] [INFO ] [TelegramService] Подпись сообщения #3773 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugin/tmpl/edit_v1.php
+ID: 3773
+#latest'.
+[2026-12-02 16:00:55.300] [INFO ] [TelegramService] Подпись сообщения #3774 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugin/tmpl/edit_options_v1.php
+ID: 3774
+#latest'.
+[2026-12-02 16:00:55.300] [INFO ] [TelegramService] [Caption Pacing] Серия достигла 301 записей: интервал обновления подписей увеличен до 750 мс.
+[2026-12-02 16:00:55.672] [INFO ] [TelegramService] Подпись сообщения #3775 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugin/tmpl/index_v1.html
+ID: 3775
+#latest'.
+[2026-12-02 16:00:56.397] [INFO ] [TelegramService] Подпись сообщения #3772 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugin/view.html_v1.php
+ID: 3772
+#latest'.
+[2026-12-02 16:00:57.157] [INFO ] [TelegramService] Подпись сообщения #3776 в Telegram успешно обновлена на: '🟢 /миграция тест (2)/Новая папка (2)/Новая папка/сайт 2124/gk_university_quickstart_J30/administrator/components/com_plugins/views/plugins/index_v1.html
+ID: 3776
+#latest'.

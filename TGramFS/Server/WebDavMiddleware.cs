@@ -711,71 +711,131 @@ namespace TGramFS.Server
             bool targetInTrash = destParentNode.InTrash || repository.IsNodeInTrash(destParentNode.Id);
             long? sourceChannelId = repository.GetEffectiveChannelId(sourceNode.ParentId);
             long? targetChannelId = repository.GetEffectiveChannelId(destParentNode.Id);
+            bool isBoundDir = sourceNode.IsDir && sourceNode.TgChannelId.HasValue && sourceNode.TgChannelId.Value != 0;
 
-            repository.MoveNode(sourceNode.Id, destParentNode.Id, destName);
+            bool skipCaptionQueueOnMove = false;
+            if (!targetInTrash && targetChannelId.HasValue && telegramService != null)
+            {
+                if (sourceNode.IsDir && !isBoundDir && (wasInTrash || sourceChannelId != targetChannelId))
+                {
+                    skipCaptionQueueOnMove = true;
+                }
+                else if (!sourceNode.IsDir)
+                {
+                    long actualSourceChannelIdPre = (sourceNode.TgChannelId.HasValue && sourceNode.TgChannelId.Value != 0)
+                        ? sourceNode.TgChannelId.Value
+                        : (sourceChannelId ?? 0);
+                    if (actualSourceChannelIdPre != 0 && actualSourceChannelIdPre != targetChannelId.Value && sourceNode.TgMessageId.HasValue && sourceNode.TgMessageId.Value > 0)
+                    {
+                        skipCaptionQueueOnMove = true;
+                    }
+                }
+            }
+
+            repository.MoveNode(sourceNode.Id, destParentNode.Id, destName, skipCaptionQueue: skipCaptionQueueOnMove);
             AppLogger.Info("WebDAV", $"Узел '{sourceNode.Name}' успешно перемещен/переименован в '{destName}'.");
 
             if (sourceNode.IsDir)
             {
-                if (sourceNode.TgChannelId.HasValue && sourceNode.TgChannelId.Value != 0 && telegramService != null)
+                if (isBoundDir)
                 {
-                    long primaryId = repository.GetPrimaryTelegramChannel()?.ChannelId ?? 0;
-                    long? parentEffectiveChannelId = repository.GetEffectiveChannelId(sourceNode.ParentId);
-                    if (sourceNode.TgChannelId.Value != primaryId && sourceNode.TgChannelId.Value != parentEffectiveChannelId)
+                    if (telegramService != null)
                     {
-                        long channelToEdit = sourceNode.TgChannelId.Value;
-                        string titleToEdit = destName;
-                        _ = Task.Run(async () =>
+                        long primaryId = repository.GetPrimaryTelegramChannel()?.ChannelId ?? 0;
+                        long? parentEffectiveChannelId = repository.GetEffectiveChannelId(sourceNode.ParentId);
+                        if (sourceNode.TgChannelId!.Value != primaryId && sourceNode.TgChannelId.Value != parentEffectiveChannelId)
                         {
-                            await telegramService.EditChannelTitleAsync(channelToEdit, titleToEdit);
-                        });
+                            long channelToEdit = sourceNode.TgChannelId.Value;
+                            string titleToEdit = destName;
+                            _ = Task.Run(async () =>
+                            {
+                                await telegramService.EditChannelTitleAsync(channelToEdit, titleToEdit);
+                            });
+                        }
+                    }
+
+                    if (!targetInTrash)
+                    {
+                        int updatedBoundVForwards = repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(sourceNode.Id, sourceNode.TgChannelId!.Value, destName);
+                        if (updatedBoundVForwards > 0)
+                        {
+                            telegramService?.TriggerVirtualForwardProcessing();
+                            AppLogger.Info("WebDAV", $"[MOVE] Для {updatedBoundVForwards} файлов фонового форвардинга внутри привязанной папки '{destName}' обновлены правила/папка назначения.");
+                        }
                     }
                 }
-                else if (!targetInTrash && (wasInTrash || sourceChannelId != targetChannelId) && targetChannelId.HasValue && telegramService != null)
+                else if (!targetInTrash && targetChannelId.HasValue)
                 {
-                    var migrationFiles = repository.GetFilesForChannelMigration(sourceNode.Id)
-                        .Where(n => n.TgMessageId.HasValue && n.TgMessageId.Value > 0)
-                        .OrderBy(n => n.TgMessageId!.Value)
-                        .ToList();
-
-                    var groupsBySource = migrationFiles
-                        .Select(n => new
-                        {
-                            NodeId = n.Id,
-                            SourceChannelId = (n.TgChannelId.HasValue && n.TgChannelId.Value != 0)
-                                ? n.TgChannelId.Value
-                                : (sourceChannelId ?? 0)
-                        })
-                        .Where(x => x.SourceChannelId != 0 && x.SourceChannelId != targetChannelId.Value)
-                        .GroupBy(x => x.SourceChannelId)
-                        .ToList();
-
-                    int totalQueued = 0;
-                    foreach (var group in groupsBySource)
+                    var migratedNodeIds = new HashSet<int>();
+                    if ((wasInTrash || sourceChannelId != targetChannelId) && telegramService != null)
                     {
-                        var ids = group.Select(x => x.NodeId).ToList();
-                        repository.EnqueueChannelMigrations(ids, group.Key, targetChannelId.Value);
-                        totalQueued += ids.Count;
+                        var migrationFiles = repository.GetFilesForChannelMigration(sourceNode.Id)
+                            .Where(n => n.TgMessageId.HasValue && n.TgMessageId.Value > 0)
+                            .OrderBy(n => n.TgMessageId!.Value)
+                            .ToList();
+
+                        var groupsBySource = migrationFiles
+                            .Select(n => new
+                            {
+                                NodeId = n.Id,
+                                SourceChannelId = (n.TgChannelId.HasValue && n.TgChannelId.Value != 0)
+                                    ? n.TgChannelId.Value
+                                    : (sourceChannelId ?? 0)
+                            })
+                            .Where(x => x.SourceChannelId != 0 && x.SourceChannelId != targetChannelId.Value)
+                            .GroupBy(x => x.SourceChannelId)
+                            .ToList();
+
+                        int totalQueued = 0;
+                        foreach (var group in groupsBySource)
+                        {
+                            var ids = group.Select(x => x.NodeId).ToList();
+                            repository.EnqueueChannelMigrations(ids, group.Key, targetChannelId.Value);
+                            foreach (int id in ids) migratedNodeIds.Add(id);
+                            totalQueued += ids.Count;
+                        }
+
+                        if (totalQueued > 0)
+                        {
+                            telegramService.TriggerChannelMigrationProcessing();
+                            AppLogger.Info("WebDAV", $"[MOVE] Перемещение папки '{destName}': {totalQueued} файлов поставлено в очередь миграции каналов (-> {targetChannelId.Value}).");
+                        }
                     }
 
-                    if (totalQueued > 0)
+                    if (skipCaptionQueueOnMove)
                     {
-                        telegramService.TriggerChannelMigrationProcessing();
-                        AppLogger.Info("WebDAV", $"[MOVE] Перемещение папки '{destName}': {totalQueued} файлов поставлено в очередь миграции каналов (-> {targetChannelId.Value}).");
+                        repository.EnqueueCaptionUpdatesForSubtreeIfEnabledExcluding(sourceNode.Id, migratedNodeIds);
+                    }
+
+                    int updatedPendingVForwards = repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(sourceNode.Id, targetChannelId.Value, destName);
+                    if (updatedPendingVForwards > 0)
+                    {
+                        telegramService?.TriggerVirtualForwardProcessing();
+                        AppLogger.Info("WebDAV", $"[MOVE] Для {updatedPendingVForwards} файлов фонового форвардинга внутри '{destName}' обновлён целевой канал/правила -> {targetChannelId.Value}.");
                     }
                 }
             }
-            else if (!targetInTrash && targetChannelId.HasValue && telegramService != null)
+            else if (!targetInTrash && targetChannelId.HasValue)
             {
                 long actualSourceChannelId = (sourceNode.TgChannelId.HasValue && sourceNode.TgChannelId.Value != 0)
                     ? sourceNode.TgChannelId.Value
                     : (sourceChannelId ?? 0);
 
-                if (actualSourceChannelId != 0 && actualSourceChannelId != targetChannelId.Value && sourceNode.TgMessageId.HasValue && sourceNode.TgMessageId.Value > 0)
+                if (telegramService != null && actualSourceChannelId != 0 && actualSourceChannelId != targetChannelId.Value && sourceNode.TgMessageId.HasValue && sourceNode.TgMessageId.Value > 0)
                 {
                     repository.EnqueueChannelMigrations(new[] { sourceNode.Id }, actualSourceChannelId, targetChannelId.Value);
                     telegramService.TriggerChannelMigrationProcessing();
                     AppLogger.Info("WebDAV", $"[MOVE] Перемещение файла '{sourceNode.Name}': поставлен в очередь миграции каналов ({actualSourceChannelId} -> {targetChannelId.Value}).");
+                }
+                else if ((sourceNode.TgMessageId ?? 0) <= 0)
+                {
+                    string folderLabel = destParentNode.Id > 1 ? destParentNode.Name : "Корень диска";
+                    int updatedPendingVForward = repository.UpdatePendingVirtualForwardsTargetChannelForSubtree(sourceNode.Id, targetChannelId.Value, folderLabel);
+                    if (updatedPendingVForward > 0)
+                    {
+                        telegramService?.TriggerVirtualForwardProcessing();
+                        AppLogger.Info("WebDAV", $"[MOVE] Для файла фонового форвардинга '{sourceNode.Name}' обновлён целевой канал/правила -> {targetChannelId.Value}.");
+                    }
                 }
             }
 
