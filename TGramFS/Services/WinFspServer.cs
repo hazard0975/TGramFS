@@ -3290,6 +3290,8 @@ namespace TGramFS.Services
         {
             public List<string> PendingFiles { get; } = new List<string>();
             public Dictionary<string, string> VirtualDirToPhysicalDir { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, string> VirtualDirToVirtualDir { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public List<string> VirtualClipboardCandidates { get; } = new List<string>();
             public Dictionary<string, string> ReservedVirtualToPhysical { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public HashSet<string> ConsumedVirtualFiles { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public uint ClipboardSequenceNumber { get; set; }
@@ -3357,6 +3359,87 @@ namespace TGramFS.Services
                 {
                     VirtualDirToPhysicalDir[virtualParent] = physicalDir;
                 }
+            }
+
+            public void MapVirtualToVirtualDirectory(string? targetVirtualFilePath, string? sourceVirtualFilePath, string? stopAtSourceRootVirtualPath = null)
+            {
+                if (string.IsNullOrWhiteSpace(targetVirtualFilePath) || string.IsNullOrWhiteSpace(sourceVirtualFilePath))
+                    return;
+
+                string targetParent = NormalizePath(GetParentPath(targetVirtualFilePath));
+                string sourceParent = NormalizePath(GetParentPath(sourceVirtualFilePath));
+                if (targetParent == "/" || sourceParent == "/")
+                    return;
+
+                VirtualDirToVirtualDir[targetParent] = sourceParent;
+
+                string? normalizedStopRoot = string.IsNullOrWhiteSpace(stopAtSourceRootVirtualPath)
+                    ? null
+                    : NormalizePath(stopAtSourceRootVirtualPath);
+
+                if (normalizedStopRoot != null && string.Equals(sourceParent, normalizedStopRoot, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                string tCursor = targetParent;
+                string sCursor = sourceParent;
+                while (tCursor != "/" && sCursor != "/")
+                {
+                    string tName = GetFileName(tCursor);
+                    string sName = GetFileName(sCursor);
+                    if (string.IsNullOrEmpty(tName) || !string.Equals(tName, sName, StringComparison.OrdinalIgnoreCase))
+                        break;
+
+                    string tNext = NormalizePath(GetParentPath(tCursor));
+                    string sNext = NormalizePath(GetParentPath(sCursor));
+                    if (tNext == "/" || sNext == "/")
+                        break;
+
+                    tCursor = tNext;
+                    sCursor = sNext;
+
+                    if (normalizedStopRoot != null && !sCursor.StartsWith(normalizedStopRoot, StringComparison.OrdinalIgnoreCase))
+                        break;
+
+                    VirtualDirToVirtualDir[tCursor] = sCursor;
+
+                    if (normalizedStopRoot != null && string.Equals(sCursor, normalizedStopRoot, StringComparison.OrdinalIgnoreCase))
+                        break;
+                }
+            }
+
+            public bool TryGetMappedVirtualSourcePath(string? cleanVirtualPath, out string? mappedSourceFilePath, out bool hasMappedAncestor)
+            {
+                mappedSourceFilePath = null;
+                hasMappedAncestor = false;
+                if (string.IsNullOrWhiteSpace(cleanVirtualPath))
+                    return false;
+
+                string normTarget = NormalizePath(cleanVirtualPath);
+                if (IsVirtualFileConsumed(normTarget))
+                    return false;
+
+                string targetFileName = GetFileName(normTarget);
+                string cursor = NormalizePath(GetParentPath(normTarget));
+                string suffix = string.Empty;
+
+                while (cursor != "/")
+                {
+                    if (VirtualDirToVirtualDir.TryGetValue(cursor, out string? mappedSourceDir))
+                    {
+                        hasMappedAncestor = true;
+                        mappedSourceFilePath = NormalizePath(mappedSourceDir.TrimEnd('/') + suffix + "/" + targetFileName);
+                        return true;
+                    }
+
+                    string segName = GetFileName(cursor);
+                    if (string.IsNullOrEmpty(segName))
+                        break;
+
+                    suffix = "/" + segName + suffix;
+                    cursor = NormalizePath(GetParentPath(cursor));
+                }
+
+                return false;
             }
 
             public string? FindAndConsume(string targetFileName, string? relativeVirtualPath, long expectedSize = -1)
@@ -3596,7 +3679,11 @@ namespace TGramFS.Services
             bool isRepeatInSameSession = false;
             bool hasActiveClipboardSessionForCurrentSeq = false;
             bool hasActiveVirtualClipboardBatch = false;
+            bool hasMappedVirtualAncestor = false;
             bool isSessionMissing = false;
+            string? sessionMappedVirtualSourcePath = null;
+            List<string>? sessionVirtualClipboardCandidates = null;
+            uint activeVirtualSessionClipSeq = 0;
 
             lock (_sessionLock)
             {
@@ -3632,6 +3719,19 @@ namespace TGramFS.Services
                         else if (_activeSession.IsVirtualClipboard)
                         {
                             hasActiveVirtualClipboardBatch = _activeSession.VirtualRemainingCount > 0;
+                            activeVirtualSessionClipSeq = _activeSession.ClipboardSequenceNumber;
+
+                            if (hasActiveVirtualClipboardBatch &&
+                                _activeSession.TryGetMappedVirtualSourcePath(cleanVirtualPath, out sessionMappedVirtualSourcePath, out hasMappedVirtualAncestor))
+                            {
+                                // Путь разрешается через привязанную виртуальную папку без повторного открытия буфера обмена
+                            }
+                            else if (hasActiveVirtualClipboardBatch &&
+                                     !hasMappedVirtualAncestor &&
+                                     _activeSession.VirtualClipboardCandidates.Count > 0)
+                            {
+                                sessionVirtualClipboardCandidates = _activeSession.VirtualClipboardCandidates.ToList();
+                            }
                         }
                         else
                         {
@@ -3662,6 +3762,58 @@ namespace TGramFS.Services
                 }
             }
 
+            if (repository != null && !isRepeatInSameSession && !hasNewClipboardSequence)
+            {
+                if (!string.IsNullOrEmpty(sessionMappedVirtualSourcePath) &&
+                    !string.Equals(sessionMappedVirtualSourcePath, cleanVirtualPath ?? "", StringComparison.OrdinalIgnoreCase))
+                {
+                    var mappedNode = repository.GetNodeByPath(sessionMappedVirtualSourcePath);
+                    if (IsVirtualCopyCandidateReady(mappedNode, repository))
+                    {
+                        lock (_sessionLock)
+                        {
+                            if (_activeSession != null && _activeSession.IsVirtualClipboard && _activeSession.ClipboardSequenceNumber == activeVirtualSessionClipSeq)
+                            {
+                                _activeSession.MapVirtualToVirtualDirectory(cleanVirtualPath, sessionMappedVirtualSourcePath);
+                                _activeSession.LastActivityUtc = DateTime.UtcNow;
+                            }
+                        }
+                        AppLogger.Info("WinFsp", $"[Источник: Активная виртуальная сессия] Найдено совпадение по кэшу подпапки: '{sessionMappedVirtualSourcePath}'");
+                        return (mappedNode, null);
+                    }
+                }
+
+                if (sessionVirtualClipboardCandidates != null && sessionVirtualClipboardCandidates.Count > 0)
+                {
+                    var sessionMatch = TryMatchVirtualCandidates(
+                        sessionVirtualClipboardCandidates,
+                        targetFileName,
+                        cleanVirtualPath ?? "",
+                        repository,
+                        allowDirectChildFallback: !hasMappedVirtualAncestor,
+                        out string? matchedRootPath,
+                        out bool matchedFromDirectory,
+                        out string? matchedSourceVirtualFilePath);
+
+                    if (sessionMatch != null)
+                    {
+                        lock (_sessionLock)
+                        {
+                            if (_activeSession != null && _activeSession.IsVirtualClipboard && _activeSession.ClipboardSequenceNumber == activeVirtualSessionClipSeq)
+                            {
+                                if (matchedFromDirectory && !string.IsNullOrEmpty(matchedSourceVirtualFilePath))
+                                {
+                                    _activeSession.MapVirtualToVirtualDirectory(cleanVirtualPath, matchedSourceVirtualFilePath, matchedRootPath);
+                                }
+                                _activeSession.LastActivityUtc = DateTime.UtcNow;
+                            }
+                        }
+                        AppLogger.Info("WinFsp", $"[Источник: Активная виртуальная сессия] Найдено совпадение в кэше буфера обмена: '{matchedSourceVirtualFilePath ?? matchedRootPath}'");
+                        return (sessionMatch, null);
+                    }
+                }
+            }
+
             bool isClipboardAlreadyConsumed = currentClipSeq != 0 && currentClipSeq == _consumedClipboardSeq;
             bool shouldCheckFreshClipboardFirst = !isRepeatInSameSession &&
                 !isClipboardAlreadyConsumed &&
@@ -3679,7 +3831,8 @@ namespace TGramFS.Services
                     currentClipSeq,
                     callerPid,
                     repository,
-                    isRetryFallback: false);
+                    isRetryFallback: false,
+                    allowDirectChildFallback: !hasMappedVirtualAncestor);
                 if (clipVirtual != null || clipOriginal != null)
                 {
                     return (clipVirtual, clipOriginal);
@@ -3764,15 +3917,21 @@ namespace TGramFS.Services
                 // Шаг 3.2: ТОЛЬКО если среди дескрипторов физический файл не найден, проверяем виртуальный файл на диске Z:
                 if (repository != null)
                 {
-                    foreach (var cand in handleCandidates)
+                    var virtualHandleCandidates = handleCandidates.Where(IsCandidateOnMountedDrive).ToList();
+                    if (virtualHandleCandidates.Count > 0)
                     {
-                        if (IsCandidateOnMountedDrive(cand))
+                        var vMatch = TryMatchVirtualCandidates(
+                            virtualHandleCandidates,
+                            targetFileName,
+                            cleanVirtualPath ?? "",
+                            repository,
+                            allowDirectChildFallback: !hasMappedVirtualAncestor,
+                            out _,
+                            out _,
+                            out _);
+                        if (vMatch != null)
                         {
-                            var vMatch = MatchVirtualCandidate(cand, targetFileName, cleanVirtualPath ?? "", repository);
-                            if (vMatch != null)
-                            {
-                                return (vMatch, null);
-                            }
+                            return (vMatch, null);
                         }
                     }
                 }
@@ -3813,14 +3972,44 @@ namespace TGramFS.Services
             return (null, null);
         }
 
-        private static void UpdateVirtualClipboardSession(List<string> clipboardCandidates, uint currentClipSeq, NodeRepository repository, bool isRetryFallback)
+        private static void UpdateVirtualClipboardSession(
+            List<string> clipboardCandidates,
+            uint currentClipSeq,
+            NodeRepository repository,
+            bool isRetryFallback,
+            string? cleanTargetVirtualPath = null,
+            string? matchedSourceVirtualFilePath = null,
+            string? matchedSourceRootVirtualPath = null,
+            bool mapDirectory = false)
         {
+            bool needsNewSession;
+            lock (_sessionLock)
+            {
+                needsNewSession =
+                    _activeSession == null ||
+                    !_activeSession.IsVirtualClipboard ||
+                    _activeSession.ClipboardSequenceNumber != currentClipSeq ||
+                    (isRetryFallback && _activeSession.VirtualRemainingCount <= 0);
+
+                if (!needsNewSession && _activeSession != null)
+                {
+                    if (mapDirectory && !string.IsNullOrEmpty(cleanTargetVirtualPath) && !string.IsNullOrEmpty(matchedSourceVirtualFilePath))
+                    {
+                        _activeSession.MapVirtualToVirtualDirectory(cleanTargetVirtualPath, matchedSourceVirtualFilePath, matchedSourceRootVirtualPath);
+                    }
+                    _activeSession.LastActivityUtc = DateTime.UtcNow;
+                    return;
+                }
+            }
+
+            var virtualClipCandidates = new List<string>();
             int expectedVirtualFiles = 0;
             foreach (var vClip in clipboardCandidates)
             {
                 if (!IsCandidateOnMountedDrive(vClip)) continue;
                 string? vp = GetVirtualPathFromMountedPath(vClip);
                 if (string.IsNullOrEmpty(vp)) continue;
+                virtualClipCandidates.Add(vClip);
                 var vNode = repository.GetNodeByPath(vp);
                 if (vNode == null) continue;
                 expectedVirtualFiles += vNode.IsDir
@@ -3835,7 +4024,7 @@ namespace TGramFS.Services
                     _activeSession.ClipboardSequenceNumber != currentClipSeq ||
                     (isRetryFallback && _activeSession.VirtualRemainingCount <= 0))
                 {
-                    _activeSession = new CopySession
+                    var newSession = new CopySession
                     {
                         ClipboardSequenceNumber = currentClipSeq,
                         IsFromClipboard = currentClipSeq != 0,
@@ -3843,9 +4032,19 @@ namespace TGramFS.Services
                         VirtualRemainingCount = Math.Max(1, expectedVirtualFiles),
                         LastActivityUtc = DateTime.UtcNow
                     };
+                    newSession.VirtualClipboardCandidates.AddRange(virtualClipCandidates);
+                    if (mapDirectory && !string.IsNullOrEmpty(cleanTargetVirtualPath) && !string.IsNullOrEmpty(matchedSourceVirtualFilePath))
+                    {
+                        newSession.MapVirtualToVirtualDirectory(cleanTargetVirtualPath, matchedSourceVirtualFilePath, matchedSourceRootVirtualPath);
+                    }
+                    _activeSession = newSession;
                 }
                 else
                 {
+                    if (mapDirectory && !string.IsNullOrEmpty(cleanTargetVirtualPath) && !string.IsNullOrEmpty(matchedSourceVirtualFilePath))
+                    {
+                        _activeSession.MapVirtualToVirtualDirectory(cleanTargetVirtualPath, matchedSourceVirtualFilePath, matchedSourceRootVirtualPath);
+                    }
                     _activeSession.LastActivityUtc = DateTime.UtcNow;
                 }
             }
@@ -3858,7 +4057,8 @@ namespace TGramFS.Services
             uint currentClipSeq,
             int callerPid,
             NodeRepository? repository,
-            bool isRetryFallback)
+            bool isRetryFallback,
+            bool allowDirectChildFallback = true)
         {
             var clipboardCandidates = CollectClipboardCandidates(includeMountedDrive: true);
             if (clipboardCandidates.Count > 0)
@@ -3869,17 +4069,32 @@ namespace TGramFS.Services
                 // 2.1 Проверяем виртуальные кандидаты в буфере обмена (диск Z:)
                 if (repository != null)
                 {
-                    foreach (var clip in clipboardCandidates)
+                    var virtualClip = clipboardCandidates.Where(IsCandidateOnMountedDrive).ToList();
+                    if (virtualClip.Count > 0)
                     {
-                        if (IsCandidateOnMountedDrive(clip))
+                        var vMatch = TryMatchVirtualCandidates(
+                            virtualClip,
+                            targetFileName,
+                            cleanVirtualPath ?? "",
+                            repository,
+                            allowDirectChildFallback: allowDirectChildFallback,
+                            out string? matchedRootPath,
+                            out bool matchedFromDirectory,
+                            out string? matchedSourceVirtualFilePath);
+
+                        if (vMatch != null)
                         {
-                            var vMatch = MatchVirtualCandidate(clip, targetFileName, cleanVirtualPath ?? "", repository);
-                            if (vMatch != null)
-                            {
-                                UpdateVirtualClipboardSession(clipboardCandidates, currentClipSeq, repository, isRetryFallback);
-                                AppLogger.Info("WinFsp", $"[{logTag}] Найдено прямое совпадение в буфере обмена Windows (Виртуальная копия): '{clip}'");
-                                return (vMatch, null, true);
-                            }
+                            UpdateVirtualClipboardSession(
+                                clipboardCandidates,
+                                currentClipSeq,
+                                repository,
+                                isRetryFallback,
+                                cleanVirtualPath,
+                                matchedSourceVirtualFilePath,
+                                matchedRootPath,
+                                mapDirectory: matchedFromDirectory);
+                            AppLogger.Info("WinFsp", $"[{logTag}] Найдено прямое совпадение в буфере обмена Windows (Виртуальная копия): '{matchedSourceVirtualFilePath ?? matchedRootPath}'");
+                            return (vMatch, null, true);
                         }
                     }
 
@@ -4690,61 +4905,167 @@ namespace TGramFS.Services
             return false;
         }
 
-        private static Node? MatchVirtualCandidate(string candidatePath, string targetFileName, string targetVirtualPath, NodeRepository repository)
+        private static Node? TryMatchVirtualCandidates(
+            IEnumerable<string> candidates,
+            string targetFileName,
+            string targetVirtualPath,
+            NodeRepository repository,
+            bool allowDirectChildFallback,
+            out string? matchedCandidateRootPath,
+            out bool matchedFromDirectory,
+            out string? matchedSourceVirtualFilePath)
         {
+            matchedCandidateRootPath = null;
+            matchedFromDirectory = false;
+            matchedSourceVirtualFilePath = null;
+
+            var candidateList = candidates as IList<string> ?? candidates.ToList();
+            if (candidateList.Count == 0)
+                return null;
+
+            // Проход 1: приоритет строго у прямого совпадения файла (1) и относительного пути поддерева (2б)
+            // по ВСЕМ кандидатам до любых фоллбэков на корень папки (2а).
+            foreach (var cand in candidateList)
+            {
+                var match = MatchVirtualCandidate(
+                    cand,
+                    targetFileName,
+                    targetVirtualPath,
+                    repository,
+                    allowDirectChildFallback: false,
+                    out string? rootPath,
+                    out bool fromDir,
+                    out string? srcVirtualPath);
+                if (match != null)
+                {
+                    matchedCandidateRootPath = rootPath;
+                    matchedFromDirectory = fromDir;
+                    matchedSourceVirtualFilePath = srcVirtualPath;
+                    return match;
+                }
+            }
+
+            // Проход 2: сценарий 2а (прямой дочерний файл в корне кандидата) — только если ни один кандидат не подошёл по 1/2б
+            // (например, при копировании папки с переименованием корня: "folder — копия").
+            if (allowDirectChildFallback)
+            {
+                foreach (var cand in candidateList)
+                {
+                    var match = MatchVirtualCandidate(
+                        cand,
+                        targetFileName,
+                        targetVirtualPath,
+                        repository,
+                        allowDirectChildFallback: true,
+                        out string? rootPath,
+                        out bool fromDir,
+                        out string? srcVirtualPath);
+                    if (match != null)
+                    {
+                        matchedCandidateRootPath = rootPath;
+                        matchedFromDirectory = fromDir;
+                        matchedSourceVirtualFilePath = srcVirtualPath;
+                        return match;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static Node? MatchVirtualCandidate(
+            string candidatePath,
+            string targetFileName,
+            string targetVirtualPath,
+            NodeRepository repository,
+            bool allowDirectChildFallback,
+            out string? matchedCandidateRootPath,
+            out bool matchedFromDirectory,
+            out string? matchedSourceVirtualFilePath)
+        {
+            matchedCandidateRootPath = null;
+            matchedFromDirectory = false;
+            matchedSourceVirtualFilePath = null;
+
             string? vPath = GetVirtualPathFromMountedPath(candidatePath);
             if (string.IsNullOrEmpty(vPath)) return null;
 
+            string normCandidateVPath = NormalizePath(vPath);
+            string normTargetVPath = string.IsNullOrEmpty(targetVirtualPath) ? string.Empty : NormalizePath(targetVirtualPath);
+
             // КРИТИЧЕСКИ: Целевой файл не может быть источником для самого себя!
-            if (!string.IsNullOrEmpty(targetVirtualPath) &&
-                string.Equals(NormalizePath(vPath), NormalizePath(targetVirtualPath), StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(normTargetVPath) &&
+                string.Equals(normCandidateVPath, normTargetVPath, StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
 
+            var candidateNode = repository.GetNodeByPath(normCandidateVPath);
+            if (candidateNode == null) return null;
+
             // 1. Прямое совпадение имени файла
-            string candName = GetFileName(vPath);
-            if (string.Equals(candName, targetFileName, StringComparison.OrdinalIgnoreCase))
+            if (!candidateNode.IsDir)
             {
-                var node = repository.GetNodeByPath(vPath);
-                if (IsVirtualCopyCandidateReady(node, repository))
+                string candName = GetFileName(normCandidateVPath);
+                if (string.Equals(candName, targetFileName, StringComparison.OrdinalIgnoreCase) &&
+                    IsVirtualCopyCandidateReady(candidateNode, repository))
                 {
-                    return node;
+                    matchedCandidateRootPath = normCandidateVPath;
+                    matchedFromDirectory = false;
+                    matchedSourceVirtualFilePath = normCandidateVPath;
+                    return candidateNode;
                 }
+                return null;
             }
 
             // 2. Если кандидат - папка (копировалось дерево папок)
-            var dirNode = repository.GetNodeByPath(vPath);
-            if (dirNode != null && dirNode.IsDir)
+            // Сценарий 2б (ПРИОРИТЕТ): по относительному пути поддерева (справа налево через LastIndexOf, чтобы
+            // не сбиваться на одноимённых родительских папках выше по дереву).
+            if (!string.IsNullOrEmpty(normTargetVPath))
             {
-                // Сценарий 2а: прямой дочерний элемент
-                string childPath = (vPath.TrimEnd('/') + "/" + targetFileName);
-                if (!string.IsNullOrEmpty(targetVirtualPath) &&
-                    string.Equals(NormalizePath(childPath), NormalizePath(targetVirtualPath), StringComparison.OrdinalIgnoreCase))
+                string dirName = candidateNode.Name;
+                string marker = "/" + dirName + "/";
+                int searchEnd = normTargetVPath.Length;
+                while (searchEnd >= marker.Length)
+                {
+                    int idx = normTargetVPath.LastIndexOf(marker, searchEnd - 1, StringComparison.OrdinalIgnoreCase);
+                    if (idx < 0) break;
+
+                    string sub = normTargetVPath.Substring(idx + dirName.Length + 1);
+                    string fullSub = NormalizePath(normCandidateVPath.TrimEnd('/') + sub);
+                    if (!string.Equals(fullSub, normTargetVPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var subNode = repository.GetNodeByPath(fullSub);
+                        if (IsVirtualCopyCandidateReady(subNode, repository))
+                        {
+                            matchedCandidateRootPath = normCandidateVPath;
+                            matchedFromDirectory = true;
+                            matchedSourceVirtualFilePath = fullSub;
+                            return subNode;
+                        }
+                    }
+
+                    searchEnd = idx + marker.Length - 1;
+                }
+            }
+
+            // Сценарий 2а (ФОЛЛБЭК 2-го прохода): прямой дочерний элемент корня папки-кандидата
+            if (allowDirectChildFallback)
+            {
+                string childPath = NormalizePath(normCandidateVPath.TrimEnd('/') + "/" + targetFileName);
+                if (!string.IsNullOrEmpty(normTargetVPath) &&
+                    string.Equals(childPath, normTargetVPath, StringComparison.OrdinalIgnoreCase))
                 {
                     return null;
                 }
 
                 var childNode = repository.GetNodeByPath(childPath);
-                if (IsVirtualCopyCandidateReady(childNode, repository)) return childNode;
-
-                // Сценарий 2б: по относительному пути поддерева
-                if (!string.IsNullOrEmpty(targetVirtualPath))
+                if (IsVirtualCopyCandidateReady(childNode, repository))
                 {
-                    string dirName = dirNode.Name;
-                    int idx = targetVirtualPath.IndexOf("/" + dirName + "/", StringComparison.OrdinalIgnoreCase);
-                    if (idx >= 0)
-                    {
-                        string sub = targetVirtualPath.Substring(idx + dirName.Length + 1);
-                        string fullSub = vPath.TrimEnd('/') + sub;
-                        if (string.Equals(NormalizePath(fullSub), NormalizePath(targetVirtualPath), StringComparison.OrdinalIgnoreCase))
-                        {
-                            return null;
-                        }
-
-                        var subNode = repository.GetNodeByPath(fullSub);
-                        if (IsVirtualCopyCandidateReady(subNode, repository)) return subNode;
-                    }
+                    matchedCandidateRootPath = normCandidateVPath;
+                    matchedFromDirectory = true;
+                    matchedSourceVirtualFilePath = childPath;
+                    return childNode;
                 }
             }
 

@@ -4946,3 +4946,48 @@ _telegramService.UpdateSettings(_settings);
 5. **Оперативное замечание (чистка ранее накопленных записей в `base.db`)**:
    - Решение предотвращает появление новых дублей на точке записи; при наличии уже отложенных в локальной `base.db` устаревших записей с предыдущих прогонов пользователь может разово выполнить `DELETE FROM pending_caption_updates WHERE node_id IN (SELECT node_id FROM pending_channel_migrations);`.
 
+---
+
+## 170. Двухпроходный поиск `2б -> 2а`, виртуальный кэш папок `VirtualDirToVirtualDir`, дедупликация ID в пакете и пост-RPC пейсинг пересылки (`WinFspServer.cs`, `TelegramService.cs`)
+
+### Контекст и первопричина (по логу `/log.MD`):
+1. **Перепутывание вложенных одноимённых файлов в `MatchVirtualCandidate` (`WinFspServer.cs`)**:
+   - При копировании дерева из нескольких папок (`com_banners`, `com_admin`, `com_ajax`) сценарий `2а` (прямой ребёнок корня папки-кандидата) проверялся **раньше** сценария `2б` (относительный путь поддерева).
+   - Из-за этого вложенные файлы (`controllers/banners.php`, `controllers/index.html`, `helpers/banners.php` и др.) сопоставлялись с одноимёнными файлами из корня первой папки (`ID 20199` / `SrcMsg #2760`, `ID 20203` / `SrcMsg #2764`), что давало: (а) `67` лишних сетевых скачиваний в `MtprotoWorkerPool` (Read Bypass регистрировался на ошибочный `NodeId`), (б) порчу размеров в `nodes` и (в) дублирование одинаковых `SourceMessageId` внутри одного RPC-пакета `Messages_ForwardMessages` (Telegram не выдаёт отдельные `UpdateMessageID` для дублей в одном пакете -> `PermanentError` и потеря `21` узла с `TgMessageId = NULL`).
+   - Просто поменять `2б` и `2а` внутри `MatchVirtualCandidate` также недостаточно при нескольких папках в буфере обмена: при обработке `com_admin/index.html` первый кандидат `com_banners` не найдёт `com_admin` по `2б`, провалится в свой `2а` и перехватит чужой файл до перехода цикла к `com_admin`.
+2. **`O(N^2)` пересчёт поддерева и обрыв сессии на хвосте копирования (`WinFspServer.cs`)**:
+   - `UpdateVirtualClipboardSession` на каждый создаваемый файл вызывал `repository.GetSubtreeNodes(vNode.Id)` даже при уже активной сессии для текущего `ClipboardSequenceNumber`.
+   - `CopySession` не кэшировал привязку `ЦелеваяВиртуальнаяПапка -> ИсходнаяВиртуальнаяПапка` и список виртуальных кандидатов буфера, из-за чего в длинном копировании последние `12` файлов (`com_ajax` и хвост `com_admin`) отваливались через `Handles DragDrop` в прямую перезаливку.
+3. **Срыв в `FLOOD_WAIT` и недоучёт объёма при пакетной пересылке (`TelegramService.cs`)**:
+   - `EnsureForwardPacingDelayAsync` отсчитывал `180` мс от *начала* RPC; так как пачка из `100` сообщений выполнялась `~3.2` сек, следующая пачка в `100` сообщений вылетала через `29` мс после ответа первой (`FLOOD_WAIT_6`, затем `FLOOD_WAIT_21`).
+   - `RecordForwardHourlyRequest` засчитывал `+1` за весь пакет вместо реального количества сообщений (`slots.Count`), а `RegisterForwardFloodWait` не увеличивал паузу адаптивно.
+
+### Принятое решение:
+1. **Двухпроходный приоритет `1 / 2б -> 2а` и `VirtualDirToVirtualDir` (`WinFspServer.cs`)**:
+   - Введён `TryMatchVirtualCandidates`: Проход 1 проверяет строго `1` (файл) и `2б` (относительный путь поддерева со сканированием маркера `"/" + dirName + "/"` справа налево через `LastIndexOf`) по **всем** виртуальным кандидатам; Проход 2 (`2а`, прямой ребёнок корня) вызывается только если Проход 1 ничего не нашёл и у целевого пути ещё нет привязанного виртуального предка. Тот же движок подключён и в `Шаг 3.2` (виртуальные дескрипторы Drag-and-Drop).
+   - В `CopySession` добавлены `VirtualDirToVirtualDir` (`MapVirtualToVirtualDirectory` / `TryGetMappedVirtualSourcePath` с обходом предков и ограничением по корню скопированной папки — только при совпадении с папкой, не одиночным файлом) и `VirtualClipboardCandidates`. Разрешение в `Шаг 1` происходит до блокировки `OpenClipboard` без повторных обращений к буферу и SQLite-поддереву; в `UpdateVirtualClipboardSession` проверка актуальности сессии вынесена под `_sessionLock` **до** вызова `GetSubtreeNodes`.
+2. **Защита и дозирование пакетного форвардинга (`TelegramService.cs`)**:
+   - В `BuildRpcForwardBatches` добавлена дедупликация `SourceMessageId`: сообщения с одинаковым исходным ID никогда не попадают в один вызов `Messages_ForwardMessages` (что также страхует при осознанном копировании дублей пользователем).
+   - Максимальный размер пакета в `BuildRpcForwardBatches`, `ProcessVirtualForwardQueueAsync` и `ProcessChannelMigrationsAsync` снижен со `100` до `40` слотов для более плавного прогресса в трее и снижения burst-нагрузки на лимит Telegram.
+   - Реализован пост-RPC кулдаун `NotifyForwardRpcCompleted(messageCount, succeeded)`: пауза `_nextForwardAllowedSendUtc` выставляется **после** завершения `_client.Invoke` пропорционально числу сообщений в пачке (`DefaultForwardPerMessageDelayMs = 35` мс/сообщ., т.е. `1.4` сек после пачки из `40`), в `RegisterForwardFloodWait` добавлено адаптивное повышение (`+15` / `+25` мс/сообщ., потолок `150` мс/сообщ.) с плавным спадом через `60` сек чистой работы.
+   - `HourlyRateWindow.Record(nowUtc, count)` и `RecordForwardHourlyRequest(slots.Count)` учитывают фактическое число пересланных сообщений, а `WaitForForwardPreventivePacingAsync` масштабирует превентивную паузу по `forwardMessageCount` (с потолком `25` сек).
+
+---
+
+## 171. Карантин нечитаемых узлов при постоянной ошибке `pending_virtual_forwards` и сохранение `updated_at` при перемещении и миграции каналов (`NodeRepository.cs`, `TelegramService.cs`)
+
+### Контекст и первопричина:
+1. **Зависание нечитаемых «призраков» в `nodes` после `PermanentError` (`TelegramService.cs`)**:
+   - При постоянной ошибке фоновой пересылки (`hasFatalPermanentError`, недоступность канала или пустой дескриптор канала) `ProcessVirtualForwardQueueAsync` удалял задачу из `pending_virtual_forwards`, но оставлял строку в `nodes` с `size > 0`, `tg_message_id = NULL` и `inline_data = NULL`. В Проводнике такие файлы выглядели целыми, но падали с `NT_STATUS_UNSUCCESSFUL` при чтении без записи в `logs/lost_files.txt`.
+2. **Перезатирание `updated_at` при перемещении и миграции (`NodeRepository.cs`)**:
+   - В `MoveNode` и `UpdateChildrenTrashStateRecursive` выполнялось `updated_at = CURRENT_TIMESTAMP` для перемещаемого узла и **всех** его потомков, даже если перенос выполнялся между обычными папками без изменения `in_trash`.
+   - В `UpdateNodeTelegramData` при миграции файла между каналами (`ProcessChannelMigrationsAsync`) также сбрасывался `updated_at = CURRENT_TIMESTAMP`, теряя оригинальную дату изменения файла.
+
+### Принятое решение:
+1. **Карантин при сбое фонового форвардинга (`TelegramService.cs`)**:
+   - В `ProcessVirtualForwardQueueAsync` добавлен локальный хелпер `CleanupPermanentVirtualForwardFailure`: после `DeleteVirtualForward` он проверяет целевой узел `targetNode`, и если это неперезаписанный непустой файл без `TgMessageId` и `InlineData` (`!targetNode.InTrash && !targetNode.IsDir && (targetNode.TgMessageId ?? 0) <= 0 && targetNode.InlineData == null && targetNode.Size > 0`), вызывает `_repository.HandleLostFile(...)` — фиксирует ошибку в `logs/lost_files.txt` и переносит узел в `.Trash`.
+2. **Сохранение оригинального `updated_at` (`NodeRepository.cs`)**:
+   - Из `MoveNode`, `UpdateChildrenTrashStateRecursive` и `UpdateNodeTelegramData` удалено перезатирание `updated_at = CURRENT_TIMESTAMP`.
+   - Рекурсивное обновление `UpdateChildrenTrashStateRecursive` в `MoveNode` теперь вызывается только при изменении состояния корзины (`isTrash || wasInTrash`) и обновляет только строки с `in_trash != @inTrash`.
+
+

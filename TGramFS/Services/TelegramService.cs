@@ -1279,45 +1279,72 @@ namespace TGramFS.Services
 
         private static List<List<ForwardSlotRequest>> BuildRpcForwardBatches(
             IReadOnlyList<List<ForwardSlotRequest>> itemSlotGroups,
-            int maxSlotsPerRpc = 100)
+            int maxSlotsPerRpc = 40)
         {
             var batches = new List<List<ForwardSlotRequest>>();
             var currentBatch = new List<ForwardSlotRequest>();
+            var usedSourceMsgIds = new HashSet<int>();
+
+            void FlushCurrentBatch()
+            {
+                if (currentBatch.Count > 0)
+                {
+                    batches.Add(currentBatch);
+                    currentBatch = new List<ForwardSlotRequest>();
+                    usedSourceMsgIds.Clear();
+                }
+            }
 
             foreach (var itemSlots in itemSlotGroups)
             {
                 if (itemSlots.Count == 0) continue;
 
-                if (itemSlots.Count <= maxSlotsPerRpc)
+                bool hasInternalDuplicate = false;
+                bool conflictsWithCurrentBatch = false;
+                var itemSeen = new HashSet<int>(itemSlots.Count);
+                foreach (var s in itemSlots)
                 {
-                    if (currentBatch.Count + itemSlots.Count > maxSlotsPerRpc && currentBatch.Count > 0)
+                    if (!itemSeen.Add(s.SourceMessageId))
                     {
-                        batches.Add(currentBatch);
-                        currentBatch = new List<ForwardSlotRequest>();
+                        hasInternalDuplicate = true;
+                    }
+                    if (usedSourceMsgIds.Contains(s.SourceMessageId))
+                    {
+                        conflictsWithCurrentBatch = true;
+                    }
+                }
+
+                if (itemSlots.Count <= maxSlotsPerRpc && !hasInternalDuplicate)
+                {
+                    if ((currentBatch.Count + itemSlots.Count > maxSlotsPerRpc || conflictsWithCurrentBatch) && currentBatch.Count > 0)
+                    {
+                        FlushCurrentBatch();
                     }
                     currentBatch.AddRange(itemSlots);
+                    foreach (var s in itemSlots)
+                    {
+                        usedSourceMsgIds.Add(s.SourceMessageId);
+                    }
                 }
                 else
                 {
-                    if (currentBatch.Count > 0)
+                    FlushCurrentBatch();
+
+                    foreach (var s in itemSlots)
                     {
-                        batches.Add(currentBatch);
-                        currentBatch = new List<ForwardSlotRequest>();
+                        if ((currentBatch.Count >= maxSlotsPerRpc || usedSourceMsgIds.Contains(s.SourceMessageId)) && currentBatch.Count > 0)
+                        {
+                            FlushCurrentBatch();
+                        }
+                        currentBatch.Add(s);
+                        usedSourceMsgIds.Add(s.SourceMessageId);
                     }
 
-                    for (int offset = 0; offset < itemSlots.Count; offset += maxSlotsPerRpc)
-                    {
-                        int count = Math.Min(maxSlotsPerRpc, itemSlots.Count - offset);
-                        batches.Add(itemSlots.GetRange(offset, count));
-                    }
+                    FlushCurrentBatch();
                 }
             }
 
-            if (currentBatch.Count > 0)
-            {
-                batches.Add(currentBatch);
-            }
-
+            FlushCurrentBatch();
             return batches;
         }
 
@@ -1362,7 +1389,7 @@ namespace TGramFS.Services
 
             await EnsureForwardFloodWaitDelayAsync(cancellationToken);
             await EnsureForwardPacingDelayAsync(cancellationToken);
-            await WaitForForwardPreventivePacingAsync(statusLabel, cancellationToken, notifyUi: notifyRateUi);
+            await WaitForForwardPreventivePacingAsync(statusLabel, cancellationToken, notifyUi: notifyRateUi, forwardMessageCount: slots.Count);
             cancellationToken.ThrowIfCancellationRequested();
 
             var ids = new int[slots.Count];
@@ -1392,15 +1419,18 @@ namespace TGramFS.Services
             {
                 _activeForwardFileName = statusLabel;
                 BeginForwardRpc(allowHardStopFlood);
-                RecordForwardHourlyRequest();
+                RecordForwardHourlyRequest(slots.Count);
                 TL.UpdatesBase updates;
+                bool rpcSucceeded = false;
                 try
                 {
                     updates = await _client.Invoke(fwdReq);
+                    rpcSucceeded = true;
                 }
                 finally
                 {
                     EndForwardRpc();
+                    NotifyForwardRpcCompleted(slots.Count, rpcSucceeded);
                 }
 
                 var mapped = ExtractForwardedMessageIdsFromUpdates(updates, randomIds);
@@ -1677,6 +1707,26 @@ namespace TGramFS.Services
                         long dstChId = group.Key.TargetChannelId;
                         var groupItems = group.ToList();
 
+                        void CleanupPermanentVirtualForwardFailure(PendingVirtualForwardItem failedItem, string reason)
+                        {
+                            _repository.DeleteVirtualForward(failedItem.Id);
+                            var targetNode = _repository.GetNodeById(failedItem.TargetNodeId);
+                            if (targetNode != null &&
+                                !targetNode.InTrash &&
+                                !targetNode.IsDir &&
+                                (targetNode.TgMessageId ?? 0) <= 0 &&
+                                targetNode.InlineData == null &&
+                                targetNode.Size > 0)
+                            {
+                                _repository.HandleLostFile(failedItem.TargetNodeId, failedItem.SourceMessageId, reason);
+                                AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Задача #{failedItem.Id} (Node {failedItem.TargetNodeId}, '{targetNode.Name}') удалена из очереди, файл перенесён в .Trash: {reason}");
+                            }
+                            else
+                            {
+                                AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Задача #{failedItem.Id} (Node {failedItem.TargetNodeId}) удалена из-за постоянной ошибки исходного сообщения #{failedItem.SourceMessageId}: {reason}");
+                            }
+                        }
+
                         TL.InputPeer? sourcePeer = null;
                         TL.InputPeer? targetPeer = null;
                         try
@@ -1693,7 +1743,7 @@ namespace TGramFS.Services
                             AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Канал недоступен ({srcChId} -> {dstChId}): {peerEx.Message}. Пропускаем {groupItems.Count} задач.");
                             foreach (var broken in groupItems)
                             {
-                                _repository.DeleteVirtualForward(broken.Id);
+                                CleanupPermanentVirtualForwardFailure(broken, $"Канал недоступен ({srcChId} -> {dstChId}): {peerEx.Message}");
                                 sessionCompleted++;
                             }
                             EmitActiveProgress();
@@ -1711,7 +1761,7 @@ namespace TGramFS.Services
                             AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Дескриптор канала пуст ({srcChId} -> {dstChId}). Пропуск группы из {groupItems.Count} задач.");
                             foreach (var broken in groupItems)
                             {
-                                _repository.DeleteVirtualForward(broken.Id);
+                                CleanupPermanentVirtualForwardFailure(broken, $"Дескриптор канала пуст ({srcChId} -> {dstChId})");
                                 sessionCompleted++;
                             }
                             EmitActiveProgress();
@@ -1766,7 +1816,7 @@ namespace TGramFS.Services
                         }
 
                         var finalizedItems = new HashSet<int>();
-                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 100);
+                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 40);
                         string statusLabel = string.IsNullOrWhiteSpace(activeFolderName)
                             ? $"фоновое копирование ({groupItems.Count} ф.)"
                             : $"папка «{activeFolderName}»";
@@ -1799,10 +1849,11 @@ namespace TGramFS.Services
                                             orphanDeletions.Add((s.NewMessageId, effectiveTargetChannelId));
                                         }
                                     }
-                                    _repository.DeleteVirtualForward(vItem.Id);
+                                    string errReason = slots.FirstOrDefault(s => s.SlotKind != 1 && s.PermanentError)?.ErrorMessage
+                                        ?? $"Постоянная ошибка фоновой пересылки исходного сообщения #{vItem.SourceMessageId}";
+                                    CleanupPermanentVirtualForwardFailure(vItem, errReason);
                                     finalizedItems.Add(idx);
                                     sessionCompleted++;
-                                    AppLogger.Warn("TelegramService", $"[VirtualForwardQueue] Задача #{vItem.Id} (Node {vItem.TargetNodeId}) удалена из-за постоянной ошибки исходного сообщения #{vItem.SourceMessageId}.");
                                     continue;
                                 }
 
@@ -2092,7 +2143,7 @@ namespace TGramFS.Services
                         }
 
                         var finalizedEntries = new HashSet<int>();
-                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 100);
+                        var rpcBatches = BuildRpcForwardBatches(itemSlotGroups, maxSlotsPerRpc: 40);
 
                         void CommitOrCleanupMigrations(bool cleanupIncompleteNewMessages)
                         {
@@ -3975,8 +4026,13 @@ namespace TGramFS.Services
         }
 
         // Изолированный планировщик для пересылки сообщений (Messages_ForwardMessages: VirtualCopy и миграция каналов).
+        private const int DefaultForwardPerMessageDelayMs = 35;
+        private const int MinForwardPerMessageDelayMs = 25;
+        private const int MaxForwardPerMessageDelayMs = 150;
         private static readonly SemaphoreSlim _forwardPacingLock = new SemaphoreSlim(1, 1);
         private static DateTime _nextForwardAllowedSendUtc = DateTime.MinValue;
+        private static int _forwardPerMessageDelayMs = DefaultForwardPerMessageDelayMs;
+        private static DateTime _lastForwardFloodDetectedForDecayUtc = DateTime.MinValue;
 
         public static async Task EnsureForwardPacingDelayAsync(CancellationToken cancellationToken = default)
         {
@@ -4003,6 +4059,42 @@ namespace TGramFS.Services
             if (waitMs > 0)
             {
                 await Task.Delay((int)waitMs, cancellationToken);
+            }
+        }
+
+        private static void NotifyForwardRpcCompleted(int messageCount, bool succeeded)
+        {
+            int msgCount = Math.Max(1, messageCount);
+            int baseDelayMs = Math.Max(ServerSettings.DefaultPacingDelayMs, Volatile.Read(ref _globalPacingDelayMs));
+            var now = DateTime.UtcNow;
+
+            if (succeeded &&
+                (_lastForwardFloodDetectedForDecayUtc == DateTime.MinValue ||
+                 (now - _lastForwardFloodDetectedForDecayUtc).TotalSeconds >= 60.0))
+            {
+                int current = Volatile.Read(ref _forwardPerMessageDelayMs);
+                if (current > DefaultForwardPerMessageDelayMs)
+                {
+                    int decayed = Math.Max(DefaultForwardPerMessageDelayMs, current - 2);
+                    Interlocked.CompareExchange(ref _forwardPerMessageDelayMs, decayed, current);
+                }
+            }
+
+            int perMsgMs = Math.Clamp(Volatile.Read(ref _forwardPerMessageDelayMs), MinForwardPerMessageDelayMs, MaxForwardPerMessageDelayMs);
+            int cooldownMs = Math.Max(baseDelayMs, msgCount * perMsgMs);
+            DateTime cooldownUntil = now.AddMilliseconds(cooldownMs);
+
+            _forwardPacingLock.Wait();
+            try
+            {
+                if (cooldownUntil > _nextForwardAllowedSendUtc)
+                {
+                    _nextForwardAllowedSendUtc = cooldownUntil;
+                }
+            }
+            finally
+            {
+                _forwardPacingLock.Release();
             }
         }
 
@@ -4246,12 +4338,16 @@ namespace TGramFS.Services
                 }
             }
 
-            public int Record(DateTime nowUtc)
+            public int Record(DateTime nowUtc, int count = 1)
             {
+                int entries = Math.Max(1, count);
                 lock (_lock)
                 {
                     PruneLocked(nowUtc);
-                    _timestampsUtc.Enqueue(nowUtc);
+                    for (int i = 0; i < entries; i++)
+                    {
+                        _timestampsUtc.Enqueue(nowUtc);
+                    }
                     return _timestampsUtc.Count;
                 }
             }
@@ -4492,10 +4588,11 @@ namespace TGramFS.Services
             PersistRateStateIfNeeded(force: false);
         }
 
-        private static void RecordForwardHourlyRequest()
+        private static void RecordForwardHourlyRequest(int messageCount = 1)
         {
-            _forwardHourlyWindow.Record(DateTime.UtcNow);
-            Interlocked.Increment(ref _unsavedRateEventsCount);
+            int count = Math.Max(1, messageCount);
+            _forwardHourlyWindow.Record(DateTime.UtcNow, count);
+            Interlocked.Add(ref _unsavedRateEventsCount, count);
             PersistRateStateIfNeeded(force: false);
         }
 
@@ -4595,13 +4692,13 @@ namespace TGramFS.Services
             });
         }
 
-        private async Task WaitForForwardPreventivePacingAsync(string fileName, CancellationToken cancellationToken, bool notifyUi = true)
+        private async Task WaitForForwardPreventivePacingAsync(string fileName, CancellationToken cancellationToken, bool notifyUi = true, int forwardMessageCount = 1)
         {
             var now = DateTime.UtcNow;
             int countInHour = _forwardHourlyWindow.GetStats(now, out int? secondsUntilDecay);
-            int delayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(countInHour, _wasForwardRateWarningActive);
+            int baseDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(countInHour, _wasForwardRateWarningActive);
 
-            if (delayMs <= 0)
+            if (baseDelayMs <= 0)
             {
                 if (_lastLoggedForwardPreventiveDelayMs > 0)
                 {
@@ -4621,11 +4718,16 @@ namespace TGramFS.Services
             }
 
             _wasForwardRateWarningActive = true;
-            if (delayMs != _lastLoggedForwardPreventiveDelayMs)
+            int effectiveMsgCount = Math.Max(1, forwardMessageCount);
+            int delayMs = effectiveMsgCount <= 1
+                ? baseDelayMs
+                : Math.Min(25000, Math.Max(baseDelayMs, (int)Math.Round(baseDelayMs * Math.Min(effectiveMsgCount, 40) * 0.15)));
+
+            if (baseDelayMs != _lastLoggedForwardPreventiveDelayMs)
             {
-                _lastLoggedForwardPreventiveDelayMs = delayMs;
+                _lastLoggedForwardPreventiveDelayMs = baseDelayMs;
                 string decayHint = secondsUntilDecay.HasValue ? $", начало спада окна через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
-                AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Достигнуто {countInHour}/{ForwardHourlyRateReferenceLimit} пересылок ForwardMessages за час: включено превентивное замедление {delayMs / 1000.0:F1} сек на запрос{decayHint}.");
+                AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Достигнуто {countInHour}/{ForwardHourlyRateReferenceLimit} пересылок ForwardMessages за час: включено превентивное замедление {delayMs / 1000.0:F1} сек{decayHint}.");
             }
 
             int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
@@ -5504,18 +5606,26 @@ namespace TGramFS.Services
             var waitUntil = now.AddSeconds(waitSeconds);
             bool triggeredHardStop = allowHardStop && waitSeconds > UploadHardStopThresholdSeconds;
             bool shouldLog;
+            int prevPerMsgMs = Volatile.Read(ref _forwardPerMessageDelayMs);
+            int updatedPerMsgMs = prevPerMsgMs;
 
             if (waitUntil > _forwardFloodWaitUntilUtc)
             {
                 _forwardFloodWaitUntilUtc = waitUntil;
             }
 
+            _lastForwardFloodDetectedForDecayUtc = now;
+            int step = waitSeconds >= 60 ? 25 : 15;
+            updatedPerMsgMs = Math.Clamp(prevPerMsgMs + step, MinForwardPerMessageDelayMs, MaxForwardPerMessageDelayMs);
+            Interlocked.Exchange(ref _forwardPerMessageDelayMs, updatedPerMsgMs);
+
+            var nextAllowedAfterFlood = waitUntil.AddMilliseconds(500);
             _forwardPacingLock.Wait();
             try
             {
-                if (waitUntil > _nextForwardAllowedSendUtc)
+                if (nextAllowedAfterFlood > _nextForwardAllowedSendUtc)
                 {
-                    _nextForwardAllowedSendUtc = waitUntil;
+                    _nextForwardAllowedSendUtc = nextAllowedAfterFlood;
                 }
             }
             finally
@@ -5543,7 +5653,10 @@ namespace TGramFS.Services
                 string stopNote = effectiveForwardStopped
                     ? $" Виртуальное копирование приостановлено до {waitUntil.ToLocalTime():HH:mm:ss}."
                     : $" Фоновая пересылка на авто-паузе до {waitUntil.ToLocalTime():HH:mm:ss}.";
-                AppLogger.Warn("TelegramService", $"[Forward FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}).{stopNote} Обычная отправка и очередь продолжат работу.");
+                string pacingNote = updatedPerMsgMs != prevPerMsgMs
+                    ? $" Пауза между сообщениями пачки увеличена: {prevPerMsgMs} -> {updatedPerMsgMs} мс/ф."
+                    : string.Empty;
+                AppLogger.Warn("TelegramService", $"[Forward FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}).{stopNote}{pacingNote} Обычная отправка и очередь продолжат работу.");
             }
 
             string? effectiveBannerFile = !string.IsNullOrWhiteSpace(fileName) ? fileName : _activeForwardFileName;
@@ -6694,15 +6807,18 @@ namespace TGramFS.Services
 
                         _activeForwardFileName = forwardFileLabel;
                         BeginForwardRpc();
-                        RecordForwardHourlyRequest();
+                        RecordForwardHourlyRequest(1);
                         TL.UpdatesBase previewUpdates;
+                        bool previewSucceeded = false;
                         try
                         {
                             previewUpdates = await _client.Invoke(fwdPreviewReq);
+                            previewSucceeded = true;
                         }
                         finally
                         {
                             EndForwardRpc();
+                            NotifyForwardRpcCompleted(1, previewSucceeded);
                         }
                         newPreviewId = ExtractMessageIdFromUpdates(previewUpdates);
                         if (newPreviewId.HasValue && newPreviewId.Value > 0)
@@ -6747,15 +6863,18 @@ namespace TGramFS.Services
 
                 _activeForwardFileName = forwardFileLabel;
                 BeginForwardRpc();
-                RecordForwardHourlyRequest();
+                RecordForwardHourlyRequest(1);
                 TL.UpdatesBase fwdUpdates;
+                bool fwdSucceeded = false;
                 try
                 {
                     fwdUpdates = await _client.Invoke(fwdReq);
+                    fwdSucceeded = true;
                 }
                 finally
                 {
                     EndForwardRpc();
+                    NotifyForwardRpcCompleted(1, fwdSucceeded);
                 }
                 newMsgId = ExtractMessageIdFromUpdates(fwdUpdates);
 
@@ -6814,15 +6933,18 @@ namespace TGramFS.Services
 
                         _activeForwardFileName = forwardFileLabel;
                         BeginForwardRpc();
-                        RecordForwardHourlyRequest();
+                        RecordForwardHourlyRequest(1);
                         TL.UpdatesBase childUpdates;
+                        bool childSucceeded = false;
                         try
                         {
                             childUpdates = await _client.Invoke(fwdChildReq);
+                            childSucceeded = true;
                         }
                         finally
                         {
                             EndForwardRpc();
+                            NotifyForwardRpcCompleted(1, childSucceeded);
                         }
                         int childNewMsgId = ExtractMessageIdFromUpdates(childUpdates);
 

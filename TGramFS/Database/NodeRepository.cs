@@ -1470,6 +1470,7 @@ namespace TGramFS.Database
         /// </summary>
         public void MoveNode(int nodeId, int newParentId, string newName, bool skipCaptionQueue = false)
         {
+            bool wasInTrash = IsNodeInTrash(nodeId);
             bool isTrash = IsNodeInTrash(newParentId);
             int inTrashVal = isTrash ? 1 : 0;
 
@@ -1489,7 +1490,7 @@ namespace TGramFS.Database
                     using (var command = connection.CreateCommand())
                     {
                         command.Transaction = transaction;
-                        command.CommandText = "UPDATE nodes SET parent_id = @newParentId, name = @newName, in_trash = @inTrash, updated_at = CURRENT_TIMESTAMP WHERE id = @nodeId;";
+                        command.CommandText = "UPDATE nodes SET parent_id = @newParentId, name = @newName, in_trash = @inTrash WHERE id = @nodeId;";
                         command.Parameters.AddWithValue("@newParentId", newParentId);
                         command.Parameters.AddWithValue("@newName", newName);
                         command.Parameters.AddWithValue("@inTrash", inTrashVal);
@@ -1497,8 +1498,11 @@ namespace TGramFS.Database
                         command.ExecuteNonQuery();
                     }
 
-                    // Если перемещаемый узел - папка, рекурсивно обновляем флаг in_trash для всех её потомков
-                    UpdateChildrenTrashStateRecursive(connection, transaction, nodeId, inTrashVal);
+                    // Если перемещение связано с корзиной (.Trash), рекурсивно обновляем флаг in_trash для всех потомков без затирания дат модификации
+                    if (isTrash || wasInTrash)
+                    {
+                        UpdateChildrenTrashStateRecursive(connection, transaction, nodeId, inTrashVal);
+                    }
 
                     transaction.Commit();
                 }
@@ -1546,7 +1550,7 @@ namespace TGramFS.Database
             using (var updateCmd = connection.CreateCommand())
             {
                 updateCmd.Transaction = transaction;
-                updateCmd.CommandText = "UPDATE nodes SET in_trash = @inTrash, updated_at = CURRENT_TIMESTAMP WHERE parent_id = @parentId;";
+                updateCmd.CommandText = "UPDATE nodes SET in_trash = @inTrash WHERE parent_id = @parentId AND in_trash != @inTrash;";
                 updateCmd.Parameters.AddWithValue("@inTrash", inTrashVal);
                 updateCmd.Parameters.AddWithValue("@parentId", parentId);
                 updateCmd.ExecuteNonQuery();
@@ -2301,8 +2305,7 @@ namespace TGramFS.Database
                     UPDATE nodes SET 
                         tg_message_id = @tgMessageId, 
                         tg_preview_message_id = @tgPreviewMessageId, 
-                        tg_channel_id = @tgChannelId,
-                        updated_at = CURRENT_TIMESTAMP 
+                        tg_channel_id = @tgChannelId
                     WHERE id = @nodeId;";
                 command.Parameters.AddWithValue("@tgMessageId", tgMessageId);
                 command.Parameters.AddWithValue("@tgPreviewMessageId", (object?)tgPreviewMessageId ?? DBNull.Value);
