@@ -4990,4 +4990,16 @@ _telegramService.UpdateSettings(_settings);
    - Из `MoveNode`, `UpdateChildrenTrashStateRecursive` и `UpdateNodeTelegramData` удалено перезатирание `updated_at = CURRENT_TIMESTAMP`.
    - Рекурсивное обновление `UpdateChildrenTrashStateRecursive` в `MoveNode` теперь вызывается только при изменении состояния корзины (`isTrash || wasInTrash`) и обновляет только строки с `in_trash != @inTrash`.
 
+---
+
+## 172. Повышение базовой пост-RPC паузы форвардинга `DefaultForwardPerMessageDelayMs` до `60` мс/сообщ. (`TelegramService.cs`)
+
+### Контекст (по тесту `log.MD` от `2026-12-02`):
+- При `DefaultForwardPerMessageDelayMs = 35` (`1.4` сек после пачки из `40` сообщений) виртуальное копирование `231` файла прошло без `FLOOD_WAIT`, но при последующей миграции тех же `231` файлов между каналами (`MigrationQueue`, параллельно с удалением старых ID через `DeletionQueue`) темп превысил кратковременный лимит Telegram, вызвав `FLOOD_WAIT_3` и `FLOOD_WAIT_15`, после чего адаптивный пейсер поднял паузу до `65` мс/сообщ.
+
+### Принятое решение:
+- В `TelegramService.cs` значение `DefaultForwardPerMessageDelayMs` увеличено с `35` до `60` мс/сообщ. (`2.4` сек пост-RPC кулдаун после пачки из `40` сообщений; спад адаптивной задержки после флуда теперь также останавливается не ниже `60` мс/сообщ., потолок сохранён на `150` мс/сообщ.).
+- Решение с разнесением `DeletionQueue` после окончания `MigrationQueue` пока отложено до проверки работы с увеличенной базовой паузой.
+
+
 

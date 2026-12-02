@@ -4026,7 +4026,7 @@ namespace TGramFS.Services
         }
 
         // Изолированный планировщик для пересылки сообщений (Messages_ForwardMessages: VirtualCopy и миграция каналов).
-        private const int DefaultForwardPerMessageDelayMs = 35;
+        private const int DefaultForwardPerMessageDelayMs = 60;
         private const int MinForwardPerMessageDelayMs = 25;
         private const int MaxForwardPerMessageDelayMs = 150;
         private static readonly SemaphoreSlim _forwardPacingLock = new SemaphoreSlim(1, 1);

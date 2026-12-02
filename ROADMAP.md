@@ -1590,4 +1590,7 @@
 - [x] **8.163. Карантин сбойных узлов `pending_virtual_forwards` через `HandleLostFile` и сохранение `updated_at` при перемещении и миграции каналов (`DECISIONS_LOG #171`, `TelegramService.cs`, `NodeRepository.cs`)**:
   - В `TelegramService.ProcessVirtualForwardQueueAsync` добавлен `CleanupPermanentVirtualForwardFailure`: при `PermanentError` или недоступности каналов неперезаписанный непустой узел без `TgMessageId`/`InlineData` фиксируется в `logs/lost_files.txt` и переносится в `.Trash` через `HandleLostFile`.
   - В `NodeRepository.MoveNode`, `UpdateChildrenTrashStateRecursive` и `UpdateNodeTelegramData` убрано перезатирание `updated_at = CURRENT_TIMESTAMP`, а рекурсивное обновление `in_trash` вызывается только при переносе в/из `.Trash` для строк с `in_trash != @inTrash`.
+- [x] **8.164. Повышение базовой пост-RPC паузы пересылки `DefaultForwardPerMessageDelayMs` с `35` до `60` мс/сообщ. (`DECISIONS_LOG #172`, `TelegramService.cs`)**:
+  - В `TelegramService.cs` базовая задержка между пачками `Messages_ForwardMessages` повышена до `60` мс/сообщ. (`2.4` сек после пачки из `40` слотов) для предотвращения `FLOOD_WAIT` при пакетном копировании и миграции каналов.
+
 
