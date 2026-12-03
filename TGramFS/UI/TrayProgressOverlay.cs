@@ -183,8 +183,17 @@ namespace TGramFS.UI
         private CaptionRateNoticeState? _captionRateNotice;
         private bool _isCaptionNoticeActive = false;
 
-        private readonly System.Windows.Forms.Timer _virtualForwardCompletionTimer;
-        private VirtualForwardProgressState? _virtualForwardState;
+        private sealed class ActiveBackgroundForwardSlot
+        {
+            public BackgroundForwardOperationKind Kind { get; set; }
+            public VirtualForwardProgressState State { get; set; } = null!;
+            public DateTime CompletedExpiresAtUtc { get; set; } = DateTime.MaxValue;
+        }
+
+        private readonly Dictionary<BackgroundForwardOperationKind, ActiveBackgroundForwardSlot> _backgroundForwardSlots = new();
+        private BackgroundForwardOperationKind? _displayedBackgroundForwardKind = null;
+        private DateTime _lastBackgroundForwardRotationUtc = DateTime.MinValue;
+        private readonly System.Windows.Forms.Timer _backgroundForwardTimer;
         private static readonly CultureInfo RuNumberCulture = CultureInfo.GetCultureInfo("ru-RU");
 
         private const int BaseWidth = 396;
@@ -269,8 +278,10 @@ namespace TGramFS.UI
                         return;
                     }
 
-                    if (_virtualForwardState != null && (_virtualForwardState.IsActive || _virtualForwardCompletionTimer?.Enabled == true))
+                    if (HasAnyBackgroundForwardVisible(DateTime.UtcNow))
                     {
+                        EnsureDisplayedBackgroundForwardKind(DateTime.UtcNow);
+                        _backgroundForwardTimer?.Start();
                         Invalidate();
                         Update();
                         return;
@@ -292,7 +303,7 @@ namespace TGramFS.UI
                 _captionNoticeTimer.Stop();
                 _isCaptionNoticeActive = false;
                 _captionRateNotice = null;
-                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isRateWaitActive && _activeFloods.Count == 0 && _virtualForwardState == null && Visible)
+                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isRateWaitActive && _activeFloods.Count == 0 && !HasAnyBackgroundForwardVisible(DateTime.UtcNow) && Visible)
                 {
                     _updateTimer.Stop();
                     _hideCheckTimer.Stop();
@@ -304,33 +315,8 @@ namespace TGramFS.UI
                 }
             };
 
-            _virtualForwardCompletionTimer = new System.Windows.Forms.Timer { Interval = 2200 };
-            _virtualForwardCompletionTimer.Tick += (s, e) =>
-            {
-                _virtualForwardCompletionTimer.Stop();
-                if (_virtualForwardState is { IsCompleted: true, IsActive: false })
-                {
-                    _virtualForwardState = null;
-                }
-
-                if (!_isTransferring &&
-                    !_isCompleted &&
-                    !_isFloodRecovered &&
-                    !_isRateWaitActive &&
-                    !_isCaptionNoticeActive &&
-                    _activeFloods.Count == 0 &&
-                    _virtualForwardState == null &&
-                    Visible)
-                {
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
-                }
-                else
-                {
-                    Invalidate();
-                }
-            };
+            _backgroundForwardTimer = new System.Windows.Forms.Timer { Interval = 400 };
+            _backgroundForwardTimer.Tick += BackgroundForwardTimer_Tick;
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -423,9 +409,12 @@ namespace TGramFS.UI
                 return BackgroundTaskKind.Captions;
             }
 
-            if (_virtualForwardState != null && (_virtualForwardState.IsActive || _virtualForwardState.IsCompleted))
+            var bgForwardSlot = GetCurrentDisplayedBackgroundForwardSlot(out _, out _);
+            if (bgForwardSlot != null)
             {
-                return BackgroundTaskKind.VirtualForwards;
+                return bgForwardSlot.Kind == BackgroundForwardOperationKind.ChannelMigration
+                    ? BackgroundTaskKind.ChannelMigrations
+                    : BackgroundTaskKind.VirtualForwards;
             }
 
             return BackgroundTaskKind.Captions;
@@ -680,7 +669,7 @@ namespace TGramFS.UI
                 _rateWaitUntilUtc = DateTime.MinValue;
                 _rateWaitInitialSeconds = 0;
 
-                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isCaptionNoticeActive && _activeFloods.Count == 0 && _virtualForwardState == null && Visible)
+                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isCaptionNoticeActive && _activeFloods.Count == 0 && !HasAnyBackgroundForwardVisible(DateTime.UtcNow) && Visible)
                 {
                     _updateTimer.Stop();
                     _hideCheckTimer.Stop();
@@ -762,8 +751,8 @@ namespace TGramFS.UI
                 OnFloodCountdownExpired?.Invoke();
             }
 
-            // Не перебиваем активную передачу, завершение, паузу отправки, любой FLOOD_WAIT или активное фоновое копирование
-            if (_isTransferring || _isCompleted || _isFloodRecovered || _isRateWaitActive || _activeFloods.Count > 0 || (_virtualForwardState is { IsActive: true }))
+            // Не перебиваем активную передачу, завершение, паузу отправки, любой FLOOD_WAIT или активное фоновое копирование/перемещение
+            if (_isTransferring || _isCompleted || _isFloodRecovered || _isRateWaitActive || _activeFloods.Count > 0 || HasAnyActiveBackgroundForward())
             {
                 return;
             }
@@ -788,24 +777,98 @@ namespace TGramFS.UI
             Update();
         }
 
-        public void UpdateVirtualForwardProgress(VirtualForwardProgressState? state)
+        private bool PruneExpiredBackgroundForwardSlots(DateTime nowUtc)
         {
-            if (_syncContext != null && SynchronizationContext.Current != _syncContext)
+            if (_backgroundForwardSlots.Count == 0) return false;
+
+            var expired = _backgroundForwardSlots.Values
+                .Where(s => !s.State.IsActive && (!s.State.IsCompleted || nowUtc >= s.CompletedExpiresAtUtc))
+                .Select(s => s.Kind)
+                .ToList();
+
+            if (expired.Count == 0) return false;
+
+            foreach (var kind in expired)
             {
-                _syncContext.Post(_ => UpdateVirtualForwardProgress(state), null);
+                _backgroundForwardSlots.Remove(kind);
+                if (_displayedBackgroundForwardKind == kind)
+                {
+                    _displayedBackgroundForwardKind = null;
+                }
+            }
+            return true;
+        }
+
+        private List<ActiveBackgroundForwardSlot> GetOrderedBackgroundForwardSlots(DateTime nowUtc)
+        {
+            return _backgroundForwardSlots.Values
+                .Where(s => s.State.IsActive || (s.State.IsCompleted && nowUtc < s.CompletedExpiresAtUtc))
+                .OrderBy(s => (int)s.Kind)
+                .ToList();
+        }
+
+        private void EnsureDisplayedBackgroundForwardKind(DateTime nowUtc)
+        {
+            var ordered = GetOrderedBackgroundForwardSlots(nowUtc);
+            if (ordered.Count == 0)
+            {
+                _displayedBackgroundForwardKind = null;
                 return;
             }
 
-            var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (_displayedBackgroundForwardKind == null || !ordered.Any(s => s.Kind == _displayedBackgroundForwardKind.Value))
             {
-                OnFloodCountdownExpired?.Invoke();
+                _displayedBackgroundForwardKind = ordered[0].Kind;
+                _lastBackgroundForwardRotationUtc = nowUtc;
+            }
+        }
+
+        private ActiveBackgroundForwardSlot? GetCurrentDisplayedBackgroundForwardSlot(out int index, out int totalCount)
+        {
+            var ordered = GetOrderedBackgroundForwardSlots(DateTime.UtcNow);
+            totalCount = ordered.Count;
+            if (totalCount == 0)
+            {
+                index = 0;
+                _displayedBackgroundForwardKind = null;
+                return null;
             }
 
-            if (state == null)
+            if (_displayedBackgroundForwardKind.HasValue)
             {
-                _virtualForwardCompletionTimer.Stop();
-                _virtualForwardState = null;
+                int foundIdx = ordered.FindIndex(s => s.Kind == _displayedBackgroundForwardKind.Value);
+                if (foundIdx >= 0)
+                {
+                    index = foundIdx;
+                    return ordered[foundIdx];
+                }
+            }
+
+            _displayedBackgroundForwardKind = ordered[0].Kind;
+            index = 0;
+            return ordered[0];
+        }
+
+        private bool HasAnyBackgroundForwardVisible(DateTime nowUtc)
+        {
+            PruneExpiredBackgroundForwardSlots(nowUtc);
+            return _backgroundForwardSlots.Count > 0;
+        }
+
+        private bool HasAnyActiveBackgroundForward()
+        {
+            return _backgroundForwardSlots.Values.Any(s => s.State.IsActive);
+        }
+
+        private void BackgroundForwardTimer_Tick(object? sender, EventArgs e)
+        {
+            var now = DateTime.UtcNow;
+            PruneExpiredBackgroundForwardSlots(now);
+
+            var ordered = GetOrderedBackgroundForwardSlots(now);
+            if (ordered.Count == 0)
+            {
+                _backgroundForwardTimer.Stop();
                 if (!_isTransferring &&
                     !_isCompleted &&
                     !_isFloodRecovered &&
@@ -825,10 +888,99 @@ namespace TGramFS.UI
                 return;
             }
 
-            _virtualForwardState = state;
+            EnsureDisplayedBackgroundForwardKind(now);
+
+            if (ordered.Count > 1 && (now - _lastBackgroundForwardRotationUtc).TotalSeconds >= FloodRotationIntervalSeconds)
+            {
+                int currentIdx = _displayedBackgroundForwardKind.HasValue
+                    ? ordered.FindIndex(s => s.Kind == _displayedBackgroundForwardKind.Value)
+                    : -1;
+                int nextIdx = (currentIdx + 1) % ordered.Count;
+                _displayedBackgroundForwardKind = ordered[nextIdx].Kind;
+                _lastBackgroundForwardRotationUtc = now;
+            }
+
+            Invalidate();
+        }
+
+        public void UpdateVirtualForwardProgress(VirtualForwardProgressState? state)
+        {
+            UpdateBackgroundForwardProgress(state?.OperationKind ?? BackgroundForwardOperationKind.VirtualCopy, state);
+        }
+
+        public void UpdateChannelMigrationProgress(VirtualForwardProgressState? state)
+        {
+            UpdateBackgroundForwardProgress(BackgroundForwardOperationKind.ChannelMigration, state);
+        }
+
+        private void UpdateBackgroundForwardProgress(BackgroundForwardOperationKind kind, VirtualForwardProgressState? state)
+        {
+            if (_syncContext != null && SynchronizationContext.Current != _syncContext)
+            {
+                _syncContext.Post(_ => UpdateBackgroundForwardProgress(kind, state), null);
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            if (PruneExpiredFloodSlots(now, out _, out _))
+            {
+                OnFloodCountdownExpired?.Invoke();
+            }
+            PruneExpiredBackgroundForwardSlots(now);
+
+            if (state == null)
+            {
+                _backgroundForwardSlots.Remove(kind);
+                if (_displayedBackgroundForwardKind == kind)
+                {
+                    _displayedBackgroundForwardKind = null;
+                }
+
+                if (_backgroundForwardSlots.Count == 0)
+                {
+                    _backgroundForwardTimer.Stop();
+                    if (!_isTransferring &&
+                        !_isCompleted &&
+                        !_isFloodRecovered &&
+                        !_isRateWaitActive &&
+                        !_isCaptionNoticeActive &&
+                        _activeFloods.Count == 0 &&
+                        Visible)
+                    {
+                        _updateTimer.Stop();
+                        _hideCheckTimer.Stop();
+                        Hide();
+                    }
+                    else
+                    {
+                        Invalidate();
+                    }
+                }
+                else
+                {
+                    EnsureDisplayedBackgroundForwardKind(now);
+                    Invalidate();
+                }
+                return;
+            }
+
             if (state.IsActive)
             {
-                _virtualForwardCompletionTimer.Stop();
+                _backgroundForwardSlots[kind] = new ActiveBackgroundForwardSlot
+                {
+                    Kind = kind,
+                    State = state,
+                    CompletedExpiresAtUtc = DateTime.MaxValue
+                };
+
+                if (_displayedBackgroundForwardKind == null)
+                {
+                    _displayedBackgroundForwardKind = kind;
+                    _lastBackgroundForwardRotationUtc = now;
+                }
+
+                _backgroundForwardTimer.Start();
+
                 if (!Visible && AutoShowOverlay && !IsFullScreenAppRunning())
                 {
                     TryShowOverlay();
@@ -846,8 +998,17 @@ namespace TGramFS.UI
 
             if (state.IsCompleted)
             {
-                _virtualForwardCompletionTimer.Stop();
-                _virtualForwardCompletionTimer.Start();
+                _backgroundForwardSlots[kind] = new ActiveBackgroundForwardSlot
+                {
+                    Kind = kind,
+                    State = state,
+                    CompletedExpiresAtUtc = now.AddMilliseconds(2200)
+                };
+
+                _displayedBackgroundForwardKind = kind;
+                _lastBackgroundForwardRotationUtc = now;
+                _backgroundForwardTimer.Start();
+
                 if (!Visible && AutoShowOverlay && !IsFullScreenAppRunning())
                 {
                     TryShowOverlay();
@@ -1324,8 +1485,10 @@ namespace TGramFS.UI
                 return;
             }
 
-            if (_virtualForwardState != null && (_virtualForwardState.IsActive || _virtualForwardCompletionTimer.Enabled))
+            if (HasAnyBackgroundForwardVisible(now))
             {
+                EnsureDisplayedBackgroundForwardKind(now);
+                _backgroundForwardTimer.Start();
                 Invalidate();
                 Update();
                 return;
@@ -1459,8 +1622,10 @@ namespace TGramFS.UI
                         return;
                     }
 
-                    if (_virtualForwardState != null && (_virtualForwardState.IsActive || _virtualForwardCompletionTimer.Enabled))
+                    if (HasAnyBackgroundForwardVisible(now))
                     {
+                        EnsureDisplayedBackgroundForwardKind(now);
+                        _backgroundForwardTimer.Start();
                         Invalidate();
                         Update();
                         return;
@@ -1502,12 +1667,15 @@ namespace TGramFS.UI
                                           _isCaptionNoticeActive &&
                                           _captionRateNotice != null &&
                                           !isForegroundTransferActive;
-            bool isVirtualForwardVisible = !isForegroundTransferActive &&
-                                           !isFloodBannerVisible &&
-                                           !isRateWaitVisible &&
-                                           !isCaptionNoticeVisible &&
-                                           _virtualForwardState != null &&
-                                           (_virtualForwardState.IsActive || _virtualForwardState.IsCompleted);
+            int bgSlotIndex = 0;
+            int bgTotalCount = 0;
+            bool suppressBackgroundForward = isForegroundTransferActive || isFloodBannerVisible || isRateWaitVisible || isCaptionNoticeVisible;
+            var activeBgForwardSlot = !suppressBackgroundForward
+                ? GetCurrentDisplayedBackgroundForwardSlot(out bgSlotIndex, out bgTotalCount)
+                : null;
+            var activeBgForwardState = activeBgForwardSlot?.State;
+            bool isVirtualForwardVisible = activeBgForwardState != null;
+            bool isChannelMigrationBanner = activeBgForwardState?.OperationKind == BackgroundForwardOperationKind.ChannelMigration;
             bool isUploadRateWarningActive = !isFloodBannerVisible &&
                                              !isCaptionNoticeVisible &&
                                              !isVirtualForwardVisible &&
@@ -1527,11 +1695,11 @@ namespace TGramFS.UI
                     ? Color.FromArgb(239, 68, 68)  // Red 500
                     : Color.FromArgb(245, 158, 11); // Amber 500
             }
-            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && _virtualForwardState is { IsCompleted: false, DelayMs: > 0 }))
+            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false, DelayMs: > 0 }))
             {
                 borderColor = Color.FromArgb(245, 158, 11); // Amber 500
             }
-            else if (_isFloodRecovered || (isVirtualForwardVisible && _virtualForwardState is { IsCompleted: true }))
+            else if (_isFloodRecovered || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: true }))
             {
                 borderColor = Color.FromArgb(34, 197, 94); // Green 500
             }
@@ -1562,11 +1730,11 @@ namespace TGramFS.UI
                     ? Color.FromArgb(252, 165, 165) // Red 300
                     : Color.FromArgb(252, 211, 77); // Amber 300
             }
-            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && _virtualForwardState is { IsCompleted: false, DelayMs: > 0 }))
+            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false, DelayMs: > 0 }))
             {
                 headerColor = Color.FromArgb(252, 211, 77); // Amber 300
             }
-            else if (_isFloodRecovered || (isVirtualForwardVisible && _virtualForwardState is { IsCompleted: true }))
+            else if (_isFloodRecovered || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: true }))
             {
                 headerColor = Color.FromArgb(74, 222, 128); // Green 400
             }
@@ -1611,19 +1779,25 @@ namespace TGramFS.UI
                 {
                     header = $"ПОДПИСИ • ЗАМЕДЛЕНИЕ ({_captionRateNotice.RequestsInLastHour}/{_captionRateNotice.HourlyLimit})";
                 }
-                else if (isVirtualForwardVisible && _virtualForwardState != null)
+                else if (isVirtualForwardVisible && activeBgForwardState != null)
                 {
-                    if (_virtualForwardState.IsCompleted)
+                    string opTitle = isChannelMigrationBanner ? "ФОНОВОЕ ПЕРЕМЕЩЕНИЕ" : "ФОНОВОЕ КОПИРОВАНИЕ";
+                    if (activeBgForwardState.IsCompleted)
                     {
-                        header = "ФОНОВОЕ КОПИРОВАНИЕ ЗАВЕРШЕНО";
+                        header = $"{opTitle} ЗАВЕРШЕНО";
                     }
-                    else if (_virtualForwardState.DelayMs > 0)
+                    else if (activeBgForwardState.DelayMs > 0)
                     {
-                        header = $"ФОНОВОЕ КОПИРОВАНИЕ • ЗАМЕДЛЕНИЕ ({_virtualForwardState.HourlyRequestsCount}/{_virtualForwardState.HourlyLimit})";
+                        header = $"{opTitle} • ЗАМЕДЛЕНИЕ ({activeBgForwardState.HourlyRequestsCount}/{activeBgForwardState.HourlyLimit})";
                     }
                     else
                     {
-                        header = "ФОНОВОЕ КОПИРОВАНИЕ В TELEGRAM";
+                        header = $"{opTitle} В TELEGRAM";
+                    }
+
+                    if (bgTotalCount > 1)
+                    {
+                        header = $"{header} ({bgSlotIndex + 1}/{bgTotalCount})";
                     }
                 }
                 else if (_isFloodRecovered)
@@ -1700,21 +1874,39 @@ namespace TGramFS.UI
                         ? $"В очереди подписей: {_captionRateNotice.PendingQueueCount} шт."
                         : "Фоновое обновление подписей";
                 }
-                else if (isVirtualForwardVisible && _virtualForwardState != null)
+                else if (isVirtualForwardVisible && activeBgForwardState != null)
                 {
-                    string doneStr = _virtualForwardState.CompletedCount.ToString("N0", RuNumberCulture);
-                    string totalStr = Math.Max(_virtualForwardState.TotalCount, _virtualForwardState.CompletedCount).ToString("N0", RuNumberCulture);
-                    if (_virtualForwardState.IsCompleted)
+                    string doneStr = activeBgForwardState.CompletedCount.ToString("N0", RuNumberCulture);
+                    string totalStr = Math.Max(activeBgForwardState.TotalCount, activeBgForwardState.CompletedCount).ToString("N0", RuNumberCulture);
+                    if (activeBgForwardState.IsCompleted)
                     {
-                        displayName = !string.IsNullOrWhiteSpace(_virtualForwardState.TargetFolderName)
-                            ? $"Папка «{_virtualForwardState.TargetFolderName}» ({totalStr})"
-                            : $"Скопировано файлов: {totalStr}";
+                        if (isChannelMigrationBanner)
+                        {
+                            displayName = !string.IsNullOrWhiteSpace(activeBgForwardState.TargetFolderName)
+                                ? $"Папка «{activeBgForwardState.TargetFolderName}» ({totalStr})"
+                                : $"Перемещено файлов: {totalStr}";
+                        }
+                        else
+                        {
+                            displayName = !string.IsNullOrWhiteSpace(activeBgForwardState.TargetFolderName)
+                                ? $"Папка «{activeBgForwardState.TargetFolderName}» ({totalStr})"
+                                : $"Скопировано файлов: {totalStr}";
+                        }
                     }
                     else
                     {
-                        displayName = !string.IsNullOrWhiteSpace(_virtualForwardState.TargetFolderName)
-                            ? $"Фоновое копирование в папку «{_virtualForwardState.TargetFolderName}» ({doneStr} / {totalStr})"
-                            : $"Фоновое копирование ({doneStr} / {totalStr})";
+                        if (isChannelMigrationBanner)
+                        {
+                            displayName = !string.IsNullOrWhiteSpace(activeBgForwardState.TargetFolderName)
+                                ? $"Перемещение в папку «{activeBgForwardState.TargetFolderName}» ({doneStr} / {totalStr})"
+                                : $"Фоновое перемещение ({doneStr} / {totalStr})";
+                        }
+                        else
+                        {
+                            displayName = !string.IsNullOrWhiteSpace(activeBgForwardState.TargetFolderName)
+                                ? $"Фоновое копирование в папку «{activeBgForwardState.TargetFolderName}» ({doneStr} / {totalStr})"
+                                : $"Фоновое копирование ({doneStr} / {totalStr})";
+                        }
                     }
                 }
                 else
@@ -1735,7 +1927,7 @@ namespace TGramFS.UI
                 var textSize = g.MeasureString(displayName, nameFont, PointF.Empty, StringFormat.GenericTypographic);
                 float textWidth = textSize.Width;
 
-                if (textWidth <= availableWidth || _isCompleted || (isVirtualForwardVisible && _virtualForwardState is { IsCompleted: true }))
+                if (textWidth <= availableWidth || _isCompleted || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: true }))
                 {
                     // Текст полностью помещается либо передача завершена — отрисовываем статично (с аккуратным многоточием при переполнении на финише)
                     float nameHeight = nameFont.GetHeight(g) + ScalePxF(4f, dpiScale);
@@ -1817,15 +2009,15 @@ namespace TGramFS.UI
                 int limit = Math.Max(1, _captionRateNotice.HourlyLimit);
                 percent = (int)Math.Clamp(Math.Round((_captionRateNotice.RequestsInLastHour * 100.0) / limit), 1, 100);
             }
-            else if (isVirtualForwardVisible && _virtualForwardState != null)
+            else if (isVirtualForwardVisible && activeBgForwardState != null)
             {
-                if (_virtualForwardState.IsCompleted)
+                if (activeBgForwardState.IsCompleted)
                 {
                     percent = 100;
                 }
-                else if (_virtualForwardState.TotalCount > 0)
+                else if (activeBgForwardState.TotalCount > 0)
                 {
-                    percent = (int)Math.Clamp((_virtualForwardState.CompletedCount * 100L) / _virtualForwardState.TotalCount, 1, 100);
+                    percent = (int)Math.Clamp((activeBgForwardState.CompletedCount * 100L) / activeBgForwardState.TotalCount, 1, 100);
                 }
                 else
                 {
@@ -1878,6 +2070,29 @@ namespace TGramFS.UI
                     {
                         startColor = Color.FromArgb(245, 158, 11); // Amber 500
                         endColor = Color.FromArgb(250, 204, 21);   // Yellow 400
+                    }
+                    else if (isVirtualForwardVisible && activeBgForwardState != null)
+                    {
+                        if (activeBgForwardState.IsCompleted)
+                        {
+                            startColor = Color.FromArgb(34, 197, 94);  // Green 500
+                            endColor = Color.FromArgb(74, 222, 128);   // Green 400
+                        }
+                        else if (activeBgForwardState.DelayMs > 0)
+                        {
+                            startColor = Color.FromArgb(245, 158, 11); // Amber 500
+                            endColor = Color.FromArgb(250, 204, 21);   // Yellow 400
+                        }
+                        else if (isChannelMigrationBanner)
+                        {
+                            startColor = Color.FromArgb(14, 165, 233); // Sky 500
+                            endColor = Color.FromArgb(99, 102, 241);   // Indigo 500
+                        }
+                        else
+                        {
+                            startColor = Color.FromArgb(34, 197, 94);  // Green Emerald 500
+                            endColor = Color.FromArgb(56, 189, 248);   // Sky 400
+                        }
                     }
                     else if (_isMetadata)
                     {
@@ -1953,20 +2168,22 @@ namespace TGramFS.UI
                     }
                     stats = $"Пауза {delaySec:0.#} сек между подписями{decayPart}";
                 }
-                else if (isVirtualForwardVisible && _virtualForwardState != null)
+                else if (isVirtualForwardVisible && activeBgForwardState != null)
                 {
-                    if (_virtualForwardState.IsCompleted)
+                    if (activeBgForwardState.IsCompleted)
                     {
-                        stats = $"Все файлы сохранены в Telegram ({_virtualForwardState.CompletedCount.ToString("N0", RuNumberCulture)} шт.) ✔";
+                        stats = isChannelMigrationBanner
+                            ? $"Все файлы перенесены в Telegram ({activeBgForwardState.CompletedCount.ToString("N0", RuNumberCulture)} шт.) ✔"
+                            : $"Все файлы сохранены в Telegram ({activeBgForwardState.CompletedCount.ToString("N0", RuNumberCulture)} шт.) ✔";
                     }
                     else
                     {
-                        int totalSafe = Math.Max(_virtualForwardState.TotalCount, _virtualForwardState.CompletedCount);
-                        int remCount = Math.Max(0, totalSafe - _virtualForwardState.CompletedCount);
+                        int totalSafe = Math.Max(activeBgForwardState.TotalCount, activeBgForwardState.CompletedCount);
+                        int remCount = Math.Max(0, totalSafe - activeBgForwardState.CompletedCount);
                         string remStr = remCount.ToString("N0", RuNumberCulture);
-                        if (_virtualForwardState.DelayMs > 0)
+                        if (activeBgForwardState.DelayMs > 0)
                         {
-                            double delaySec = _virtualForwardState.DelayMs / 1000.0;
+                            double delaySec = activeBgForwardState.DelayMs / 1000.0;
                             stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {delaySec:0.#} сек";
                         }
                         else
@@ -2093,7 +2310,7 @@ namespace TGramFS.UI
                 _completionTimer.Dispose();
                 _floodCountdownTimer.Dispose();
                 _captionNoticeTimer.Dispose();
-                _virtualForwardCompletionTimer.Dispose();
+                _backgroundForwardTimer.Dispose();
             }
             base.Dispose(disposing);
         }

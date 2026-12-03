@@ -1610,5 +1610,12 @@
 - [x] **8.170. Фикс сброса буфера `AppLogger` при `AutoFlush = false`, троттлинг `<= 4 096` байт и `Debug`-ветки в `DownloadSingleDocumentSliceAsync` (`DECISIONS_LOG #178`, `AppLogger.cs`, `TelegramService.cs`)**:
   - В `AppLogger.ProcessQueueAsync` удалено обращение к `_channel.Reader.Count` (выбрасывавшее `NotSupportedException` при `SingleReader = true`), внедрена пачечная выборка через `TryRead` (до `64` строк или до `Warn`/`Error`) с обязательным `FlushAsync()` по окончании пачки/опустошении очереди.
   - В `TelegramService.TryAcquireRamInfoLog` порог троттлинга расширен до `<= 4 096` байт (`bytesSent > 4096`), а в `DownloadSingleDocumentSliceAsync` добавлены ветки `else if (AppLogger.EnableDebug)`.
-
+- [x] **8.171. Плашка прогресса в трее для фонового перемещения между каналами и поочерёдная ротация с копированием (`DECISIONS_LOG #179`, `NodeRepository.cs`, `TelegramService.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`, `BackgroundTasksForm.cs`)**:
+  - В `NodeRepository.cs` добавлены `ResetStuckChannelMigrationsToPending`, `GetPendingChannelMigrationsCount` и `GetPendingChannelMigrationsSummary` (с разрешением имени целевой папки, включая `Корень диска`).
+  - В `TelegramService.cs` добавлены `BackgroundForwardOperationKind`, событие `OnChannelMigrationProgressChanged`, метод `GetCurrentChannelMigrationProgress()`, скользящий дебаунс (`250 мс` / потолок `800 мс`) и эмит прогресса в `ProcessChannelMigrationsAsync`.
+  - В `TrayProgressOverlay.cs` добавлена поддержка слота `ChannelMigration` (`ФОНОВОЕ ПЕРЕМЕЩЕНИЕ В TELEGRAM`, `Перемещение в папку «...» (X / Y)`, градиент `Sky -> Indigo`, переход по клику на `BackgroundTaskKind.ChannelMigrations`) и циклическая ротация каждые `5` секунд с индикатором `(1/2)` при одновременной работе копирования и перемещения.
+  - В `TrayContext.cs` подключены `OnChannelMigrationProgressChanged` и восстановление активной миграции при старте; в `BackgroundTasksForm.cs` исправлена проверка `FloodWaitScope.Forward` и отображение `Замедлено` (`ForwardDelayMs`) для `ChannelMigrations`.
+- [x] **8.172. Короткое скользящее окно пересылки (`180` сообщ. / `35` сек) и возврат базовой паузы `60` мс/сообщ. (`DECISIONS_LOG #180`, `TelegramService.cs`)**:
+  - В `HourlyRateWindow` добавлен `GetSubWindowWaitMs`, а в `WaitForForwardPreventivePacingAsync` — превентивная защита короткого скользящего окна (`180` сообщений за `35` сек поверх существующего `_forwardHourlyWindow` с логом `[Forward Short Window]`) без двойного сна при активном часовом замедлении.
+  - `DefaultForwardPerMessageDelayMs` возвращён к `60` мс/сообщ. для быстрого прохождения операций до `180` файлов без burst-флуда на длинных очередях.
 

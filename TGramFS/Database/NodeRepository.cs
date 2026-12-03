@@ -3269,6 +3269,62 @@ namespace TGramFS.Database
             }
         }
 
+        public void ResetStuckChannelMigrationsToPending()
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE pending_channel_migrations SET status = 'pending', updated_at = CURRENT_TIMESTAMP WHERE status != 'pending';";
+            command.ExecuteNonQuery();
+        }
+
+        public int GetPendingChannelMigrationsCount()
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM pending_channel_migrations WHERE status = 'pending';";
+            object? res = command.ExecuteScalar();
+            return res != null && res != DBNull.Value ? Convert.ToInt32(res) : 0;
+        }
+
+        public (int Count, string? FirstFolderName) GetPendingChannelMigrationsSummary()
+        {
+            using var connection = _dbManager.GetConnection();
+            int count = 0;
+            using (var countCmd = connection.CreateCommand())
+            {
+                countCmd.CommandText = "SELECT COUNT(*) FROM pending_channel_migrations WHERE status = 'pending';";
+                object? res = countCmd.ExecuteScalar();
+                count = res != null && res != DBNull.Value ? Convert.ToInt32(res) : 0;
+            }
+            if (count <= 0) return (0, null);
+
+            string? folderName = null;
+            using (var nameCmd = connection.CreateCommand())
+            {
+                nameCmd.CommandText = @"
+                    SELECT p.id, p.parent_id, p.name
+                    FROM pending_channel_migrations m
+                    JOIN nodes f ON m.node_id = f.id
+                    LEFT JOIN nodes p ON f.parent_id = p.id
+                    WHERE m.status = 'pending' AND f.in_trash = 0
+                    ORDER BY m.id ASC
+                    LIMIT 1;
+                ";
+                using var reader = nameCmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    int? pId = reader.IsDBNull(0) ? null : reader.GetInt32(0);
+                    int? pParentId = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+                    string pName = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                    folderName = (!pId.HasValue || pId.Value <= 1 || !pParentId.HasValue || pName == "/")
+                        ? "Корень диска"
+                        : pName;
+                }
+            }
+
+            return (count, folderName);
+        }
+
         #endregion
 
         #region Background Virtual Forward Queue

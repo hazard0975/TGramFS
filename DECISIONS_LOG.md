@@ -5119,4 +5119,38 @@ _telegramService.UpdateSettings(_settings);
    - В `TryAcquireRamInfoLog` порог `bytesSent >= 4096` изменён на `bytesSent > 4096`.
    - В обе RAM-ветки `DownloadSingleDocumentSliceAsync` добавлено `else if (AppLogger.EnableDebug)` для полной побайтной трассировки при включённом режиме отладки.
 
+---
+
+## 179. Плашка прогресса в `TrayProgressOverlay` для фонового перемещения между каналами и ротация с копированием (`NodeRepository.cs`, `TelegramService.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`, `BackgroundTasksForm.cs`)
+
+### Контекст и первопричина:
+1. Для фонового виртуального копирования (`pending_virtual_forwards` / `ProcessVirtualForwardQueueAsync`) в `TrayProgressOverlay` уже отображался живой прогресс (`ФОНОВОЕ КОПИРОВАНИЕ В TELEGRAM`), тогда как для фонового перемещения файлов между каналами (`pending_channel_migrations` / `ProcessChannelMigrationsAsync`) события прогресса и плашка в трее отсутствовали.
+2. В `ProcessChannelMigrationsAsync` отсутствовал скользящий дебаунс (как в `ProcessVirtualForwardQueueAsync`), из-за чего при перетаскивании группы отдельных файлов Проводником первый файл уходил отдельным RPC до попадания всей группы в SQLite.
+3. В `BackgroundTasksForm.GetTaskSummaryPresentation` для `ChannelMigrations` проверялся `FloodWaitScope.Background` вместо `FloodWaitScope.Forward`, хотя миграция работает через `ForwardBatchSlotsWithBisectAsync`.
+
+### Принятое решение:
+1. **Сводка и подсчёт миграций (`NodeRepository.cs`)**:
+   - Добавлены `ResetStuckChannelMigrationsToPending`, `GetPendingChannelMigrationsCount` и `GetPendingChannelMigrationsSummary` для определения количества задач и имени целевой папки (или `Корень диска`).
+2. **Событие прогресса и дебаунс (`TelegramService.cs`)**:
+   - В `VirtualForwardProgressState` добавлено поле `OperationKind` (`VirtualCopy` / `ChannelMigration`).
+   - Добавлены событие `OnChannelMigrationProgressChanged`, метод `GetCurrentChannelMigrationProgress()` и скользящий дебаунс (`250 мс` / потолок `800 мс`) в `ProcessChannelMigrationsAsync` с эмитом активного и финального прогресса.
+3. **Отображение и 5-секундная ротация (`TrayProgressOverlay.cs`, `TrayContext.cs`)**:
+   - Одиночное поле `_virtualForwardState` заменено словарём слотов `_backgroundForwardSlots` по `BackgroundForwardOperationKind` и общим таймером `_backgroundForwardTimer`.
+   - При одновременной активности копирования и перемещения плашки чередуются каждые `5` секунд с индикатором `(1/2)` (по аналогии со слотами `FLOOD_WAIT`); клик по плашке перемещения открывает «Фоновые задачи» на категории `ChannelMigrations`.
+4. **Согласованность лимитов (`BackgroundTasksForm.cs`)**:
+   - Для `BackgroundTaskKind.ChannelMigrations` исправлен фильтр флуда на `FloodWaitScope.Forward` и добавлено отображение превентивного замедления `ForwardDelayMs`.
+
+---
+
+## 180. Короткое скользящее окно пересылки (`180` сообщ. / `35` сек) и возврат базовой паузы `60` мс/сообщ. (`TelegramService.cs`)
+
+### Контекст и первопричина (по результатам тестов от `2026-12-03`):
+1. При `DefaultForwardPerMessageDelayMs = 80` мс/сообщ. и полностью отложенной `DeletionQueue` (которая в конце прогона на `231` и `1000` файлов сработала чисто пачками по `100` без вмешательства в пересылку) на «холодном» часовом окне миграция `231` файла всё равно словила `FLOOD_WAIT_11` на отметке `21.6` сек (`21.6 + 11 = 32.6` сек — аналогично тесту на `60` мс/ф, где было `16.1 + 16 = 32.1` сек).
+2. Это подтвердило реальный кратковременный лимит Telegram для `Messages_ForwardMessages`: около `200` пересланных сообщений за `~32–33` секунды.
+3. Простой подъём `DefaultForwardPerMessageDelayMs` до `140+` мс замедлил бы и небольшие папки (`50–150` файлов), а при тесте `1000` файлов флуда не было лишь потому, что часовой превентивный пейсер сработал после предварительного копирования (`1313/1600`) и вставил паузы `9–25` сек между пачками.
+
+### Принятое решение:
+- В `HourlyRateWindow` добавлен метод `GetSubWindowWaitMs(nowUtc, subWindow, maxCount, incomingCount, out currentInSubWindow)`, вычисляющий точное время до освобождения нужного числа слотов в коротком скользящем под-окне без дублирования очередей меток.
+- В `WaitForForwardPreventivePacingAsync` после проверки/ожидания часовой квоты добавлено превентивное ожидание по короткому скользящему окну (`ForwardShortWindowSeconds = 35`, `ForwardShortWindowMaxMessages = 180`) с логированием `[Forward Short Window]`. Если часовой пейсер уже отработал задержку, короткое окно пересчитывается по актуальному `DateTime.UtcNow` и не даёт двойного ожидания.
+- Базовая пост-RPC задержка `DefaultForwardPerMessageDelayMs` возвращена с `80` к `60` мс/сообщ. (`2.4` сек после пачки из `40` слотов): папки до `180` файлов пересылаются быстро, а более крупные потоки автоматически выдерживают безопасный ритм в пределах `180` сообщений / `35` сек без `FLOOD_WAIT`.
 

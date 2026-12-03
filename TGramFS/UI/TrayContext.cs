@@ -195,6 +195,11 @@ namespace TGramFS.UI
                 _progressOverlay.UpdateVirtualForwardProgress(virtualForwardState);
             };
 
+            _telegramService.OnChannelMigrationProgressChanged += (migrationState) =>
+            {
+                _progressOverlay.UpdateChannelMigrationProgress(migrationState);
+            };
+
             foreach (var activeFlood in _telegramService.GetActiveFloodBannerStates())
             {
                 int remainingSec = Math.Max(1, activeFlood.RemainingSeconds);
@@ -211,6 +216,12 @@ namespace TGramFS.UI
             if (initialVirtualForward != null)
             {
                 _progressOverlay.UpdateVirtualForwardProgress(initialVirtualForward);
+            }
+
+            var initialChannelMigration = _telegramService.GetCurrentChannelMigrationProgress();
+            if (initialChannelMigration != null)
+            {
+                _progressOverlay.UpdateChannelMigrationProgress(initialChannelMigration);
             }
         }
 

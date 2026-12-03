@@ -1065,7 +1065,7 @@ namespace TGramFS.UI
                 {
                     stateLine += $" • задержка лимита {snap.WriteDelayMs / 1000.0:F1} сек/запрос";
                 }
-                else if (kind == BackgroundTaskKind.VirtualForwards && snap.ForwardDelayMs > 0 && !isPaused)
+                else if ((kind == BackgroundTaskKind.VirtualForwards || kind == BackgroundTaskKind.ChannelMigrations) && snap.ForwardDelayMs > 0 && !isPaused)
                 {
                     stateLine += $" • замедление пересылки {snap.ForwardDelayMs / 1000.0:F1} сек";
                 }
@@ -1111,10 +1111,10 @@ namespace TGramFS.UI
                 }
                 case BackgroundTaskKind.ChannelMigrations:
                 {
-                    var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Background);
+                    var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Forward);
                     if (snap.IsChannelMigrationsPaused) return (snap.ChannelMigrationsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null && snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", Color.FromArgb(190, 115, 0));
-                    if (snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, "Активно", UITheme.TextMain);
+                    if (flood != null && snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                    if (snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, snap.ForwardDelayMs > 0 ? "Замедлено" : "Активно", snap.ForwardDelayMs > 0 ? Color.FromArgb(190, 115, 0) : UITheme.TextMain);
                     return (0, "Пусто", UITheme.TextMuted);
                 }
                 case BackgroundTaskKind.Uploads:

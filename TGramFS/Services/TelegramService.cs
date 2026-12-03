@@ -65,8 +65,15 @@ namespace TGramFS.Services
         public int? SecondsUntilWindowDecay { get; init; }
     }
 
+    public enum BackgroundForwardOperationKind
+    {
+        VirtualCopy = 0,
+        ChannelMigration = 1
+    }
+
     public sealed class VirtualForwardProgressState
     {
+        public BackgroundForwardOperationKind OperationKind { get; init; } = BackgroundForwardOperationKind.VirtualCopy;
         public bool IsActive { get; init; }
         public bool IsCompleted { get; init; }
         public int CompletedCount { get; init; }
@@ -785,6 +792,11 @@ namespace TGramFS.Services
         /// </summary>
         public event Action<VirtualForwardProgressState?>? OnVirtualForwardProgressChanged;
 
+        /// <summary>
+        /// Событие прогресса фонового перемещения / миграции файлов между каналами (pending_channel_migrations).
+        /// </summary>
+        public event Action<VirtualForwardProgressState?>? OnChannelMigrationProgressChanged;
+
         private CancellationTokenSource? _reconnectWaitCts;
         private readonly object _reconnectWaitLock = new();
         private DateTime _lastSuccessfulTrafficTime = DateTime.MinValue;
@@ -1014,6 +1026,9 @@ namespace TGramFS.Services
 
         private System.Threading.CancellationTokenSource? _migrationQueueCts;
         private readonly SemaphoreSlim _migrationSignal = new SemaphoreSlim(0, int.MaxValue);
+        private long _lastMigrationSignalTicks = 0;
+        private VirtualForwardProgressState? _latestChannelMigrationProgress;
+        private readonly object _channelMigrationProgressLock = new();
         private volatile bool _isChannelMigrationActive = false;
         private System.Threading.CancellationTokenSource? _virtualForwardQueueCts;
         private readonly SemaphoreSlim _virtualForwardSignal = new SemaphoreSlim(0, int.MaxValue);
@@ -1069,6 +1084,7 @@ namespace TGramFS.Services
         {
             try
             {
+                Volatile.Write(ref _lastMigrationSignalTicks, DateTime.UtcNow.Ticks);
                 if (_migrationSignal.CurrentCount == 0)
                 {
                     _migrationSignal.Release();
@@ -1139,6 +1155,55 @@ namespace TGramFS.Services
                 _latestVirtualForwardProgress = (state != null && state.IsActive) ? state : null;
             }
             OnVirtualForwardProgressChanged?.Invoke(state);
+        }
+
+        public VirtualForwardProgressState? GetCurrentChannelMigrationProgress()
+        {
+            lock (_channelMigrationProgressLock)
+            {
+                if (_latestChannelMigrationProgress != null && _latestChannelMigrationProgress.IsActive)
+                {
+                    return _latestChannelMigrationProgress;
+                }
+            }
+
+            if (_repository != null)
+            {
+                try
+                {
+                    var (pendingCount, firstFolder) = _repository.GetPendingChannelMigrationsSummary();
+                    if (pendingCount > 0)
+                    {
+                        var now = DateTime.UtcNow;
+                        int hourlyCount = _forwardHourlyWindow.GetStats(now, out _);
+                        int delayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        return new VirtualForwardProgressState
+                        {
+                            OperationKind = BackgroundForwardOperationKind.ChannelMigration,
+                            IsActive = true,
+                            IsCompleted = false,
+                            CompletedCount = 0,
+                            TotalCount = pendingCount,
+                            TargetFolderName = firstFolder ?? string.Empty,
+                            HourlyRequestsCount = hourlyCount,
+                            HourlyLimit = ForwardHourlyRateReferenceLimit,
+                            DelayMs = delayMs
+                        };
+                    }
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
+        private void NotifyChannelMigrationProgress(VirtualForwardProgressState? state)
+        {
+            lock (_channelMigrationProgressLock)
+            {
+                _latestChannelMigrationProgress = (state != null && state.IsActive) ? state : null;
+            }
+            OnChannelMigrationProgressChanged?.Invoke(state);
         }
 
         /// <summary>
@@ -2176,6 +2241,15 @@ namespace TGramFS.Services
 
         private async Task ProcessChannelMigrationsAsync(System.Threading.CancellationToken token)
         {
+            try
+            {
+                _repository?.ResetStuckChannelMigrationsToPending();
+            }
+            catch { }
+
+            int sessionCompleted = 0;
+            string activeFolderName = string.Empty;
+
             while (!token.IsCancellationRequested)
             {
                 try
@@ -2185,6 +2259,31 @@ namespace TGramFS.Services
                 catch (OperationCanceledException)
                 {
                     break;
+                }
+
+                // Короткий скользящий дебаунс (250 мс от последнего сигнала, потолок 800 мс),
+                // чтобы Проводник успел положить группу перемещаемых файлов в SQLite до первого пакетного RPC
+                DateTime debounceStartUtc = DateTime.UtcNow;
+                while (!token.IsCancellationRequested)
+                {
+                    long lastTicks = Volatile.Read(ref _lastMigrationSignalTicks);
+                    DateTime lastSignalUtc = lastTicks > 0 ? new DateTime(lastTicks, DateTimeKind.Utc) : debounceStartUtc;
+                    double msSinceLastSignal = (DateTime.UtcNow - lastSignalUtc).TotalMilliseconds;
+                    double totalWaitedMs = (DateTime.UtcNow - debounceStartUtc).TotalMilliseconds;
+                    if (msSinceLastSignal >= 250 || totalWaitedMs >= 800)
+                    {
+                        break;
+                    }
+
+                    int sleepMs = (int)Math.Clamp(250 - msSinceLastSignal, 50, 250);
+                    try
+                    {
+                        await Task.Delay(sleepMs, token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
                 }
 
                 try
@@ -2221,6 +2320,30 @@ namespace TGramFS.Services
                         if (batch.Count == 0)
                         {
                             _isChannelMigrationActive = false;
+                            if (sessionCompleted > 0)
+                            {
+                                var finalNow = DateTime.UtcNow;
+                                int finalHourly = _forwardHourlyWindow.GetStats(finalNow, out _);
+                                NotifyChannelMigrationProgress(new VirtualForwardProgressState
+                                {
+                                    OperationKind = BackgroundForwardOperationKind.ChannelMigration,
+                                    IsActive = false,
+                                    IsCompleted = true,
+                                    CompletedCount = sessionCompleted,
+                                    TotalCount = sessionCompleted,
+                                    TargetFolderName = activeFolderName,
+                                    HourlyRequestsCount = finalHourly,
+                                    HourlyLimit = ForwardHourlyRateReferenceLimit,
+                                    DelayMs = 0
+                                });
+                                sessionCompleted = 0;
+                                activeFolderName = string.Empty;
+                            }
+                            else
+                            {
+                                NotifyChannelMigrationProgress(null);
+                            }
+
                             TriggerDeletionQueueProcessing();
                             TriggerCaptionQueueProcessing();
                             break;
@@ -2228,6 +2351,52 @@ namespace TGramFS.Services
 
                         _isChannelMigrationActive = true;
                         AppLogger.Info("TelegramService", $"[MigrationQueue] Фоновая пакетная обработка {batch.Count} файлов миграции каналов...");
+
+                        try
+                        {
+                            foreach (var sampleItem in batch)
+                            {
+                                var sampleNode = _repository.GetNodeById(sampleItem.NodeId);
+                                if (sampleNode != null && !sampleNode.InTrash)
+                                {
+                                    var parentNode = sampleNode.ParentId.HasValue && sampleNode.ParentId.Value > 1
+                                        ? _repository.GetNodeById(sampleNode.ParentId.Value)
+                                        : null;
+                                    string resolvedFolder = (parentNode == null || !parentNode.ParentId.HasValue || parentNode.Name == "/")
+                                        ? "Корень диска"
+                                        : parentNode.Name;
+                                    if (!string.IsNullOrWhiteSpace(resolvedFolder))
+                                    {
+                                        activeFolderName = resolvedFolder;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+
+                        void EmitActiveMigrationProgress()
+                        {
+                            var nowUtc = DateTime.UtcNow;
+                            int hourlyCount = _forwardHourlyWindow.GetStats(nowUtc, out _);
+                            int preventiveDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                            int remNow = _repository?.GetPendingChannelMigrationsCount() ?? 0;
+                            int totalNow = Math.Max(sessionCompleted + remNow, sessionCompleted + 1);
+                            NotifyChannelMigrationProgress(new VirtualForwardProgressState
+                            {
+                                OperationKind = BackgroundForwardOperationKind.ChannelMigration,
+                                IsActive = true,
+                                IsCompleted = false,
+                                CompletedCount = sessionCompleted,
+                                TotalCount = totalNow,
+                                TargetFolderName = activeFolderName,
+                                HourlyRequestsCount = hourlyCount,
+                                HourlyLimit = ForwardHourlyRateReferenceLimit,
+                                DelayMs = preventiveDelayMs
+                            });
+                        }
+
+                        EmitActiveMigrationProgress();
 
                     bool hitFloodWait = false;
                     bool hitNetworkFailure = false;
@@ -2278,7 +2447,9 @@ namespace TGramFS.Services
                             foreach (var entry in validEntries)
                             {
                                 _repository.DeleteChannelMigration(entry.Item.Id);
+                                sessionCompleted++;
                             }
+                            EmitActiveMigrationProgress();
                             continue;
                         }
                         catch (Exception peerEx)
@@ -2294,7 +2465,9 @@ namespace TGramFS.Services
                             foreach (var entry in validEntries)
                             {
                                 _repository.DeleteChannelMigration(entry.Item.Id);
+                                sessionCompleted++;
                             }
+                            EmitActiveMigrationProgress();
                             continue;
                         }
 
@@ -2379,6 +2552,7 @@ namespace TGramFS.Services
                                     }
                                     _repository.DeleteChannelMigration(entry.Item.Id);
                                     finalizedEntries.Add(idx);
+                                    sessionCompleted++;
                                     continue;
                                 }
 
@@ -2435,6 +2609,7 @@ namespace TGramFS.Services
 
                                     _repository.DeleteChannelMigration(entry.Item.Id);
                                     finalizedEntries.Add(idx);
+                                    sessionCompleted++;
                                     AppLogger.Info("TelegramService", $"[MigrationQueue] Файл '{entry.File.Name}' перенесен: старый msg #{oldMessageId} -> новый msg #{newMsgId} (канал ID {dstChId}).");
                                     continue;
                                 }
@@ -2460,6 +2635,8 @@ namespace TGramFS.Services
                             {
                                 _repository.EnqueuePendingMessageDeletions(newOrphansToDelete);
                             }
+
+                            EmitActiveMigrationProgress();
                         }
 
                         foreach (var rpcBatch in rpcBatches)
@@ -4242,7 +4419,7 @@ namespace TGramFS.Services
         }
 
         // Изолированный планировщик для пересылки сообщений (Messages_ForwardMessages: VirtualCopy и миграция каналов).
-        private const int DefaultForwardPerMessageDelayMs = 80;
+        private const int DefaultForwardPerMessageDelayMs = 60;
         private const int MinForwardPerMessageDelayMs = 25;
         private const int MaxForwardPerMessageDelayMs = 150;
         private static readonly SemaphoreSlim _forwardPacingLock = new SemaphoreSlim(1, 1);
@@ -4501,6 +4678,8 @@ namespace TGramFS.Services
         private const int ForwardHourlyRateReferenceLimit = 1600;
         private const int ForwardHourlyPreventiveThreshold = 1200;
         private const int ForwardHourlyPreventiveReleaseThreshold = 1170;
+        private const int ForwardShortWindowSeconds = 35;
+        private const int ForwardShortWindowMaxMessages = 180;
         private const string RateStateFileName = "rate_state.json";
         private static string RateStateFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, RateStateFileName);
         private static readonly object _rateStateFileLock = new();
@@ -4551,6 +4730,55 @@ namespace TGramFS.Services
                     DateTime oldest = _timestampsUtc.Peek();
                     secondsUntilOldestExpires = Math.Max(1, (int)Math.Ceiling((oldest.Add(_window) - nowUtc).TotalSeconds));
                     return _timestampsUtc.Count;
+                }
+            }
+
+            public int GetSubWindowWaitMs(DateTime nowUtc, TimeSpan subWindow, int maxCount, int incomingCount, out int currentInSubWindow)
+            {
+                lock (_lock)
+                {
+                    PruneLocked(nowUtc);
+                    DateTime subCutoff = nowUtc - subWindow;
+                    int effectiveIncoming = Math.Clamp(incomingCount, 1, maxCount);
+
+                    int count = 0;
+                    foreach (var ts in _timestampsUtc)
+                    {
+                        if (ts > subCutoff)
+                        {
+                            count++;
+                        }
+                    }
+
+                    currentInSubWindow = count;
+                    int excess = (count + effectiveIncoming) - maxCount;
+                    if (excess <= 0)
+                    {
+                        return 0;
+                    }
+
+                    DateTime? targetExpiryTimestamp = null;
+                    int seen = 0;
+                    foreach (var ts in _timestampsUtc)
+                    {
+                        if (ts > subCutoff)
+                        {
+                            seen++;
+                            if (seen == excess)
+                            {
+                                targetExpiryTimestamp = ts;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!targetExpiryTimestamp.HasValue)
+                    {
+                        return 0;
+                    }
+
+                    double waitMs = (targetExpiryTimestamp.Value.Add(subWindow) - nowUtc).TotalMilliseconds;
+                    return waitMs > 0 ? (int)Math.Ceiling(waitMs) + 100 : 0;
                 }
             }
 
@@ -4930,46 +5158,23 @@ namespace TGramFS.Services
                     }
                 }
                 PersistRateStateIfNeeded(force: false);
-                return;
             }
-
-            _wasForwardRateWarningActive = true;
-            int effectiveMsgCount = Math.Max(1, forwardMessageCount);
-            int delayMs = effectiveMsgCount <= 1
-                ? baseDelayMs
-                : Math.Min(25000, Math.Max(baseDelayMs, (int)Math.Round(baseDelayMs * Math.Min(effectiveMsgCount, 40) * 0.15)));
-
-            if (baseDelayMs != _lastLoggedForwardPreventiveDelayMs)
+            else
             {
-                _lastLoggedForwardPreventiveDelayMs = baseDelayMs;
-                string decayHint = secondsUntilDecay.HasValue ? $", начало спада окна через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
-                AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Достигнуто {countInHour}/{ForwardHourlyRateReferenceLimit} пересылок ForwardMessages за час: включено превентивное замедление {delayMs / 1000.0:F1} сек{decayHint}.");
-            }
+                _wasForwardRateWarningActive = true;
+                int effectiveMsgCount = Math.Max(1, forwardMessageCount);
+                int delayMs = effectiveMsgCount <= 1
+                    ? baseDelayMs
+                    : Math.Min(25000, Math.Max(baseDelayMs, (int)Math.Round(baseDelayMs * Math.Min(effectiveMsgCount, 40) * 0.15)));
 
-            int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
-            if (notifyUi)
-            {
-                NotifyUploadRatePacing(new UploadRateLimitState
+                if (baseDelayMs != _lastLoggedForwardPreventiveDelayMs)
                 {
-                    RequestsInLastHour = countInHour,
-                    HourlyLimit = ForwardHourlyRateReferenceLimit,
-                    PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
-                    DelayMs = delayMs,
-                    IsWaitingNow = true,
-                    FileName = fileName,
-                    WaitUntilUtc = now.AddMilliseconds(delayMs),
-                    InitialWaitSeconds = waitSecondsCeil,
-                    SecondsUntilWindowDecay = secondsUntilDecay,
-                    IsForward = true
-                });
-            }
+                    _lastLoggedForwardPreventiveDelayMs = baseDelayMs;
+                    string decayHint = secondsUntilDecay.HasValue ? $", начало спада окна через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
+                    AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Достигнуто {countInHour}/{ForwardHourlyRateReferenceLimit} пересылок ForwardMessages за час: включено превентивное замедление {delayMs / 1000.0:F1} сек{decayHint}.");
+                }
 
-            try
-            {
-                await Task.Delay(delayMs, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
+                int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
                 if (notifyUi)
                 {
                     NotifyUploadRatePacing(new UploadRateLimitState
@@ -4978,41 +5183,85 @@ namespace TGramFS.Services
                         HourlyLimit = ForwardHourlyRateReferenceLimit,
                         PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
                         DelayMs = delayMs,
-                        IsWaitingNow = false,
+                        IsWaitingNow = true,
                         FileName = fileName,
+                        WaitUntilUtc = now.AddMilliseconds(delayMs),
+                        InitialWaitSeconds = waitSecondsCeil,
                         SecondsUntilWindowDecay = secondsUntilDecay,
                         IsForward = true
                     });
                 }
-                throw;
-            }
 
-            int refreshedCount = _forwardHourlyWindow.GetStats(DateTime.UtcNow, out int? refreshedDecay);
-            int refreshedDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(refreshedCount, _wasForwardRateWarningActive);
-            if (refreshedDelayMs <= 0)
-            {
-                _wasForwardRateWarningActive = false;
-                _lastLoggedForwardPreventiveDelayMs = 0;
-                if (notifyUi)
+                try
                 {
-                    NotifyUploadRatePacing(null);
+                    await Task.Delay(delayMs, cancellationToken);
                 }
-                return;
+                catch (OperationCanceledException)
+                {
+                    if (notifyUi)
+                    {
+                        NotifyUploadRatePacing(new UploadRateLimitState
+                        {
+                            RequestsInLastHour = countInHour,
+                            HourlyLimit = ForwardHourlyRateReferenceLimit,
+                            PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
+                            DelayMs = delayMs,
+                            IsWaitingNow = false,
+                            FileName = fileName,
+                            SecondsUntilWindowDecay = secondsUntilDecay,
+                            IsForward = true
+                        });
+                    }
+                    throw;
+                }
+
+                int refreshedCount = _forwardHourlyWindow.GetStats(DateTime.UtcNow, out int? refreshedDecay);
+                int refreshedDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(refreshedCount, _wasForwardRateWarningActive);
+                if (refreshedDelayMs <= 0)
+                {
+                    _wasForwardRateWarningActive = false;
+                    _lastLoggedForwardPreventiveDelayMs = 0;
+                    if (notifyUi)
+                    {
+                        NotifyUploadRatePacing(null);
+                    }
+                }
+                else if (notifyUi)
+                {
+                    NotifyUploadRatePacing(new UploadRateLimitState
+                    {
+                        RequestsInLastHour = refreshedCount,
+                        HourlyLimit = ForwardHourlyRateReferenceLimit,
+                        PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
+                        DelayMs = refreshedDelayMs,
+                        IsWaitingNow = false,
+                        FileName = fileName,
+                        SecondsUntilWindowDecay = refreshedDecay,
+                        IsForward = true
+                    });
+                }
             }
 
-            if (notifyUi)
+            // Короткое скользящее окно (180 сообщений за 35 сек) для защиты от burst-лимита Telegram (~200 / ~32 сек)
+            // на длинных пересылках даже при «холодном» часовом счётчике.
+            var shortWindow = TimeSpan.FromSeconds(ForwardShortWindowSeconds);
+            int effectiveIncoming = Math.Clamp(forwardMessageCount, 1, ForwardShortWindowMaxMessages);
+            while (!cancellationToken.IsCancellationRequested)
             {
-                NotifyUploadRatePacing(new UploadRateLimitState
+                int shortWaitMs = _forwardHourlyWindow.GetSubWindowWaitMs(
+                    DateTime.UtcNow,
+                    shortWindow,
+                    ForwardShortWindowMaxMessages,
+                    effectiveIncoming,
+                    out int inShortWindow);
+
+                if (shortWaitMs <= 0)
                 {
-                    RequestsInLastHour = refreshedCount,
-                    HourlyLimit = ForwardHourlyRateReferenceLimit,
-                    PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
-                    DelayMs = refreshedDelayMs,
-                    IsWaitingNow = false,
-                    FileName = fileName,
-                    SecondsUntilWindowDecay = refreshedDecay,
-                    IsForward = true
-                });
+                    break;
+                }
+
+                AppLogger.Info("TelegramService", $"[Forward Short Window] За последние {ForwardShortWindowSeconds} сек переслано {inShortWindow}/{ForwardShortWindowMaxMessages} сообщ. — превентивная пауза {shortWaitMs / 1000.0:F1} сек перед пачкой из {effectiveIncoming} сообщ.");
+                await Task.Delay(shortWaitMs, cancellationToken);
             }
         }
 
