@@ -1594,5 +1594,5 @@
   - В `TelegramService.cs` базовая задержка между пачками `Messages_ForwardMessages` повышена до `60` мс/сообщ. (`2.4` сек после пачки из `40` слотов) для предотвращения `FLOOD_WAIT` при пакетном копировании и миграции каналов.
 - [x] **8.165. Сброс исходных подписей через `drop_media_captions` при пересылке в папки с отключёнными подписями (`DECISIONS_LOG #173`, `TelegramService.cs`)**:
   - В `ForwardSlotRequest`, `BuildRpcForwardBatches`, `ForwardBatchSlotsWithBisectAsync` (`VirtualForwardQueue` и `MigrationQueue`) и `ForwardFileAsync` (включая превью и части многотомников) при выключенных подписях у целевой папки выставляется флаг `TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions` без расхода квоты `Messages_EditMessage`; при обычном перемещении внутри одного канала (`MoveNode`) старые подписи не редактируются.
-
-
+- [x] **8.166. Повышение базовой пост-RPC паузы пересылки `DefaultForwardPerMessageDelayMs` до `80` мс/сообщ. (`DECISIONS_LOG #174`, `TelegramService.cs`)**:
+  - В `TelegramService.cs` базовая пост-RPC задержка между пачками `Messages_ForwardMessages` повышена с `60` до `80` мс/сообщ. (`3.2` сек после пачки из `40` слотов) для проверки без изменения логики `DeletionQueue`.
