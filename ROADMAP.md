@@ -1603,3 +1603,8 @@
   - Добавлен `AsyncPauseGate.cs` и подключена пауза/возобновление в очередях `TelegramService.cs` и пуле `MtprotoDownloadWorkerPool.cs` (включая трекинг активных загрузок/скачиваний и `GetBackgroundTasksSnapshot`).
   - Создано High-DPI окно `BackgroundTasksForm.cs` (два уровня: задачи -> папки/каналы/передачи/лимиты, кнопки `Пауза всех`/`Возобновить все`, `Пауза`/`Возобновить` и `Обновить`, инкрементальный авто-рефреш 1 сек).
   - В `TrayContext.cs` добавлен пункт трея `Фоновые задачи (N)`, а в `TrayProgressOverlay.cs` добавлен клик левой кнопкой мыши по плашке для открытия окна на соответствующей категории задачи.
+- [x] **8.169. Оптимизация hot-path чтения из ОЗУ: `O(1)` кэш чанков, кэш `node_parts` на дескрипторе и синхронный fast-path `TryReadFromMemoryCacheFast` (`DECISIONS_LOG #177`, `TelegramService.cs`, `WinFspServer.cs`, `AppLogger.cs`)**:
+  - В `TelegramService.cs` `_chunkMemoryCache` переведён на числовые ключи `(channelId, messageId, chunkIndex)` (`O(1)` вместо перебора и `Split(':')`), добавлено кэширование `ResolveEffectiveChannelId` и троттлинг `EnsureAuditCacheCapacity` / `[Cache RAM]` логов для микро-чтений `< 4 096` байт.
+  - В `WinFspServer.cs` (`FspNodeContext` и `Read`) добавлено кэширование `node_parts` на открытом дескрипторе (сброс в `Overwrite`), пропуск P/Invoke `GetOperationProcessId` при пустом `_activeVirtualCopies` и синхронный fast-path `Marshal.Copy` через `TryReadFromMemoryCacheFast` без изменения `FileInfoTimeout` и логики записи.
+  - В `AppLogger.cs` скомпилирован `_apiHashRegex` (`RegexOptions.Compiled`) и отключён построчный `AutoFlush` у `StreamWriter`.
+

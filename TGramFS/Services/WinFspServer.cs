@@ -1471,6 +1471,8 @@ namespace TGramFS.Services
             node.Size = 0;
             node.UpdatedAt = DateTime.UtcNow;
             ctx.Dispose();
+            ctx.CachedNodeParts = null;
+            ctx.HasResolvedNodeParts = false;
             ctx.IsModified = true;
             ctx.ExplicitTruncateToZero = false;
             ctx.KnownTargetSize = plannedTargetSize;
@@ -3038,18 +3040,21 @@ namespace TGramFS.Services
             // Если да — Проводник Windows считывает файл-источник исключительно ради передачи байтов в Write() целевого файла,
             // где Write() их отбросит, так как дублирование уже выполнено на сервере через Telegram ForwardMessages.
             // Мгновенно отдаем очищенный буфер из ОЗУ (0 байт сетевого трафика и 0 секунд задержки).
-            int callerPid = 0;
-            try { callerPid = FileSystemBase.GetOperationProcessId(); } catch { }
-
-            if (IsVirtualCopySourceActive(node.Id, callerPid))
+            if (!_activeVirtualCopies.IsEmpty)
             {
-                unsafe
+                int callerPid = 0;
+                try { callerPid = FileSystemBase.GetOperationProcessId(); } catch { }
+
+                if (IsVirtualCopySourceActive(node.Id, callerPid))
                 {
-                    new Span<byte>((void*)buffer, (int)toRead).Clear();
+                    unsafe
+                    {
+                        new Span<byte>((void*)buffer, (int)toRead).Clear();
+                    }
+                    bytesTransferred = toRead;
+                    AppLogger.Debug("WinFsp", $"[VirtualCopy Read Bypass] Файл '{node.Name}' (ID {node.Id}): чтение {toRead} байт (offset {offset}) обслужено из ОЗУ (0 байт из сети TG).");
+                    return STATUS_SUCCESS;
                 }
-                bytesTransferred = toRead;
-                AppLogger.Debug("WinFsp", $"[VirtualCopy Read Bypass] Файл '{node.Name}' (ID {node.Id}): чтение {toRead} байт (offset {offset}) обслужено из ОЗУ (0 байт из сети TG).");
-                return STATUS_SUCCESS;
             }
 
             try
@@ -3101,14 +3106,55 @@ namespace TGramFS.Services
                     }
                 }
 
+                var fspCtx = fileDesc as FspNodeContext;
+                string? fullVPath = fspCtx?.VirtualPath ?? (node.Id > 1 ? _repository.GetNodeFullPath(node.Id) : null);
+
+                List<NodePart>? resolvedParts = explicitReadParts;
+                if (resolvedParts == null && fspCtx != null)
+                {
+                    if (fspCtx.HasResolvedNodeParts)
+                    {
+                        resolvedParts = fspCtx.CachedNodeParts;
+                    }
+                    else if (readNodeId.HasValue && readNodeId.Value > 0)
+                    {
+                        var dbParts = _repository.GetNodeParts(readNodeId.Value);
+                        if ((dbParts == null || dbParts.Count == 0) && readMessageId > 0)
+                        {
+                            dbParts = _repository.GetNodePartsByMessageId(readMessageId, readChannelId);
+                        }
+                        fspCtx.CachedNodeParts = dbParts ?? new List<NodePart>();
+                        fspCtx.HasResolvedNodeParts = true;
+                        resolvedParts = fspCtx.CachedNodeParts;
+                    }
+                }
+
+                if ((resolvedParts == null || resolvedParts.Count <= 1) &&
+                    toRead <= int.MaxValue &&
+                    _telegramService.TryReadFromMemoryCacheFast(
+                        readMessageId,
+                        buffer,
+                        (long)offset,
+                        (int)toRead,
+                        node.Name,
+                        node.Size,
+                        readChannelId,
+                        fullVPath,
+                        out uint fastBytesTransferred))
+                {
+                    bytesTransferred = fastBytesTransferred;
+                    if (_isNetworkOfflineLogged != 0)
+                    {
+                        Interlocked.Exchange(ref _isNetworkOfflineLogged, 0);
+                    }
+                    return STATUS_SUCCESS;
+                }
+
                 unsafe
                 {
-                    var fspCtx = fileDesc as FspNodeContext;
-                    string? fullVPath = fspCtx?.VirtualPath ?? (node.Id > 1 ? _repository.GetNodeFullPath(node.Id) : null);
-
                     // Прямой стриминг в предоставленный ядром Windows буфер без создания промежуточных файлов на диске C:!
                     using var memStream = new UnmanagedMemoryStream((byte*)buffer.ToPointer(), toRead, toRead, FileAccess.Write);
-                    var downloadTask = _telegramService.DownloadFileAsync(readMessageId, memStream, (long)offset, (long)toRead, node.Name, node.Size, readChannelId, readNodeId, fullVPath, explicitReadParts);
+                    var downloadTask = _telegramService.DownloadFileAsync(readMessageId, memStream, (long)offset, (long)toRead, node.Name, node.Size, readChannelId, readNodeId, fullVPath, resolvedParts);
                     if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
                     {
                         LogNetworkWarning(node.Name, "прервано по таймауту 25 сек (сеть Telegram недоступна или восстанавливается)");
@@ -5286,6 +5332,10 @@ namespace TGramFS.Services
             public bool DeleteOnClose { get; set; }
             public bool CleanupCalled { get; set; }
             public bool IsVirtualSystemFile { get; set; }
+
+            // Кэш сегментов многотомного файла (node_parts) на время открытого дескриптора WinFsp
+            public List<NodePart>? CachedNodeParts { get; set; }
+            public bool HasResolvedNodeParts { get; set; }
 
             // Виртуальный источник для серверного клонирования (Zero-Traffic Copy)
             public Node? VirtualSourceNode { get; set; }

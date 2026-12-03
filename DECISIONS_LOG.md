@@ -5070,3 +5070,30 @@ _telegramService.UpdateSettings(_settings);
    - Реализовано окно `BackgroundTasksForm` (`AutoScaleMode.None`, `UITheme.Scale`, `RegisterDpiScaler`, `OnDpiChanged`, ограничение по `Screen.WorkingArea`, безопасное обновление границ `SplitContainer`, `DoubleBufferedListView`, инкрементальное обновление строк без мерцания раз в `1` сек через `Task.Run`).
    - В `TrayProgressOverlay` добавлены курсор `Cursors.Hand`, событие `OnOverlayClicked` (левый клик) и `ResolveDisplayedTaskKind()`.
    - В `TrayContext` добавлен пункт меню `Фоновые задачи` с живым счётчиком в `menu.Opening`, метод `ShowBackgroundTasksDialog(BackgroundTaskKind? initialTask = null)` и подписка на `_progressOverlay.OnOverlayClicked`.
+
+---
+
+## 177. Оптимизация hot-path чтения из ОЗУ без изменения кэша ядра WinFsp (`TelegramService.cs`, `WinFspServer.cs`, `AppLogger.cs`)
+
+### Контекст и первопричина (по логам AIMP 2.60 и MPC для `.m4a`):
+1. В старых небуферизованных парсерах (например, AIMP 2.60 при старте, паузе и открытии «Свойств файла» на `.m4a`, а также на стартовом определении контейнера в MPC) при чтении выполняются серии мелких запросов (`1`–`4` байта с шагом `+1` байт).
+2. Поскольку у WinFsp не включён `FileInfoTimeout` (его включение затрагивает `Write` и отложенный сброс через Windows Cache Manager при потоковой записи в `StreamingPipeStream`), каждый такой микро-запрос приходил в user-mode `WinFspServer.Read()`.
+3. На каждый вызов `Read()` даже при 100% наличии данных в ОЗУ выполнялись:
+   - P/Invoke `GetOperationProcessId()` (даже при отсутствии активных `VirtualCopy`);
+   - 2 запроса в SQLite (`GetNodeParts` + `GetNodePartsByMessageId`, так как у обычных файлов `< 2` ГБ `parts.Count == 0`) и дополнительные запросы в `ResolveEffectiveChannelId`;
+   - линейный перебор `_chunkMemoryCache` с `kvp.Key.Split(':')` и `TryParse`;
+   - аллокация `UnmanagedMemoryStream`, `async`-обёртка, `.Wait()`, обход словарей в `EnsureAuditCacheCapacity()` и синхронное логирование `[Cache RAM]` с `:N0`, нескомпилированным `Regex.Replace` и `AutoFlush = true` на диске.
+
+### Принятое решение (без изменения параметров монтирования WinFsp и логики `Write`/`Cleanup`):
+1. **`O(1)` кэш чанков в ОЗУ (`TelegramService.cs`)**:
+   - `_chunkMemoryCache` переведён со строковых ключей на кортеж `(long channelId, int messageId, long chunkIndex)` и слот `CachedChunkSlot` с сохранением интервального слияния фрагментов внутри `1` МБ блока.
+   - Добавлено кэширование `ResolveEffectiveChannelId` (`_resolvedMessageChannelCache` и `_cachedPrimaryChannelId` с TTL `60` сек и сбросом в `InvalidateStoragePeer` / очистке канала).
+   - Вызов `EnsureAuditCacheCapacity()` троттлится (не чаще раза в `30` сек при размере словаря `<= 100`).
+2. **Синхронный fast-path чтения из ОЗУ (`WinFspServer.cs`, `TelegramService.cs`)**:
+   - В `FspNodeContext` добавлено кэширование `CachedNodeParts` / `HasResolvedNodeParts` на время открытого дескриптора (сбрасывается в `Overwrite`); в `DownloadFileAsync` при `explicitParts != null` повторные SQLite-запросы не выполняются.
+   - В `WinFspServer.Read()` вызов `GetOperationProcessId()` пропускается при пустом `_activeVirtualCopies`.
+   - Реализован `TelegramService.TryReadFromMemoryCacheFast(...)`: при попадании в кэш документа и `1` МБ чанка ОЗУ байты копируются напрямую в нативный буфер `Marshal.Copy` без `UnmanagedMemoryStream`, `Task` и `.Wait()`, с сохранением аудита, `OnDownloadCompleted` и `TriggerContinuousPrefetch`.
+3. **Троттлинг микро-чтений в логе и ускорение `AppLogger` (`TelegramService.cs`, `AppLogger.cs`)**:
+   - Для микро-чтений `< 4 096` байт в пределах того же чанка `INFO`-лог `[Cache RAM]` пишется при первом обращении, смене чанка или не чаще раза в `1 000` мс (с подсчётом и выводом `(+N микро-чтений)`).
+   - В `AppLogger` регулярное выражение `_apiHashRegex` скомпилировано (`RegexOptions.Compiled` + быстрый отсев строк короче `32` символов), а `AutoFlush` у `StreamWriter` отключён (сброс выполняется в `ProcessQueueAsync` при опустошении очереди).
+

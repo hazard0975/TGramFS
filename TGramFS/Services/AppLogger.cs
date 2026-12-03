@@ -36,6 +36,7 @@ namespace TGramFS.Services
         private static readonly Channel<string> _channel;
         private static readonly Task _workerTask;
         private static readonly CancellationTokenSource _cts = new();
+        private static readonly Regex _apiHashRegex = new(@"\b[a-fA-F0-9]{32}\b", RegexOptions.Compiled);
 
         /// <summary>
         /// Событие перехвата внутренних логов WTelegramClient (уровень, сообщение).
@@ -159,12 +160,10 @@ namespace TGramFS.Services
 
         private static string Sanitize(string input)
         {
-            if (string.IsNullOrEmpty(input)) return input;
+            if (string.IsNullOrEmpty(input) || input.Length < 32) return input;
             
             // Маскируем 32-символьные шестнадцатеричные хеши (api_hash)
-            string result = Regex.Replace(input, @"\b[a-fA-F0-9]{32}\b", "***HASH***");
-            
-            return result;
+            return _apiHashRegex.Replace(input, "***HASH***");
         }
 
         private static async Task ProcessQueueAsync()
@@ -223,7 +222,7 @@ namespace TGramFS.Services
             {
                 RotateIfNeeded();
                 fileStream = new FileStream(CurrentLogFilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = true };
+                writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = false };
                 return;
             }
 
@@ -238,7 +237,7 @@ namespace TGramFS.Services
                 RotateIfNeeded();
 
                 fileStream = new FileStream(CurrentLogFilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-                writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = true };
+                writer = new StreamWriter(fileStream, Encoding.UTF8) { AutoFlush = false };
             }
         }
 

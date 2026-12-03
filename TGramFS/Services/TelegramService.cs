@@ -304,8 +304,20 @@ namespace TGramFS.Services
         // Кэш дескрипторов документов Telegram (TL.Document) по составному ключу (channelId, messageId) для исключения межканальных коллизий
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), (TL.Document? document, DateTime expiresAt)> _documentCache = new();
 
+        private sealed class CachedChunkSlot
+        {
+            public long StartOffset;
+            public byte[] Data = Array.Empty<byte>();
+            public DateTime ExpiresAt;
+            public System.Collections.Generic.List<(long start, byte[] data, DateTime expiresAt)>? Fragments;
+        }
+
         // Быстрый кольцевой кэш чанков MTProto в оперативной памяти (настраивается в UI, по умолчанию 128 МБ) для мгновенного чтения плеерами без повторных обращений к сети
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (byte[] data, DateTime expiresAt)> _chunkMemoryCache = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId, long chunkIndex), CachedChunkSlot> _chunkMemoryCache = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _resolvedMessageChannelCache = new();
+        private long _cachedPrimaryChannelId;
+        private DateTime _cachedPrimaryChannelExpiresUtc = DateTime.MinValue;
+        private long _lastAuditCleanupTicks;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), SemaphoreSlim> _fileDownloadLocks = new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), NetworkTransferAudit> _networkAudits = new();
         private MtprotoDownloadWorkerPool? _workerPool;
@@ -317,6 +329,9 @@ namespace TGramFS.Services
             public long AccumulatedSequentialBytes { get; set; } = 0;
             public DateTime LastReadTime { get; set; } = DateTime.UtcNow;
             public System.Collections.Concurrent.ConcurrentDictionary<long, long> ChunkBytesRead { get; } = new();
+            public long LastLoggedChunkIndex { get; set; } = -1;
+            public DateTime LastRamInfoLogUtc { get; set; } = DateTime.MinValue;
+            public int SuppressedMicroReads { get; set; } = 0;
         }
 
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), FileReadSequence> _fileReadSequences = new();
@@ -455,118 +470,127 @@ namespace TGramFS.Services
         private void StoreChunkInMemoryCache(long channelId, int messageId, long chunkOffset, byte[] raw, int cacheTtlMinutes)
         {
             EnsureChunkCacheCapacity();
-            long megaStart = (chunkOffset / 1048576) * 1048576;
-            long incomingStart = chunkOffset;
+            long chunkIndex = chunkOffset / 1048576;
+            long megaStart = chunkIndex * 1048576;
+            var expiresAt = DateTime.UtcNow.AddMinutes(cacheTtlMinutes);
+            var key = (channelId, messageId, chunkIndex);
 
-            // Собираем все фрагменты этого же 1 МБ блока в ОЗУ для интервального слияния
-            var fragmentsToMerge = new System.Collections.Generic.List<(string key, long start, byte[] data)>
+            var slot = _chunkMemoryCache.GetOrAdd(key, _ => new CachedChunkSlot());
+            lock (slot)
             {
-                (string.Empty, incomingStart, raw)
-            };
-
-            foreach (var kvp in _chunkMemoryCache)
-            {
-                var parts = kvp.Key.Split(':');
-                if (parts.Length == 4
-                    && long.TryParse(parts[0], out var chId) && chId == channelId
-                    && int.TryParse(parts[1], out var mId) && mId == messageId
-                    && long.TryParse(parts[2], out var start))
+                // Если пришел полный 1 МБ блок (>= 1048576 байт), сразу сохраняем монолитный буфер
+                if (raw.Length >= 1048576)
                 {
-                    if (start >= megaStart && start < megaStart + 1048576 && kvp.Value.data != null)
+                    slot.StartOffset = chunkOffset;
+                    slot.Data = raw;
+                    slot.ExpiresAt = expiresAt;
+                    slot.Fragments = null;
+                    return;
+                }
+
+                // Собираем существующие фрагменты этого же 1 МБ блока для интервального слияния
+                var fragmentsToMerge = new System.Collections.Generic.List<(long start, byte[] data, DateTime expiresAt)>
+                {
+                    (chunkOffset, raw, expiresAt)
+                };
+
+                if (slot.Fragments != null)
+                {
+                    foreach (var frag in slot.Fragments)
                     {
-                        fragmentsToMerge.Add((kvp.Key, start, kvp.Value.data));
+                        if (frag.start != chunkOffset && frag.start >= megaStart && frag.start < megaStart + 1048576 && frag.data != null && frag.data.Length > 0)
+                        {
+                            fragmentsToMerge.Add(frag);
+                        }
                     }
                 }
-            }
-
-            // Сортируем фрагменты по возрастанию начального смещения
-            fragmentsToMerge.Sort((a, b) => a.start.CompareTo(b.start));
-
-            // Проверяем непрерывность цепочки фрагментов
-            long mergedStart = fragmentsToMerge[0].start;
-            long mergedEnd = fragmentsToMerge[0].start + fragmentsToMerge[0].data.Length;
-            bool canMergeAll = true;
-
-            for (int i = 1; i < fragmentsToMerge.Count; i++)
-            {
-                if (fragmentsToMerge[i].start <= mergedEnd)
+                else if (slot.Data != null && slot.Data.Length > 0 && slot.StartOffset != chunkOffset && slot.StartOffset >= megaStart && slot.StartOffset < megaStart + 1048576)
                 {
-                    mergedEnd = Math.Max(mergedEnd, fragmentsToMerge[i].start + fragmentsToMerge[i].data.Length);
+                    fragmentsToMerge.Add((slot.StartOffset, slot.Data, slot.ExpiresAt));
                 }
-                else
-                {
-                    canMergeAll = false;
-                    break;
-                }
-            }
 
-            if (canMergeAll && fragmentsToMerge.Count > 1)
-            {
-                int mergedLength = (int)(mergedEnd - mergedStart);
-                byte[] mergedBuffer = new byte[mergedLength];
-
-                foreach (var frag in fragmentsToMerge)
+                if (fragmentsToMerge.Count > 1)
                 {
-                    int destOffset = (int)(frag.start - mergedStart);
-                    Buffer.BlockCopy(frag.data, 0, mergedBuffer, destOffset, frag.data.Length);
-                    if (!string.IsNullOrEmpty(frag.key))
+                    fragmentsToMerge.Sort((a, b) => a.start.CompareTo(b.start));
+
+                    long mergedStart = fragmentsToMerge[0].start;
+                    long mergedEnd = fragmentsToMerge[0].start + fragmentsToMerge[0].data.Length;
+                    bool canMergeAll = true;
+
+                    for (int i = 1; i < fragmentsToMerge.Count; i++)
                     {
-                        _chunkMemoryCache.TryRemove(frag.key, out _);
+                        if (fragmentsToMerge[i].start <= mergedEnd)
+                        {
+                            mergedEnd = Math.Max(mergedEnd, fragmentsToMerge[i].start + fragmentsToMerge[i].data.Length);
+                        }
+                        else
+                        {
+                            canMergeAll = false;
+                            break;
+                        }
                     }
-                }
 
-                string mergedKey = $"{channelId}:{messageId}:{mergedStart}:{mergedLength}";
-                _chunkMemoryCache[mergedKey] = (mergedBuffer, DateTime.UtcNow.AddMinutes(cacheTtlMinutes));
-                return;
-            }
-
-            // Если пришел полный 1 МБ блок (>= 1048576 байт), вычищаем любые старые частичные фрагменты этого же блока
-            if (raw.Length >= 1048576)
-            {
-                foreach (var key in _chunkMemoryCache.Keys)
-                {
-                    var parts = key.Split(':');
-                    if (parts.Length == 4
-                        && long.TryParse(parts[0], out var chId) && chId == channelId
-                        && int.TryParse(parts[1], out var mId) && mId == messageId
-                        && long.TryParse(parts[2], out var cStart) && cStart >= megaStart && cStart < megaStart + 1048576)
+                    if (canMergeAll)
                     {
-                        _chunkMemoryCache.TryRemove(key, out _);
-                    }
-                }
-            }
-            else
-            {
-                string exactKey = $"{channelId}:{messageId}:{chunkOffset}:{raw.Length}";
-                _chunkMemoryCache.TryRemove(exactKey, out _);
-            }
+                        int mergedLength = (int)(mergedEnd - mergedStart);
+                        byte[] mergedBuffer = new byte[mergedLength];
+                        foreach (var frag in fragmentsToMerge)
+                        {
+                            int destOffset = (int)(frag.start - mergedStart);
+                            Buffer.BlockCopy(frag.data, 0, mergedBuffer, destOffset, frag.data.Length);
+                        }
 
-            string canonicalKey = $"{channelId}:{messageId}:{chunkOffset}:{raw.Length}";
-            _chunkMemoryCache[canonicalKey] = (raw, DateTime.UtcNow.AddMinutes(cacheTtlMinutes));
+                        slot.StartOffset = mergedStart;
+                        slot.Data = mergedBuffer;
+                        slot.ExpiresAt = expiresAt;
+                        slot.Fragments = null;
+                        return;
+                    }
+
+                    slot.StartOffset = 0;
+                    slot.Data = Array.Empty<byte>();
+                    slot.ExpiresAt = expiresAt;
+                    slot.Fragments = fragmentsToMerge;
+                    return;
+                }
+
+                slot.StartOffset = chunkOffset;
+                slot.Data = raw;
+                slot.ExpiresAt = expiresAt;
+                slot.Fragments = null;
+            }
         }
 
         private bool TryGetFromMemoryCache(long channelId, int messageId, long pos, out byte[]? data, out int offsetInChunk)
         {
-            var now = DateTime.UtcNow;
-            foreach (var kvp in _chunkMemoryCache)
+            long chunkIndex = pos / 1048576;
+            if (_chunkMemoryCache.TryGetValue((channelId, messageId, chunkIndex), out var slot))
             {
-                var parts = kvp.Key.Split(':');
-                if (parts.Length == 4
-                    && long.TryParse(parts[0], out var chId) && chId == channelId
-                    && int.TryParse(parts[1], out var mId) && mId == messageId)
+                var now = DateTime.UtcNow;
+                lock (slot)
                 {
-                    if (long.TryParse(parts[2], out var chunkStart) && int.TryParse(parts[3], out var _))
+                    if (slot.Fragments != null)
                     {
-                        var chunkData = kvp.Value.data;
-                        if (pos >= chunkStart && pos < chunkStart + chunkData.Length && kvp.Value.expiresAt > now)
+                        for (int i = 0; i < slot.Fragments.Count; i++)
                         {
-                            data = chunkData;
-                            offsetInChunk = (int)(pos - chunkStart);
-                            return true;
+                            var frag = slot.Fragments[i];
+                            if (pos >= frag.start && pos < frag.start + frag.data.Length && frag.expiresAt > now)
+                            {
+                                data = frag.data;
+                                offsetInChunk = (int)(pos - frag.start);
+                                return true;
+                            }
                         }
+                    }
+                    else if (slot.Data.Length > 0 && pos >= slot.StartOffset && pos < slot.StartOffset + slot.Data.Length && slot.ExpiresAt > now)
+                    {
+                        data = slot.Data;
+                        offsetInChunk = (int)(pos - slot.StartOffset);
+                        return true;
                     }
                 }
             }
+
             data = null;
             offsetInChunk = 0;
             return false;
@@ -587,18 +611,32 @@ namespace TGramFS.Services
                 var now = DateTime.UtcNow;
                 foreach (var key in _chunkMemoryCache.Keys)
                 {
-                    if (_chunkMemoryCache.TryGetValue(key, out var item) && item.expiresAt <= now)
+                    if (_chunkMemoryCache.TryGetValue(key, out var item))
                     {
-                        _chunkMemoryCache.TryRemove(key, out _);
+                        DateTime exp;
+                        lock (item) { exp = item.ExpiresAt; }
+                        if (exp <= now)
+                        {
+                            _chunkMemoryCache.TryRemove(key, out _);
+                        }
                     }
                 }
                 if (_chunkMemoryCache.Count > maxChunks)
                 {
                     int toRemove = Math.Max(8, _chunkMemoryCache.Count - maxChunks);
-                    var oldest = _chunkMemoryCache.OrderBy(k => k.Value.expiresAt).Take(toRemove).ToList();
-                    foreach (var kvp in oldest)
+                    var oldest = _chunkMemoryCache
+                        .Select(k =>
+                        {
+                            DateTime exp;
+                            lock (k.Value) { exp = k.Value.ExpiresAt; }
+                            return (k.Key, exp);
+                        })
+                        .OrderBy(x => x.exp)
+                        .Take(toRemove)
+                        .ToList();
+                    foreach (var entry in oldest)
                     {
-                        _chunkMemoryCache.TryRemove(kvp.Key, out _);
+                        _chunkMemoryCache.TryRemove(entry.Key, out _);
                     }
                 }
             }
@@ -606,12 +644,23 @@ namespace TGramFS.Services
 
         /// <summary>
         /// Ограничивает размер словарей аудита передачи и контекстов чтения в ОЗУ (LRU + TTL).
-        /// Предотвращает накопление объектов в памяти при длительной непрерывной работе ПК без перезагрузки (в т.ч. в режиме гибернации).
+        /// Вызывается с троттлингом (не чаще раза в 30 секунд или при переполнении), чтобы не тормозить частые точечные чтения из ОЗУ.
         /// </summary>
         private void EnsureAuditCacheCapacity()
         {
             const int maxAudits = 100;
-            var now = DateTime.UtcNow;
+            long nowTicks = DateTime.UtcNow.Ticks;
+            long lastTicks = Interlocked.Read(ref _lastAuditCleanupTicks);
+            if (_networkAudits.Count <= maxAudits && (nowTicks - lastTicks) < TimeSpan.FromSeconds(30).Ticks)
+            {
+                return;
+            }
+            if (Interlocked.CompareExchange(ref _lastAuditCleanupTicks, nowTicks, lastTicks) != lastTicks && _networkAudits.Count <= maxAudits)
+            {
+                return;
+            }
+
+            var now = new DateTime(nowTicks, DateTimeKind.Utc);
             int ttlMinutes = Math.Max(15, _currentSettings?.Server?.ChunkMemoryCacheTtlMinutes ?? 30);
 
             // 1. Очистка по TTL (неактивность дольше ttlMinutes)
@@ -2679,6 +2728,8 @@ namespace TGramFS.Services
         public void InvalidateStoragePeer()
         {
             _storagePeer = null;
+            _cachedPrimaryChannelExpiresUtc = DateTime.MinValue;
+            _resolvedMessageChannelCache.Clear();
         }
 
         /// <summary>
@@ -2923,14 +2974,15 @@ namespace TGramFS.Services
                 }
             }
 
-            string chunkPrefix = $"{channelId}:";
             foreach (var key in _chunkMemoryCache.Keys)
             {
-                if (key.StartsWith(chunkPrefix, StringComparison.Ordinal))
+                if (key.channelId == channelId)
                 {
                     _chunkMemoryCache.TryRemove(key, out _);
                 }
             }
+            _resolvedMessageChannelCache.Clear();
+            _cachedPrimaryChannelExpiresUtc = DateTime.MinValue;
 
             foreach (var key in _networkAudits.Keys)
             {
@@ -7392,11 +7444,33 @@ namespace TGramFS.Services
             if (channelId.HasValue && channelId.Value != 0)
                 return channelId.Value;
 
+            if (messageId > 0 && _resolvedMessageChannelCache.TryGetValue(messageId, out long cachedChannelId) && cachedChannelId != 0)
+                return cachedChannelId;
+
             long? dbChannelId = _repository?.GetChannelIdByTgMessageId(messageId);
             if (dbChannelId.HasValue && dbChannelId.Value != 0)
+            {
+                if (_resolvedMessageChannelCache.Count > 4096) _resolvedMessageChannelCache.Clear();
+                if (messageId > 0) _resolvedMessageChannelCache[messageId] = dbChannelId.Value;
                 return dbChannelId.Value;
+            }
 
-            return _repository?.GetPrimaryTelegramChannel()?.ChannelId ?? 0L;
+            var now = DateTime.UtcNow;
+            long primaryId = _cachedPrimaryChannelId;
+            if (primaryId == 0 || now >= _cachedPrimaryChannelExpiresUtc)
+            {
+                primaryId = _repository?.GetPrimaryTelegramChannel()?.ChannelId ?? 0L;
+                _cachedPrimaryChannelId = primaryId;
+                _cachedPrimaryChannelExpiresUtc = now.AddSeconds(60);
+            }
+
+            if (primaryId != 0 && messageId > 0)
+            {
+                if (_resolvedMessageChannelCache.Count > 4096) _resolvedMessageChannelCache.Clear();
+                _resolvedMessageChannelCache[messageId] = primaryId;
+            }
+
+            return primaryId;
         }
 
         private async Task<TL.Document?> GetDocumentFromMessageAsync(int messageId, long? channelId = null, bool forceRefresh = false)
@@ -7516,13 +7590,16 @@ namespace TGramFS.Services
         public async Task DownloadFileAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, List<Models.NodePart>? explicitParts = null)
         {
             List<Models.NodePart>? parts = explicitParts;
-            if ((parts == null || parts.Count == 0) && nodeId.HasValue && nodeId.Value > 0)
+            if (parts == null)
             {
-                parts = _repository?.GetNodeParts(nodeId.Value);
-            }
-            if ((parts == null || parts.Count == 0) && messageId > 0)
-            {
-                parts = _repository?.GetNodePartsByMessageId(messageId, channelId);
+                if (nodeId.HasValue && nodeId.Value > 0)
+                {
+                    parts = _repository?.GetNodeParts(nodeId.Value);
+                }
+                if ((parts == null || parts.Count == 0) && messageId > 0)
+                {
+                    parts = _repository?.GetNodePartsByMessageId(messageId, channelId);
+                }
             }
 
             if (parts != null && parts.Count > 1)
@@ -7532,6 +7609,182 @@ namespace TGramFS.Services
             }
 
             await DownloadSingleDocumentSliceAsync(messageId, destination, offset, length, fileName, totalFileSize, channelId, nodeId, fullVirtualPath);
+        }
+
+        private static bool TryAcquireRamInfoLog(FileReadSequence readSeq, long chunkIdx, int bytesSent, DateTime nowUtc, out int suppressedMicroReads)
+        {
+            if (bytesSent >= 4096 ||
+                chunkIdx != readSeq.LastLoggedChunkIndex ||
+                (nowUtc - readSeq.LastRamInfoLogUtc).TotalMilliseconds >= 1000)
+            {
+                suppressedMicroReads = readSeq.SuppressedMicroReads;
+                readSeq.SuppressedMicroReads = 0;
+                readSeq.LastLoggedChunkIndex = chunkIdx;
+                readSeq.LastRamInfoLogUtc = nowUtc;
+                return true;
+            }
+
+            readSeq.SuppressedMicroReads++;
+            suppressedMicroReads = 0;
+            return false;
+        }
+
+        /// <summary>
+        /// Синхронный fast-path чтения из оперативной памяти прямо в нативный буфер WinFsp без создания Stream/Task и SQLite-запросов.
+        /// Возвращает false, если данных (или дескриптора документа) ещё нет в RAM, включён дисковый кэш или диапазон пересекает границу чанка.
+        /// </summary>
+        public bool TryReadFromMemoryCacheFast(
+            int messageId,
+            IntPtr destinationBuffer,
+            long offset,
+            int length,
+            string fileName,
+            long totalFileSize,
+            long? channelId,
+            string? fullVirtualPath,
+            out uint bytesTransferred)
+        {
+            bytesTransferred = 0;
+            if (length <= 0 || messageId <= 0 || destinationBuffer == IntPtr.Zero)
+                return false;
+
+            if (_currentSettings.Server.EnableDiskReadCache)
+                return false;
+
+            if (_client == null || !IsAuthorized)
+                return false;
+
+            var now = DateTime.UtcNow;
+            if (_downloadFloodWaitUntilUtc > now || _sessionFloodWaitUntilUtc > now)
+                return false;
+
+            long effectiveChannelId = ResolveEffectiveChannelId(messageId, channelId);
+            var fileKey = (effectiveChannelId, messageId);
+
+            if (!_documentCache.TryGetValue(fileKey, out var cachedDoc) ||
+                cachedDoc.expiresAt <= now ||
+                cachedDoc.document == null)
+            {
+                return false;
+            }
+
+            if (!TryGetFromMemoryCache(effectiveChannelId, messageId, offset, out var ramCachedRaw, out var ramCachedOffset) ||
+                ramCachedRaw == null)
+            {
+                return false;
+            }
+
+            int availableInChunk = ramCachedRaw.Length - ramCachedOffset;
+            if (availableInChunk < length)
+            {
+                return false;
+            }
+
+            System.Runtime.InteropServices.Marshal.Copy(ramCachedRaw, ramCachedOffset, destinationBuffer, length);
+            bytesTransferred = (uint)length;
+
+            var document = cachedDoc.document;
+            long actualTotalSize = totalFileSize > 0 ? totalFileSize : (document.size > 0 ? document.size : offset + length);
+            long currentChunkIdx = offset / 1048576;
+
+            EnsureAuditCacheCapacity();
+
+            int cacheTtlMinutes = _currentSettings.Server.ChunkMemoryCacheTtlMinutes;
+            if (_networkAudits.TryGetValue(fileKey, out var existingAudit) && (now - existingAudit.LastActivityTime).TotalMinutes > cacheTtlMinutes)
+            {
+                _networkAudits.TryRemove(fileKey, out _);
+            }
+
+            if (!_networkAudits.TryGetValue(fileKey, out var audit))
+            {
+                audit = _networkAudits.GetOrAdd(fileKey, _ => new NetworkTransferAudit { FileName = fileName, FileSize = actualTotalSize, FullVirtualPath = fullVirtualPath });
+            }
+            if (audit.FileName != fileName) audit.FileName = fileName;
+            if (!string.IsNullOrEmpty(fullVirtualPath) && string.IsNullOrEmpty(audit.FullVirtualPath)) audit.FullVirtualPath = fullVirtualPath;
+            if (audit.FileSize != actualTotalSize) audit.FileSize = actualTotalSize;
+            audit.TouchActivity();
+
+            if (!_fileReadSequences.TryGetValue(fileKey, out var readSeq))
+            {
+                readSeq = _fileReadSequences.GetOrAdd(fileKey, _ => new FileReadSequence());
+            }
+            bool isMetadataProbe;
+            bool shouldLogInfo;
+            int suppressedMicroReads;
+
+            lock (readSeq)
+            {
+                if ((now - readSeq.LastReadTime).TotalMinutes > cacheTtlMinutes)
+                {
+                    readSeq.SequentialCount = 0;
+                    readSeq.AccumulatedSequentialBytes = 0;
+                    readSeq.LastChunkIndex = -1;
+                    readSeq.ChunkBytesRead.Clear();
+                    readSeq.LastLoggedChunkIndex = -1;
+                    readSeq.LastRamInfoLogUtc = DateTime.MinValue;
+                    readSeq.SuppressedMicroReads = 0;
+                }
+
+                if (readSeq.LastChunkIndex != -1 && (currentChunkIdx == readSeq.LastChunkIndex || currentChunkIdx == readSeq.LastChunkIndex + 1))
+                {
+                    if (currentChunkIdx == readSeq.LastChunkIndex + 1)
+                    {
+                        readSeq.SequentialCount++;
+                    }
+                }
+                else
+                {
+                    readSeq.SequentialCount = 1;
+                    readSeq.AccumulatedSequentialBytes = 0;
+                    readSeq.ChunkBytesRead.Clear();
+                    if (readSeq.LastChunkIndex != -1)
+                    {
+                        _workerPool?.CancelPendingChunksForFile(effectiveChannelId, messageId);
+                    }
+                }
+
+                readSeq.LastChunkIndex = currentChunkIdx;
+                readSeq.LastReadTime = now;
+
+                bool isTailProbe = actualTotalSize > 1048576 && offset >= Math.Max(0, actualTotalSize - 524288);
+                bool isFirstMb = offset < 1048576 && length <= 1048576 && readSeq.AccumulatedSequentialBytes < 1048576;
+                bool isSinglePointProbe = length <= 262144 && readSeq.SequentialCount <= 1;
+                isMetadataProbe = isTailProbe || isFirstMb || isSinglePointProbe;
+
+                readSeq.AccumulatedSequentialBytes += length;
+                readSeq.ChunkBytesRead.AddOrUpdate(currentChunkIdx, length, (_, old) => old + length);
+                shouldLogInfo = TryAcquireRamInfoLog(readSeq, currentChunkIdx, length, now, out suppressedMicroReads);
+            }
+
+            if (offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
+            {
+                audit.ResetCompletion();
+            }
+
+            audit.AddRamBytes(length);
+            bool allReceived = audit.MarkRangeReceived(offset, length);
+
+            if (shouldLogInfo)
+            {
+                string suppressedTag = suppressedMicroReads > 0 ? $" (+{suppressedMicroReads} микро-чтений)" : string.Empty;
+                AppLogger.Info("TelegramService", $"[Cache RAM] Точечное чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{currentChunkIdx + 1} (смещение {offset:N0}, {length:N0} байт){suppressedTag}. {audit.ProgressSummary}.");
+            }
+            else if (AppLogger.EnableDebug)
+            {
+                AppLogger.Debug("TelegramService", $"[Cache RAM] Микро-чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{currentChunkIdx + 1} (смещение {offset:N0}, {length:N0} байт).");
+            }
+
+            if (!isMetadataProbe && allReceived && audit.LogCompletionOnce())
+            {
+                OnDownloadCompleted?.Invoke(fileName);
+            }
+
+            if (!isMetadataProbe)
+            {
+                TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, offset, audit, fullVirtualPath);
+            }
+
+            return true;
         }
 
         private async Task DownloadMultiPartFileAsync(
@@ -7762,14 +8015,22 @@ namespace TGramFS.Services
                         await destination.WriteAsync(ramCachedRaw, ramCachedOffset, bytesToSend);
                         await destination.FlushAsync();
                         audit.AddRamBytes(bytesToSend);
+                        bool shouldLogRam;
+                        int suppressedMicro;
+                        var logNow = DateTime.UtcNow;
                         lock (readSeq)
                         {
                             readSeq.AccumulatedSequentialBytes += bytesToSend;
                             readSeq.ChunkBytesRead.AddOrUpdate(offset / 1048576, bytesToSend, (_, old) => old + bytesToSend);
-                            readSeq.LastReadTime = DateTime.UtcNow;
+                            readSeq.LastReadTime = logNow;
+                            shouldLogRam = TryAcquireRamInfoLog(readSeq, offset / 1048576, bytesToSend, logNow, out suppressedMicro);
                         }
                         bool allReceived = audit.MarkRangeReceived(offset, bytesToSend);
-                        AppLogger.Info("TelegramService", $"[Cache RAM] Точечное чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{(offset / 1048576) + 1} (смещение {offset:N0}, {bytesToSend:N0} байт). {audit.ProgressSummary}.");
+                        if (shouldLogRam)
+                        {
+                            string suppressedTag = suppressedMicro > 0 ? $" (+{suppressedMicro} микро-чтений)" : string.Empty;
+                            AppLogger.Info("TelegramService", $"[Cache RAM] Точечное чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{(offset / 1048576) + 1} (смещение {offset:N0}, {bytesToSend:N0} байт){suppressedTag}. {audit.ProgressSummary}.");
+                        }
 
                         if (!isMetadataProbe && allReceived && audit.LogCompletionOnce())
                         {
@@ -7821,16 +8082,24 @@ namespace TGramFS.Services
                     totalSent += toSend;
                     audit.AddRamBytes(toSend);
 
+                    bool shouldLogStreamRam;
+                    int suppressedStreamMicro;
+                    var streamLogNow = DateTime.UtcNow;
                     lock (readSeq)
                     {
                         readSeq.AccumulatedSequentialBytes += toSend;
                         readSeq.ChunkBytesRead.AddOrUpdate(currentPos / 1048576, toSend, (_, old) => old + toSend);
-                        readSeq.LastReadTime = DateTime.UtcNow;
+                        readSeq.LastReadTime = streamLogNow;
+                        shouldLogStreamRam = TryAcquireRamInfoLog(readSeq, (currentPos - toSend) / 1048576, toSend, streamLogNow, out suppressedStreamMicro);
                     }
 
                     bool allReceived = audit.MarkRangeReceived(currentPos - toSend, toSend);
 
-                    AppLogger.Info("TelegramService", $"[Cache RAM] Потоковое чтение из ОЗУ для '{fileName}' (ID {messageId}): смещение {currentPos - toSend:N0}, отдано {toSend:N0} байт ({currentPos:N0} / {actualTotalSize:N0} байт, {(double)currentPos * 100 / Math.Max(1, actualTotalSize):F1}%). {audit.ProgressSummary}.");
+                    if (shouldLogStreamRam)
+                    {
+                        string suppressedTag = suppressedStreamMicro > 0 ? $" (+{suppressedStreamMicro} микро-чтений)" : string.Empty;
+                        AppLogger.Info("TelegramService", $"[Cache RAM] Потоковое чтение из ОЗУ для '{fileName}' (ID {messageId}): смещение {currentPos - toSend:N0}, отдано {toSend:N0} байт ({currentPos:N0} / {actualTotalSize:N0} байт, {(double)currentPos * 100 / Math.Max(1, actualTotalSize):F1}%){suppressedTag}. {audit.ProgressSummary}.");
+                    }
 
                     if (allReceived && audit.LogCompletionOnce())
                     {
