@@ -5097,3 +5097,26 @@ _telegramService.UpdateSettings(_settings);
    - Для микро-чтений `< 4 096` байт в пределах того же чанка `INFO`-лог `[Cache RAM]` пишется при первом обращении, смене чанка или не чаще раза в `1 000` мс (с подсчётом и выводом `(+N микро-чтений)`).
    - В `AppLogger` регулярное выражение `_apiHashRegex` скомпилировано (`RegexOptions.Compiled` + быстрый отсев строк короче `32` символов), а `AutoFlush` у `StreamWriter` отключён (сброс выполняется в `ProcessQueueAsync` при опустошении очереди).
 
+---
+
+## 178. Исправление сброса буфера `AppLogger` (`SingleReaderUnboundedChannel.Reader.Count`), расширение троттлинга на `<= 4 096` байт и `Debug`-фоллбэк (`AppLogger.cs`, `TelegramService.cs`)
+
+### Контекст и первопричина:
+1. **Обрыв последних строк и битые UTF-8 байты в `app.log` (`AppLogger.cs`)**:
+   - Канал `_channel` в `AppLogger` создан с опцией `UnboundedChannelOptions { SingleReader = true }`, у которой в `.NET 8` свойство `Reader.CanCount == false`.
+   - Вызов `_channel.Reader.Count == 0` после `WriteLineAsync` в `ProcessQueueAsync` **на каждой строке** выбрасывал `NotSupportedException` (уходивший в `catch` с `Console.WriteLine`), из-за чего `await writer.FlushAsync()` не выполнялся вообще ни разу.
+   - Ранее этот скрытый баг маскировался флагом `AutoFlush = true`. После отключения `AutoFlush` данные стали сбрасываться на диск только при переполнении `1024`-байтового буфера `StreamWriter`, обрывая строки посреди текста и двухбайтовых символов UTF-8 (`Гло\xD0`, `[О`, `[Cache RAM]`), а постоянный перехват исключений нагружал консоль при частых логах.
+2. **Недотроттленные `4 096`-байтовые чтения и пропуск `EnableDebug` (`TelegramService.cs`)**:
+   - Последовательные чтения ровно по `4 096` байт (`Obsessed.m4a`) не попадали под порог `< 4 096` в `TryAcquireRamInfoLog`.
+   - В `DownloadSingleDocumentSliceAsync` (в отличие от `TryReadFromMemoryCacheFast`) отсутствовала ветка `else if (AppLogger.EnableDebug)` при подавлении `INFO`-лога.
+
+### Принятое решение:
+1. **Батчевый сброс без `.Count` (`AppLogger.cs`)**:
+   - В `ProcessQueueAsync` полностью убрано обращение к `_channel.Reader.Count`.
+   - Очередь вычитывается через `TryRead` пачками до `64` строк (либо с немедленным выходом при `] [WARN ]` / `] [ERROR]`), после чего безусловно вызывается `await writer.FlushAsync()`.
+   - Строки гарантированно сбрасываются целиком сразу после окончания пачки/паузы и при любой ошибке/предупреждении, без единого `NotSupportedException`.
+2. **Троттлинг `<= 4 096` байт и консистентный `Debug` (`TelegramService.cs`)**:
+   - В `TryAcquireRamInfoLog` порог `bytesSent >= 4096` изменён на `bytesSent > 4096`.
+   - В обе RAM-ветки `DownloadSingleDocumentSliceAsync` добавлено `else if (AppLogger.EnableDebug)` для полной побайтной трассировки при включённом режиме отладки.
+
+

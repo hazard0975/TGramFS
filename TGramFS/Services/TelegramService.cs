@@ -7613,7 +7613,7 @@ namespace TGramFS.Services
 
         private static bool TryAcquireRamInfoLog(FileReadSequence readSeq, long chunkIdx, int bytesSent, DateTime nowUtc, out int suppressedMicroReads)
         {
-            if (bytesSent >= 4096 ||
+            if (bytesSent > 4096 ||
                 chunkIdx != readSeq.LastLoggedChunkIndex ||
                 (nowUtc - readSeq.LastRamInfoLogUtc).TotalMilliseconds >= 1000)
             {
@@ -8031,6 +8031,10 @@ namespace TGramFS.Services
                             string suppressedTag = suppressedMicro > 0 ? $" (+{suppressedMicro} микро-чтений)" : string.Empty;
                             AppLogger.Info("TelegramService", $"[Cache RAM] Точечное чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{(offset / 1048576) + 1} (смещение {offset:N0}, {bytesToSend:N0} байт){suppressedTag}. {audit.ProgressSummary}.");
                         }
+                        else if (AppLogger.EnableDebug)
+                        {
+                            AppLogger.Debug("TelegramService", $"[Cache RAM] Микро-чтение из ОЗУ для '{fileName}' (ID {messageId}): Глобальный Чанк #{(offset / 1048576) + 1} (смещение {offset:N0}, {bytesToSend:N0} байт).");
+                        }
 
                         if (!isMetadataProbe && allReceived && audit.LogCompletionOnce())
                         {
@@ -8099,6 +8103,10 @@ namespace TGramFS.Services
                     {
                         string suppressedTag = suppressedStreamMicro > 0 ? $" (+{suppressedStreamMicro} микро-чтений)" : string.Empty;
                         AppLogger.Info("TelegramService", $"[Cache RAM] Потоковое чтение из ОЗУ для '{fileName}' (ID {messageId}): смещение {currentPos - toSend:N0}, отдано {toSend:N0} байт ({currentPos:N0} / {actualTotalSize:N0} байт, {(double)currentPos * 100 / Math.Max(1, actualTotalSize):F1}%){suppressedTag}. {audit.ProgressSummary}.");
+                    }
+                    else if (AppLogger.EnableDebug)
+                    {
+                        AppLogger.Debug("TelegramService", $"[Cache RAM] Потоковое микро-чтение из ОЗУ для '{fileName}' (ID {messageId}): смещение {currentPos - toSend:N0}, отдано {toSend:N0} байт.");
                     }
 
                     if (allReceived && audit.LogCompletionOnce())

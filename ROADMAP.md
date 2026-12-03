@@ -1607,4 +1607,8 @@
   - В `TelegramService.cs` `_chunkMemoryCache` переведён на числовые ключи `(channelId, messageId, chunkIndex)` (`O(1)` вместо перебора и `Split(':')`), добавлено кэширование `ResolveEffectiveChannelId` и троттлинг `EnsureAuditCacheCapacity` / `[Cache RAM]` логов для микро-чтений `< 4 096` байт.
   - В `WinFspServer.cs` (`FspNodeContext` и `Read`) добавлено кэширование `node_parts` на открытом дескрипторе (сброс в `Overwrite`), пропуск P/Invoke `GetOperationProcessId` при пустом `_activeVirtualCopies` и синхронный fast-path `Marshal.Copy` через `TryReadFromMemoryCacheFast` без изменения `FileInfoTimeout` и логики записи.
   - В `AppLogger.cs` скомпилирован `_apiHashRegex` (`RegexOptions.Compiled`) и отключён построчный `AutoFlush` у `StreamWriter`.
+- [x] **8.170. Фикс сброса буфера `AppLogger` при `AutoFlush = false`, троттлинг `<= 4 096` байт и `Debug`-ветки в `DownloadSingleDocumentSliceAsync` (`DECISIONS_LOG #178`, `AppLogger.cs`, `TelegramService.cs`)**:
+  - В `AppLogger.ProcessQueueAsync` удалено обращение к `_channel.Reader.Count` (выбрасывавшее `NotSupportedException` при `SingleReader = true`), внедрена пачечная выборка через `TryRead` (до `64` строк или до `Warn`/`Error`) с обязательным `FlushAsync()` по окончании пачки/опустошении очереди.
+  - В `TelegramService.TryAcquireRamInfoLog` порог троттлинга расширен до `<= 4 096` байт (`bytesSent > 4096`), а в `DownloadSingleDocumentSliceAsync` добавлены ветки `else if (AppLogger.EnableDebug)`.
+
 

@@ -175,7 +175,8 @@ namespace TGramFS.Services
             {
                 while (await _channel.Reader.WaitToReadAsync(_cts.Token))
                 {
-                    while (_channel.Reader.TryRead(out var line))
+                    int batchCount = 0;
+                    while (batchCount < 64 && _channel.Reader.TryRead(out var line))
                     {
                         try
                         {
@@ -183,15 +184,29 @@ namespace TGramFS.Services
                             if (writer != null)
                             {
                                 await writer.WriteLineAsync(line);
-                                if (_channel.Reader.Count == 0)
+                                batchCount++;
+                                if (line.Contains("] [WARN ]", StringComparison.Ordinal) ||
+                                    line.Contains("] [ERROR]", StringComparison.Ordinal))
                                 {
-                                    await writer.FlushAsync();
+                                    break;
                                 }
                             }
                         }
                         catch (Exception ex)
                         {
                             Console.WriteLine($"[AppLogger] Ошибка записи лога на диск: {ex.Message}");
+                        }
+                    }
+
+                    if (batchCount > 0 && writer != null)
+                    {
+                        try
+                        {
+                            await writer.FlushAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[AppLogger] Ошибка сброса буфера лога на диск: {ex.Message}");
                         }
                     }
                 }
