@@ -1598,4 +1598,8 @@
   - В `TelegramService.cs` базовая пост-RPC задержка между пачками `Messages_ForwardMessages` повышена с `60` до `80` мс/сообщ. (`3.2` сек после пачки из `40` слотов) для проверки без изменения логики `DeletionQueue`.
 - [x] **8.167. Отложенный запуск `DeletionQueue` на время активной миграции каналов (`DECISIONS_LOG #175`, `TelegramService.cs`)**:
   - Убраны промежуточные вызовы `TriggerDeletionQueueProcessing()` после `40`-файловых пачек и между непрерывными итерациями `MigrationQueue`; добавлена координация через `_isChannelMigrationActive`, чтобы `ProcessDeletionQueueAsync` удалял старые ID ровными пачками по `100` штук после завершения очереди миграции (или во время её `FLOOD_WAIT`/сетевой паузы).
-
+- [x] **8.168. Окно «Фоновые задачи» в системном трее: мониторинг очередей по папкам/каналам, пауза/возобновление, High-DPI и переход по клику на оверлей (`DECISIONS_LOG #176`, `AsyncPauseGate.cs`, `NodeRepository.cs`, `MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`, `BackgroundTasksForm.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`)**:
+  - В `NodeRepository.cs` добавлены read-only агрегации без изменения схемы БД (`GetBackgroundQueueCounts`, `GetPendingCaptionFolderSummaries`, `GetPendingVirtualForwardFolderSummaries`, `GetPendingDeletionChannelSummaries`, `GetPendingChannelMigrationFolderSummaries`).
+  - Добавлен `AsyncPauseGate.cs` и подключена пауза/возобновление в очередях `TelegramService.cs` и пуле `MtprotoDownloadWorkerPool.cs` (включая трекинг активных загрузок/скачиваний и `GetBackgroundTasksSnapshot`).
+  - Создано High-DPI окно `BackgroundTasksForm.cs` (два уровня: задачи -> папки/каналы/передачи/лимиты, кнопки `Пауза всех`/`Возобновить все`, `Пауза`/`Возобновить` и `Обновить`, инкрементальный авто-рефреш 1 сек).
+  - В `TrayContext.cs` добавлен пункт трея `Фоновые задачи (N)`, а в `TrayProgressOverlay.cs` добавлен клик левой кнопкой мыши по плашке для открытия окна на соответствующей категории задачи.

@@ -77,6 +77,63 @@ namespace TGramFS.Services
         public int DelayMs { get; init; }
     }
 
+    public enum BackgroundTaskKind
+    {
+        Captions = 0,
+        VirtualForwards = 1,
+        Deletions = 2,
+        ChannelMigrations = 3,
+        Uploads = 4,
+        Downloads = 5,
+        Limits = 6
+    }
+
+    public sealed class ActiveTransferSnapshot
+    {
+        public string FileName { get; init; } = string.Empty;
+        public string FolderPath { get; init; } = "/";
+        public long TransferredBytes { get; init; }
+        public long TotalBytes { get; init; }
+        public double BytesPerSecond { get; init; }
+        public bool IsActive { get; init; }
+        public string StatusText { get; init; } = string.Empty;
+    }
+
+    public sealed class BackgroundTasksSnapshot
+    {
+        public int CaptionsCount { get; init; }
+        public int VirtualForwardsCount { get; init; }
+        public int DeletionsCount { get; init; }
+        public int ChannelMigrationsCount { get; init; }
+        public int UploadsCount { get; init; }
+        public int DownloadsCount { get; init; }
+        public int ActiveFloodsCount { get; init; }
+        public int TotalActiveWorkCount =>
+            CaptionsCount + VirtualForwardsCount + DeletionsCount + ChannelMigrationsCount + UploadsCount + DownloadsCount;
+
+        public bool IsCaptionsPaused { get; init; }
+        public bool IsVirtualForwardsPaused { get; init; }
+        public bool IsDeletionsPaused { get; init; }
+        public bool IsChannelMigrationsPaused { get; init; }
+        public bool IsUploadsPaused { get; init; }
+        public bool IsDownloadsPaused { get; init; }
+        public bool AreAllBackgroundPaused { get; init; }
+
+        public int WriteHourlyCount { get; init; }
+        public int WriteHourlyLimit { get; init; }
+        public int WriteDelayMs { get; init; }
+        public int? WriteDecaySeconds { get; init; }
+
+        public int ForwardHourlyCount { get; init; }
+        public int ForwardHourlyLimit { get; init; }
+        public int ForwardDelayMs { get; init; }
+        public int? ForwardDecaySeconds { get; init; }
+
+        public List<ActiveFloodBannerState> ActiveFloods { get; init; } = new();
+        public List<ActiveTransferSnapshot> Uploads { get; init; } = new();
+        public List<ActiveTransferSnapshot> Downloads { get; init; } = new();
+    }
+
     public class TelegramUserInfo
     {
         public long Id { get; set; }
@@ -215,6 +272,29 @@ namespace TGramFS.Services
         private static int _activeCaptionRequestCount = 0;
         private static int _activeBackgroundRequestCount = 0;
         private static int _activeForwardRequestCount = 0;
+
+        // Шлюзы паузы для фоновых воркеров и очередей передач
+        private readonly AsyncPauseGate _captionsPauseGate = new();
+        private readonly AsyncPauseGate _virtualForwardsPauseGate = new();
+        private readonly AsyncPauseGate _deletionsPauseGate = new();
+        private readonly AsyncPauseGate _migrationsPauseGate = new();
+        private readonly AsyncPauseGate _uploadsPauseGate = new();
+        private readonly AsyncPauseGate _downloadsPauseGate = new();
+
+        private sealed class ActiveUploadEntry
+        {
+            public string FileName { get; init; } = string.Empty;
+            public string FolderPath { get; init; } = "/";
+            public long TotalBytes { get; init; }
+            public long TransferredBytes;
+            public bool IsActive;
+            public DateTime LastSpeedSampleUtc = DateTime.UtcNow;
+            public long LastSpeedSampleBytes;
+            public double BytesPerSecond;
+        }
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ActiveUploadEntry> _activeUploads = new();
+        private long _nextUploadEntryId = 0;
 
         /// <summary>
         /// Количество файлов в очереди на отправку в Telegram (включая текущий передаваемый).
@@ -1119,6 +1199,15 @@ namespace TGramFS.Services
                 // 2. Обрабатываем очередь до тех пор, пока она не опустеет
                 while (!token.IsCancellationRequested)
                 {
+                    try
+                    {
+                        await _deletionsPauseGate.WaitIfPausedAsync(token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
                     if (!IsAuthorized || _client == null || _repository == null)
                     {
                         // Не авторизованы — прерываем цикл, обработка возобновится при успешном входе
@@ -1648,6 +1737,15 @@ namespace TGramFS.Services
 
                 while (!token.IsCancellationRequested)
                 {
+                    try
+                    {
+                        await _virtualForwardsPauseGate.WaitIfPausedAsync(token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
                     if (!IsAuthorized || _client == null || _repository == null)
                     {
                         break;
@@ -2044,6 +2142,13 @@ namespace TGramFS.Services
                 {
                     while (!token.IsCancellationRequested)
                     {
+                        if (_migrationsPauseGate.IsPaused)
+                        {
+                            _isChannelMigrationActive = false;
+                            TriggerDeletionQueueProcessing();
+                            await _migrationsPauseGate.WaitIfPausedAsync(token);
+                        }
+
                         if (!IsAuthorized || _client == null || _repository == null)
                         {
                             _isChannelMigrationActive = false;
@@ -2395,6 +2500,8 @@ namespace TGramFS.Services
                 PendingCaptionItem? currentItem = null;
                 try
                 {
+                    await _captionsPauseGate.WaitIfPausedAsync(token);
+
                     if (IsAuthorized && _client != null && _repository != null)
                     {
                         currentItem = _repository.GetNextPendingCaptionUpdate();
@@ -3381,6 +3488,10 @@ namespace TGramFS.Services
                 existingChunkProvider: (chId, msgId, off) => TryGetFromMemoryCache(chId, msgId, off, out var d, out _) ? d : null,
                 documentRefresher: async (chId, msgId) => await GetDocumentFromMessageAsync(msgId, chId != 0 ? chId : (long?)null, forceRefresh: true)
             );
+            if (_downloadsPauseGate.IsPaused)
+            {
+                _workerPool.Pause();
+            }
         }
 
         /// <summary>
@@ -5807,6 +5918,16 @@ namespace TGramFS.Services
                     ? rawCaptionPath
                     : NodeRepository.FormatTelegramCaption(rawCaptionPath, null, isLatest: true));
 
+            long uploadTrackId = Interlocked.Increment(ref _nextUploadEntryId);
+            var uploadEntry = new ActiveUploadEntry
+            {
+                FileName = effectiveFileName,
+                FolderPath = ExtractFolderDisplayPath(rawCaptionPath, originalFilePath),
+                TotalBytes = length > 0 ? length : 0,
+                IsActive = false
+            };
+            _activeUploads[uploadTrackId] = uploadEntry;
+
             Stream uploadStream = source;
             string? tempFilePath = null;
 
@@ -5817,8 +5938,10 @@ namespace TGramFS.Services
                     ThrowIfUploadHardStopped(effectiveFileName);
                 }
 
+                await _uploadsPauseGate.WaitIfPausedAsync(cancellationToken);
                 await _uploadSemaphore.WaitAsync(cancellationToken);
                 uploadSlotAcquired = true;
+                uploadEntry.IsActive = true;
                 _activeUploadFileName = effectiveFileName;
                 Interlocked.Increment(ref _activeUploadPipelineCount);
                 ResetUploadPacingIfIdle();
@@ -5922,6 +6045,7 @@ namespace TGramFS.Services
                         audioMeta,
                         videoMeta,
                         enableCaptions,
+                        uploadTrackId,
                         cancellationToken
                     );
                 }
@@ -5932,7 +6056,11 @@ namespace TGramFS.Services
                 var inputFile = await _client.UploadFileAsync(
                     uploadStream, 
                     effectiveFileName, 
-                    progress: (pos, total) => OnUploadProgress?.Invoke(effectiveFileName, pos, total)
+                    progress: (pos, total) =>
+                    {
+                        UpdateActiveUploadProgress(uploadTrackId, pos, total);
+                        OnUploadProgress?.Invoke(effectiveFileName, pos, total);
+                    }
                 );
 
                 AppLogger.Info("TelegramService", $"Файл '{effectiveFileName}' загружен в MTProto, финализация сообщения в канале" + (enableCaptions ? $" (подпись: '{effectiveCaption}')" : " (без подписи)") + "...");
@@ -6196,6 +6324,7 @@ namespace TGramFS.Services
                 {
                     MarkUploadActivityFinished();
                 }
+                _activeUploads.TryRemove(uploadTrackId, out _);
                 if (uploadSlotAcquired)
                 {
                     Interlocked.Decrement(ref _activeUploadPipelineCount);
@@ -6283,6 +6412,7 @@ namespace TGramFS.Services
             AudioMetadataResult? audioMeta,
             VideoMetadataResult? videoMeta,
             bool enableCaptions = true,
+            long uploadTrackId = 0,
             CancellationToken cancellationToken = default)
         {
             int partCount = (int)Math.Ceiling((double)fileLength / maxPartSize);
@@ -6301,6 +6431,7 @@ namespace TGramFS.Services
                     await EnsureFloodWaitDelayAsync();
                     if (i > 0)
                     {
+                        await _uploadsPauseGate.WaitIfPausedAsync(cancellationToken);
                         await WaitForUploadPreventivePacingAsync(effectiveFileName, cancellationToken);
                         ThrowIfUploadHardStopped(effectiveFileName);
                     }
@@ -6329,6 +6460,7 @@ namespace TGramFS.Services
                         progress: (partPos, partTotal) =>
                         {
                             long globalPos = partStartGlobal + partPos;
+                            UpdateActiveUploadProgress(uploadTrackId, globalPos, fileLength);
                             OnUploadProgress?.Invoke(effectiveFileName, globalPos, fileLength);
                         }
                     );
@@ -8242,6 +8374,246 @@ namespace TGramFS.Services
             string ext = Path.GetExtension(fileName).ToLowerInvariant();
             return ext is ".mp3" or ".flac" or ".aac" or ".m4a" or ".ogg" or ".wav" or ".wma" or ".opus" or ".alac" or ".aiff" or ".ape";
         }
+
+        #region Background Tasks Monitoring & Pause API
+
+        private static string ExtractFolderDisplayPath(string? rawCaptionPath, string? originalFilePath)
+        {
+            string candidate = string.Empty;
+            if (!string.IsNullOrWhiteSpace(rawCaptionPath))
+            {
+                string trimmed = rawCaptionPath.Trim();
+                if (trimmed.StartsWith("🟢")) trimmed = trimmed.Substring(2).Trim();
+                else if (trimmed.StartsWith("🗑️")) trimmed = trimmed.Substring(2).Trim();
+
+                int nlIdx = trimmed.IndexOf('\n');
+                if (nlIdx >= 0) trimmed = trimmed.Substring(0, nlIdx).Trim();
+
+                if (trimmed.StartsWith("/"))
+                {
+                    int lastSlash = trimmed.LastIndexOf('/');
+                    candidate = lastSlash > 0 ? trimmed.Substring(0, lastSlash) : "/";
+                }
+            }
+
+            if (string.IsNullOrEmpty(candidate) && !string.IsNullOrWhiteSpace(originalFilePath))
+            {
+                string? dir = Path.GetDirectoryName(originalFilePath);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    candidate = dir.Replace('\\', '/');
+                }
+            }
+
+            return string.IsNullOrWhiteSpace(candidate) ? "/" : candidate;
+        }
+
+        private void UpdateActiveUploadProgress(long uploadTrackId, long pos, long total)
+        {
+            if (uploadTrackId <= 0 || !_activeUploads.TryGetValue(uploadTrackId, out var entry))
+            {
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            long clampedPos = Math.Max(Volatile.Read(ref entry.TransferredBytes), pos);
+            Volatile.Write(ref entry.TransferredBytes, clampedPos);
+
+            double elapsed = (now - entry.LastSpeedSampleUtc).TotalSeconds;
+            if (elapsed >= 0.4)
+            {
+                long diff = clampedPos - entry.LastSpeedSampleBytes;
+                if (diff >= 0)
+                {
+                    double instant = diff / elapsed;
+                    entry.BytesPerSecond = entry.BytesPerSecond <= 0 ? instant : (entry.BytesPerSecond * 0.65 + instant * 0.35);
+                }
+                entry.LastSpeedSampleBytes = clampedPos;
+                entry.LastSpeedSampleUtc = now;
+            }
+        }
+
+        public bool IsTaskPaused(BackgroundTaskKind kind)
+        {
+            return kind switch
+            {
+                BackgroundTaskKind.Captions => _captionsPauseGate.IsPaused,
+                BackgroundTaskKind.VirtualForwards => _virtualForwardsPauseGate.IsPaused,
+                BackgroundTaskKind.Deletions => _deletionsPauseGate.IsPaused,
+                BackgroundTaskKind.ChannelMigrations => _migrationsPauseGate.IsPaused,
+                BackgroundTaskKind.Uploads => _uploadsPauseGate.IsPaused,
+                BackgroundTaskKind.Downloads => _downloadsPauseGate.IsPaused,
+                _ => false
+            };
+        }
+
+        public bool AreAllPausableTasksPaused()
+        {
+            return _captionsPauseGate.IsPaused &&
+                   _virtualForwardsPauseGate.IsPaused &&
+                   _deletionsPauseGate.IsPaused &&
+                   _migrationsPauseGate.IsPaused &&
+                   _uploadsPauseGate.IsPaused &&
+                   _downloadsPauseGate.IsPaused;
+        }
+
+        public void SetTaskPaused(BackgroundTaskKind kind, bool paused)
+        {
+            switch (kind)
+            {
+                case BackgroundTaskKind.Captions:
+                    _captionsPauseGate.SetPaused(paused);
+                    if (!paused) TriggerCaptionQueueProcessing();
+                    break;
+                case BackgroundTaskKind.VirtualForwards:
+                    _virtualForwardsPauseGate.SetPaused(paused);
+                    if (!paused) TriggerVirtualForwardProcessing();
+                    break;
+                case BackgroundTaskKind.Deletions:
+                    _deletionsPauseGate.SetPaused(paused);
+                    if (!paused) TriggerDeletionQueueProcessing();
+                    break;
+                case BackgroundTaskKind.ChannelMigrations:
+                    _migrationsPauseGate.SetPaused(paused);
+                    if (!paused) TriggerChannelMigrationProcessing();
+                    break;
+                case BackgroundTaskKind.Uploads:
+                    _uploadsPauseGate.SetPaused(paused);
+                    break;
+                case BackgroundTaskKind.Downloads:
+                    _downloadsPauseGate.SetPaused(paused);
+                    if (paused) _workerPool?.Pause();
+                    else _workerPool?.Resume();
+                    break;
+            }
+
+            AppLogger.Info("TelegramService", $"[BackgroundTasks] Задача {kind}: {(paused ? "поставлена на паузу" : "возобновлена")}.");
+        }
+
+        public void SetAllBackgroundTasksPaused(bool paused)
+        {
+            SetTaskPaused(BackgroundTaskKind.Captions, paused);
+            SetTaskPaused(BackgroundTaskKind.VirtualForwards, paused);
+            SetTaskPaused(BackgroundTaskKind.Deletions, paused);
+            SetTaskPaused(BackgroundTaskKind.ChannelMigrations, paused);
+            SetTaskPaused(BackgroundTaskKind.Uploads, paused);
+            SetTaskPaused(BackgroundTaskKind.Downloads, paused);
+        }
+
+        public BackgroundTasksSnapshot GetBackgroundTasksSnapshot()
+        {
+            var dbCounts = _repository != null
+                ? _repository.GetBackgroundQueueCounts()
+                : new BackgroundQueueCounts();
+
+            var now = DateTime.UtcNow;
+            int writeHourlyCount = GetWriteHourlyStats(now, out int? writeDecaySec, out _, out _);
+            int writeDelayMs = ComputeHourlyPreventiveDelayWithHysteresisMs(writeHourlyCount, _wasUploadRateWarningActive);
+
+            int forwardHourlyCount = _forwardHourlyWindow.GetStats(now, out int? forwardDecaySec);
+            int forwardDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(forwardHourlyCount, _wasForwardRateWarningActive);
+
+            var activeFloods = GetActiveFloodBannerStates();
+
+            var uploads = _activeUploads
+                .OrderBy(kv => kv.Key)
+                .Select(kv =>
+                {
+                    var u = kv.Value;
+                    long tx = Volatile.Read(ref u.TransferredBytes);
+                    string status = _uploadsPauseGate.IsPaused && !u.IsActive
+                        ? "На паузе"
+                        : (u.IsActive ? "Загрузка" : "Ожидает в очереди");
+                    return new ActiveTransferSnapshot
+                    {
+                        FileName = u.FileName,
+                        FolderPath = u.FolderPath,
+                        TransferredBytes = tx,
+                        TotalBytes = u.TotalBytes,
+                        BytesPerSecond = u.IsActive ? u.BytesPerSecond : 0,
+                        IsActive = u.IsActive,
+                        StatusText = status
+                    };
+                })
+                .ToList();
+
+            var downloads = new List<ActiveTransferSnapshot>();
+            var poolSnaps = _workerPool?.GetActiveDownloadSnapshots();
+            if (poolSnaps != null)
+            {
+                foreach (var snap in poolSnaps)
+                {
+                    long tx = 0;
+                    long total = snap.TotalBytes;
+                    if (_networkAudits.TryGetValue((snap.ChannelId, snap.MessageId), out var audit))
+                    {
+                        tx = Math.Min(audit.NetworkBytes, total > 0 ? total : audit.NetworkBytes);
+                        if (total <= 0) total = audit.FileSize;
+                    }
+
+                    string folderPath = "/";
+                    if (!string.IsNullOrWhiteSpace(snap.FullVirtualPath))
+                    {
+                        string normalized = snap.FullVirtualPath.Replace('\\', '/');
+                        int lastSlash = normalized.LastIndexOf('/');
+                        folderPath = lastSlash > 0 ? normalized.Substring(0, lastSlash) : "/";
+                    }
+
+                    bool isActive = snap.ActiveChunkCount > 0;
+                    string status = _downloadsPauseGate.IsPaused && !isActive
+                        ? "На паузе"
+                        : (isActive ? $"Скачивание ({snap.ActiveChunkCount} пот.)" : $"В очереди ({snap.WaitingChunkCount} ч.)");
+
+                    downloads.Add(new ActiveTransferSnapshot
+                    {
+                        FileName = snap.FileName,
+                        FolderPath = folderPath,
+                        TransferredBytes = tx,
+                        TotalBytes = total,
+                        BytesPerSecond = 0,
+                        IsActive = isActive,
+                        StatusText = status
+                    });
+                }
+            }
+
+            int uploadsCount = Math.Max(uploads.Count, Math.Max(0, _pendingUploadsCount));
+
+            return new BackgroundTasksSnapshot
+            {
+                CaptionsCount = dbCounts.CaptionsCount,
+                VirtualForwardsCount = dbCounts.VirtualForwardsCount,
+                DeletionsCount = dbCounts.DeletionsCount,
+                ChannelMigrationsCount = dbCounts.ChannelMigrationsCount,
+                UploadsCount = uploadsCount,
+                DownloadsCount = downloads.Count,
+                ActiveFloodsCount = activeFloods.Count,
+
+                IsCaptionsPaused = _captionsPauseGate.IsPaused,
+                IsVirtualForwardsPaused = _virtualForwardsPauseGate.IsPaused,
+                IsDeletionsPaused = _deletionsPauseGate.IsPaused,
+                IsChannelMigrationsPaused = _migrationsPauseGate.IsPaused,
+                IsUploadsPaused = _uploadsPauseGate.IsPaused,
+                IsDownloadsPaused = _downloadsPauseGate.IsPaused,
+                AreAllBackgroundPaused = AreAllPausableTasksPaused(),
+
+                WriteHourlyCount = writeHourlyCount,
+                WriteHourlyLimit = HourlyRateReferenceLimit,
+                WriteDelayMs = writeDelayMs,
+                WriteDecaySeconds = writeDecaySec,
+
+                ForwardHourlyCount = forwardHourlyCount,
+                ForwardHourlyLimit = ForwardHourlyRateReferenceLimit,
+                ForwardDelayMs = forwardDelayMs,
+                ForwardDecaySeconds = forwardDecaySec,
+
+                ActiveFloods = activeFloods,
+                Uploads = uploads,
+                Downloads = downloads
+            };
+        }
+
+        #endregion
 
         public void Dispose()
         {

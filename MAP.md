@@ -45,6 +45,7 @@
 │   │                             #  - Извлечение ID3v1, ID3v2, FLAC тегов
 │   │                             #  - Кэширование первых 128 КБ заголовка (header_cache_bytes)
 │   ├── VirtualDriveManager.cs    # Менеджер переключения движков (WinFsp / WebDAV)
+│   ├── AsyncPauseGate.cs         # Асинхронный шлюз паузы/возобновления для фоновых очередей и пулов
 │   ├── WinFspServer.cs           # Интеграция FUSE диска WinFsp (прямой стриминг в память)
 │   └── WinFsp/
 │       └── Native/
@@ -52,6 +53,9 @@
 │
 ├── UI/                           # Пользовательский интерфейс Windows
 │   ├── TrayContext.cs            # Иконка в системном трее (NotifyIcon) и контекстное меню
+│   ├── TrayProgressOverlay.cs    # Кликабельный HUD-виджет прогресса, замедлений и FLOOD_WAIT в трее
+│   ├── BackgroundTasksForm.cs    # Окно мониторинга и паузы фоновых очередей, передач и лимитов
+│   ├── FolderManagementForm.cs   # Окно управления привязанными папками, фото-превью и подписями
 │   └── AuthSettingsForm.cs       # Нативное диалоговое окно настроек и авторизации (WinForms)
 │
 └── Utils/                        # Системные утилиты Windows

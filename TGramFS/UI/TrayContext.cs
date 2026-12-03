@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -30,6 +31,7 @@ namespace TGramFS.UI
         private AppSettings _settings;
         private AuthSettingsForm? _settingsForm;
         private FolderManagementForm? _folderManagementForm;
+        private BackgroundTasksForm? _backgroundTasksForm;
         private AboutForm? _aboutForm;
 
         public TrayContext(
@@ -168,6 +170,11 @@ namespace TGramFS.UI
                 _telegramService.ClearPersistedFloodStateIfExpired();
             };
 
+            _progressOverlay.OnOverlayClicked += (taskKind) =>
+            {
+                ShowBackgroundTasksDialog(taskKind);
+            };
+
             _telegramService.OnFloodWaitDetected += (waitSeconds, isUploadStopped, fileName, isDownload, floodScope) =>
             {
                 _progressOverlay.ShowFloodWait(waitSeconds, isUploadStopped, fileName, isDownload, floodScope);
@@ -244,6 +251,27 @@ namespace TGramFS.UI
             var itemFolderMgmt = new ToolStripMenuItem("Управление папками");
             itemFolderMgmt.Click += (s, e) => ShowFolderManagementDialog();
             menu.Items.Add(itemFolderMgmt);
+
+            // Фоновые задачи
+            var itemBackgroundTasks = new ToolStripMenuItem("Фоновые задачи");
+            itemBackgroundTasks.Click += (s, e) => ShowBackgroundTasksDialog();
+            menu.Items.Add(itemBackgroundTasks);
+
+            menu.Opening += (s, e) =>
+            {
+                try
+                {
+                    var snap = _telegramService.GetBackgroundTasksSnapshot();
+                    int total = snap.TotalActiveWorkCount;
+                    itemBackgroundTasks.Text = total > 0
+                        ? $"Фоновые задачи ({total.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))})"
+                        : "Фоновые задачи";
+                }
+                catch
+                {
+                    itemBackgroundTasks.Text = "Фоновые задачи";
+                }
+            };
 
             // Настройки и авторизация
             var itemSettings = new ToolStripMenuItem("Настройки");
@@ -403,6 +431,33 @@ namespace TGramFS.UI
             _folderManagementForm.Show();
             _folderManagementForm.BringToFront();
             _folderManagementForm.Activate();
+        }
+
+        private void ShowBackgroundTasksDialog(BackgroundTaskKind? initialTask = null)
+        {
+            if (_backgroundTasksForm != null && !_backgroundTasksForm.IsDisposed)
+            {
+                if (_backgroundTasksForm.WindowState == FormWindowState.Minimized)
+                {
+                    _backgroundTasksForm.WindowState = FormWindowState.Normal;
+                }
+                if (initialTask.HasValue)
+                {
+                    _backgroundTasksForm.SelectTaskKind(initialTask.Value);
+                }
+                _backgroundTasksForm.BringToFront();
+                _backgroundTasksForm.Activate();
+                return;
+            }
+
+            _backgroundTasksForm = new BackgroundTasksForm(_repository, _telegramService, initialTask);
+            _backgroundTasksForm.FormClosed += (s, e) =>
+            {
+                _backgroundTasksForm = null;
+            };
+            _backgroundTasksForm.Show();
+            _backgroundTasksForm.BringToFront();
+            _backgroundTasksForm.Activate();
         }
 
         private void OpenDriveInExplorer()
@@ -610,6 +665,7 @@ namespace TGramFS.UI
             _notifyIcon.Visible = false;
             _notifyIcon.Dispose();
             try { _folderManagementForm?.Close(); } catch { }
+            try { _backgroundTasksForm?.Close(); } catch { }
             try { _settingsForm?.Close(); } catch { }
             try { _aboutForm?.Close(); } catch { }
             _progressOverlay.Dispose();

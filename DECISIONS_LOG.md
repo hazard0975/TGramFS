@@ -5046,3 +5046,27 @@ _telegramService.UpdateSettings(_settings);
   - В `ProcessDeletionQueueAsync` перед выборкой `GetPendingDeletions(limit: 100)` добавлено ожидание, пока `_isChannelMigrationActive == true`.
   - Флаг снимается и `TriggerDeletionQueueProcessing()` вызывается только по исчерпании очереди миграции (`batch.Count == 0`) либо на время пауз `FLOOD_WAIT` / сетевого ретрая (и гарантированно сбрасывается в `finally`), благодаря чему удаление старых ID выполняется после активной миграции полноценными батчами по `100` сообщений, а длинные флуд-паузы не блокируют обычную очистку `.Trash`.
 
+---
+
+## 176. Окно «Фоновые задачи» в системном трее с детализацией по папкам/каналам, паузой очередей и переходом по клику на оверлей (`AsyncPauseGate.cs`, `NodeRepository.cs`, `MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`, `BackgroundTasksForm.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`)
+
+### Контекст и требования:
+1. Пользователю требуется единый обзор всех фоновых очередей и текущих передач (`pending_caption_updates`, `pending_virtual_forwards`, `pending_deletions`, `pending_channel_migrations`, активные загрузки/скачивания, таймеры `FLOOD_WAIT` и часовые лимиты) без необходимости догадываться о ходе фоновых операций по кратким плашкам в трее.
+2. По согласованным требованиям:
+   - Детализация строится строго в 2 уровня (**Задачи -> Папки / Каналы / Передачи / Лимиты**) без пофайлового превью очереди и без модификации схемы `base.db` (`pending_deletions` группируется по `channel_id` с подстановкой названия канала из `telegram_channels`).
+   - Из управления поддерживается **только пауза и возобновление** (для отдельной очереди/направления и кнопка `Пауза всех` / `Возобновить все`), без отмены/очистки очередей, чтобы не оставлять частично выполненные и несогласованные состояния.
+   - В шапке окна не выводится строка статуса подключения Telegram — только `Всего в работе: N`, `Пауза всех` / `Возобновить все` и кнопка `Обновить` (полным словом), с обязательной адаптацией под High-DPI и безопасным масштабированием `SplitContainer` / `ListView`.
+   - Текущие всплывающие плашки `TrayProgressOverlay` сохраняются, а левый клик по плашке открывает окно «Фоновые задачи» с автоматическим выбором соответствующей категории.
+
+### Принятое решение:
+1. **Немодифицирующие SQLite-агрегации очередей (`NodeRepository.cs`)**:
+   - Добавлены DTO `BackgroundQueueCounts`, `BackgroundFolderSummary` и read-only методы: `GetBackgroundQueueCounts()`, `GetPendingCaptionFolderSummaries()`, `GetPendingVirtualForwardFolderSummaries()`, `GetPendingDeletionChannelSummaries()` (группировка по `channel_id` с названиями из `telegram_channels`), `GetPendingChannelMigrationFolderSummaries()`.
+   - Разрешение виртуального пути папки выполняется через единичный индексный словарь `BuildDirectoryPathResolver(conn)` за один запрос к `nodes`.
+2. **Асинхронная пауза очередей и пула загрузок (`AsyncPauseGate.cs`, `MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`)**:
+   - Реализован потокобезопасный `AsyncPauseGate` на базе `TaskCompletionSource` + `CancellationToken` для неблокирующего ожидания возобновления без потери элементов очереди.
+   - В `MtprotoDownloadWorkerPool` внедрены `_pauseGate`, `IsPaused`, `Pause()`, `Resume()` и `GetActiveDownloadSnapshots()` (`ActiveDownloadPoolSnapshot`).
+   - В `TelegramService` добавлены 6 шлюзов паузы (`_captionsPauseGate`, `_virtualForwardsPauseGate`, `_deletionsPauseGate`, `_migrationsPauseGate`, `_uploadsPauseGate`, `_downloadsPauseGate`), учёт активных загрузок `_activeUploads`, enum `BackgroundTaskKind`, снимки `BackgroundTasksSnapshot` / `ActiveTransferSnapshot` и методы `IsTaskPaused`, `AreAllPausableTasksPaused`, `SetTaskPaused`, `SetAllBackgroundTasksPaused`, `GetBackgroundTasksSnapshot`. В `ProcessChannelMigrationsAsync` при входе в паузу `_isChannelMigrationActive` предварительно сбрасывается и пробуждает `DeletionQueue`.
+3. **High-DPI окно и интеграция с треем (`BackgroundTasksForm.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`)**:
+   - Реализовано окно `BackgroundTasksForm` (`AutoScaleMode.None`, `UITheme.Scale`, `RegisterDpiScaler`, `OnDpiChanged`, ограничение по `Screen.WorkingArea`, безопасное обновление границ `SplitContainer`, `DoubleBufferedListView`, инкрементальное обновление строк без мерцания раз в `1` сек через `Task.Run`).
+   - В `TrayProgressOverlay` добавлены курсор `Cursors.Hand`, событие `OnOverlayClicked` (левый клик) и `ResolveDisplayedTaskKind()`.
+   - В `TrayContext` добавлен пункт меню `Фоновые задачи` с живым счётчиком в `menu.Opening`, метод `ShowBackgroundTasksDialog(BackgroundTaskKind? initialTask = null)` и подписка на `_progressOverlay.OnOverlayClicked`.

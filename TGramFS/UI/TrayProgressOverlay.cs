@@ -138,6 +138,7 @@ namespace TGramFS.UI
 
         public bool AutoShowOverlay { get; set; } = true;
         public event Action? OnFloodCountdownExpired;
+        public event Action<BackgroundTaskKind>? OnOverlayClicked;
 
         private sealed class ActiveFloodSlot
         {
@@ -219,6 +220,14 @@ namespace TGramFS.UI
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(30, 41, 59); // Slate 800
+            Cursor = Cursors.Hand;
+            MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    OnOverlayClicked?.Invoke(ResolveDisplayedTaskKind());
+                }
+            };
 
             // Принудительно создаем дескриптор Win32 HWND и сразу масштабируем форму под текущий DPI
             if (!IsHandleCreated)
@@ -370,6 +379,56 @@ namespace TGramFS.UI
             {
                 SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
+        }
+
+        private BackgroundTaskKind ResolveDisplayedTaskKind()
+        {
+            bool isForegroundTransferActive = _isTransferring || _isCompleted || _isFloodRecovered;
+            if (_isFloodRecovered)
+            {
+                return BackgroundTaskKind.Limits;
+            }
+
+            if (_isTransferring || _isCompleted)
+            {
+                return _direction == TransferDirection.Download
+                    ? BackgroundTaskKind.Downloads
+                    : BackgroundTaskKind.Uploads;
+            }
+
+            var activeFloodSlot = !isForegroundTransferActive
+                ? GetCurrentDisplayedFloodSlot(out _, out _)
+                : null;
+            if (activeFloodSlot != null)
+            {
+                return activeFloodSlot.Scope switch
+                {
+                    FloodWaitScope.Caption => BackgroundTaskKind.Captions,
+                    FloodWaitScope.Forward => BackgroundTaskKind.VirtualForwards,
+                    FloodWaitScope.Upload => BackgroundTaskKind.Uploads,
+                    FloodWaitScope.Download => BackgroundTaskKind.Downloads,
+                    _ => BackgroundTaskKind.Limits
+                };
+            }
+
+            if (_isRateWaitActive && _uploadRateWarning != null)
+            {
+                return _uploadRateWarning.IsForward
+                    ? BackgroundTaskKind.VirtualForwards
+                    : BackgroundTaskKind.Uploads;
+            }
+
+            if (_isCaptionNoticeActive && _captionRateNotice != null)
+            {
+                return BackgroundTaskKind.Captions;
+            }
+
+            if (_virtualForwardState != null && (_virtualForwardState.IsActive || _virtualForwardState.IsCompleted))
+            {
+                return BackgroundTaskKind.VirtualForwards;
+            }
+
+            return BackgroundTaskKind.Captions;
         }
 
         private static int GetFloodPriority(FloodWaitScope scope, bool isUploadStopped)

@@ -36,6 +36,13 @@ namespace TGramFS.Services
         private CancellationTokenSource _poolCts = new();
         private Task[] _workerTasks = Array.Empty<Task>();
         private readonly SemaphoreSlim _workSignal = new(0, int.MaxValue);
+        private readonly AsyncPauseGate _pauseGate = new();
+
+        public bool IsPaused => _pauseGate.IsPaused;
+
+        public void Pause() => _pauseGate.Pause();
+
+        public void Resume() => _pauseGate.Resume();
 
         // Потокобезопасная единая приоритетная очередь задач
         private readonly object _queueLock = new();
@@ -94,6 +101,52 @@ namespace TGramFS.Services
             {
                 return _waitingRequests.ContainsKey(key) || _inProgressRequests.ContainsKey(key);
             }
+        }
+
+        public List<ActiveDownloadPoolSnapshot> GetActiveDownloadSnapshots()
+        {
+            var grouped = new Dictionary<(long ChannelId, int MessageId), ActiveDownloadPoolSnapshot>();
+            lock (_queueLock)
+            {
+                foreach (var req in _inProgressRequests.Values)
+                {
+                    var key = (req.ChannelId, req.MessageId);
+                    if (!grouped.TryGetValue(key, out var snap))
+                    {
+                        snap = new ActiveDownloadPoolSnapshot
+                        {
+                            ChannelId = req.ChannelId,
+                            MessageId = req.MessageId,
+                            FileName = req.FileName,
+                            FullVirtualPath = req.FullVirtualPath,
+                            TotalBytes = req.FileTotalSize
+                        };
+                        grouped[key] = snap;
+                    }
+                    snap.ActiveChunkCount++;
+                }
+
+                foreach (var node in _waitingRequests.Values)
+                {
+                    var req = node.Value;
+                    var key = (req.ChannelId, req.MessageId);
+                    if (!grouped.TryGetValue(key, out var snap))
+                    {
+                        snap = new ActiveDownloadPoolSnapshot
+                        {
+                            ChannelId = req.ChannelId,
+                            MessageId = req.MessageId,
+                            FileName = req.FileName,
+                            FullVirtualPath = req.FullVirtualPath,
+                            TotalBytes = req.FileTotalSize
+                        };
+                        grouped[key] = snap;
+                    }
+                    snap.WaitingChunkCount++;
+                }
+            }
+
+            return new List<ActiveDownloadPoolSnapshot>(grouped.Values);
         }
 
         /// <summary>
@@ -292,6 +345,7 @@ namespace TGramFS.Services
                 try
                 {
                     await _workSignal.WaitAsync(token);
+                    await _pauseGate.WaitIfPausedAsync(token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -620,6 +674,7 @@ namespace TGramFS.Services
 
                             try
                             {
+                                await _pauseGate.WaitIfPausedAsync(cancellationToken);
                                 await PaceRequestAsync(workerId, cancellationToken);
 
                                 AppLogger.Info("MtprotoWorkerPool", $"[Воркер #{workerId}] [Диск] Запрос чанка #{chunkIdx} ({reqLimit / 1024} КБ)...");
@@ -700,5 +755,16 @@ namespace TGramFS.Services
             }
             catch { }
         }
+    }
+
+    public sealed class ActiveDownloadPoolSnapshot
+    {
+        public long ChannelId { get; set; }
+        public int MessageId { get; set; }
+        public string FileName { get; set; } = string.Empty;
+        public string? FullVirtualPath { get; set; }
+        public long TotalBytes { get; set; }
+        public int ActiveChunkCount { get; set; }
+        public int WaitingChunkCount { get; set; }
     }
 }

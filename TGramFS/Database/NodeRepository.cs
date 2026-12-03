@@ -3963,6 +3963,329 @@ namespace TGramFS.Database
         }
 
         #endregion
+
+        #region Background Queue Monitoring (Read-Only Aggregations)
+
+        public BackgroundQueueCounts GetBackgroundQueueCounts()
+        {
+            using var connection = _dbManager.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT
+                    (SELECT COUNT(*) FROM pending_caption_updates),
+                    (SELECT COUNT(*) FROM pending_virtual_forwards WHERE status = 'pending'),
+                    (SELECT COUNT(*) FROM (SELECT DISTINCT tg_message_id, channel_id FROM pending_deletions)),
+                    (SELECT COUNT(*) FROM pending_channel_migrations WHERE status = 'pending');
+            ";
+
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                return new BackgroundQueueCounts
+                {
+                    CaptionsCount = reader.IsDBNull(0) ? 0 : reader.GetInt32(0),
+                    VirtualForwardsCount = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
+                    DeletionsCount = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+                    ChannelMigrationsCount = reader.IsDBNull(3) ? 0 : reader.GetInt32(3)
+                };
+            }
+
+            return new BackgroundQueueCounts();
+        }
+
+        public List<BackgroundFolderSummary> GetPendingCaptionFolderSummaries()
+        {
+            var result = new List<BackgroundFolderSummary>();
+            using var connection = _dbManager.GetConnection();
+
+            var resolver = BuildDirectoryPathResolver(connection);
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT n.parent_id, n.id IS NOT NULL AS has_node, COUNT(*) AS cnt, MIN(p.id) AS first_id
+                FROM pending_caption_updates p
+                LEFT JOIN nodes n ON p.node_id = n.id
+                GROUP BY n.parent_id, (n.id IS NOT NULL)
+                ORDER BY first_id ASC;
+            ";
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                int? parentId = reader.IsDBNull(0) ? null : reader.GetInt32(0);
+                bool hasNode = !reader.IsDBNull(1) && reader.GetInt32(1) != 0;
+                int count = reader.GetInt32(2);
+
+                string folderLabel = hasNode
+                    ? FormatFolderDisplayPath(resolver(parentId))
+                    : "(Удалённые или без папки)";
+
+                result.Add(new BackgroundFolderSummary
+                {
+                    GroupKey = hasNode ? $"dir:{parentId ?? 0}" : "orphan",
+                    DisplayName = folderLabel,
+                    ItemCount = count
+                });
+            }
+
+            return MergeFolderSummaries(result);
+        }
+
+        public List<BackgroundFolderSummary> GetPendingVirtualForwardFolderSummaries()
+        {
+            var result = new List<BackgroundFolderSummary>();
+            using var connection = _dbManager.GetConnection();
+
+            var resolver = BuildDirectoryPathResolver(connection);
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT n.parent_id, n.id IS NOT NULL AS has_node, COALESCE(v.target_folder_name, '') AS folder_name, COUNT(*) AS cnt, MIN(v.id) AS first_id
+                FROM pending_virtual_forwards v
+                LEFT JOIN nodes n ON v.target_node_id = n.id
+                WHERE v.status = 'pending'
+                GROUP BY n.parent_id, (n.id IS NOT NULL), COALESCE(v.target_folder_name, '')
+                ORDER BY first_id ASC;
+            ";
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                int? parentId = reader.IsDBNull(0) ? null : reader.GetInt32(0);
+                bool hasNode = !reader.IsDBNull(1) && reader.GetInt32(1) != 0;
+                string fallbackFolder = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                int count = reader.GetInt32(3);
+
+                string folderLabel;
+                if (hasNode)
+                {
+                    folderLabel = FormatFolderDisplayPath(resolver(parentId));
+                }
+                else if (!string.IsNullOrWhiteSpace(fallbackFolder))
+                {
+                    folderLabel = $"/{fallbackFolder.Trim('/')}";
+                }
+                else
+                {
+                    folderLabel = "(Ожидающая папка)";
+                }
+
+                result.Add(new BackgroundFolderSummary
+                {
+                    GroupKey = folderLabel,
+                    DisplayName = folderLabel,
+                    ItemCount = count
+                });
+            }
+
+            return MergeFolderSummaries(result);
+        }
+
+        public List<BackgroundFolderSummary> GetPendingDeletionChannelSummaries()
+        {
+            var result = new List<BackgroundFolderSummary>();
+            using var connection = _dbManager.GetConnection();
+
+            var channelMap = LoadChannelTitleMap(connection);
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT channel_id, COUNT(DISTINCT tg_message_id) AS cnt, MIN(id) AS first_id
+                FROM pending_deletions
+                GROUP BY channel_id
+                ORDER BY first_id ASC;
+            ";
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                long channelId = reader.IsDBNull(0) ? 0L : reader.GetInt64(0);
+                int count = reader.GetInt32(1);
+
+                string label = channelId == 0
+                    ? "Основное хранилище"
+                    : (channelMap.TryGetValue(channelId, out var title)
+                        ? $"Канал: {title}"
+                        : $"Канал ID {channelId}");
+
+                result.Add(new BackgroundFolderSummary
+                {
+                    GroupKey = $"ch:{channelId}",
+                    DisplayName = label,
+                    ItemCount = count
+                });
+            }
+
+            return result;
+        }
+
+        public List<BackgroundFolderSummary> GetPendingChannelMigrationFolderSummaries()
+        {
+            var result = new List<BackgroundFolderSummary>();
+            using var connection = _dbManager.GetConnection();
+
+            var resolver = BuildDirectoryPathResolver(connection);
+            var channelMap = LoadChannelTitleMap(connection);
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                SELECT n.parent_id, n.id IS NOT NULL AS has_node, m.target_channel_id, COUNT(*) AS cnt, MIN(m.id) AS first_id
+                FROM pending_channel_migrations m
+                LEFT JOIN nodes n ON m.node_id = n.id
+                WHERE m.status = 'pending'
+                GROUP BY n.parent_id, (n.id IS NOT NULL), m.target_channel_id
+                ORDER BY first_id ASC;
+            ";
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                int? parentId = reader.IsDBNull(0) ? null : reader.GetInt32(0);
+                bool hasNode = !reader.IsDBNull(1) && reader.GetInt32(1) != 0;
+                long targetChannelId = reader.IsDBNull(2) ? 0L : reader.GetInt64(2);
+                int count = reader.GetInt32(3);
+
+                string folderLabel = hasNode
+                    ? FormatFolderDisplayPath(resolver(parentId))
+                    : "(Неизвестная папка)";
+                string targetChannel = channelMap.TryGetValue(targetChannelId, out var title)
+                    ? title
+                    : $"ID {targetChannelId}";
+
+                string display = $"{folderLabel}  →  Канал «{targetChannel}»";
+                result.Add(new BackgroundFolderSummary
+                {
+                    GroupKey = $"{display}",
+                    DisplayName = display,
+                    ItemCount = count
+                });
+            }
+
+            return MergeFolderSummaries(result);
+        }
+
+        private static Func<int?, string> BuildDirectoryPathResolver(SqliteConnection connection)
+        {
+            var dirs = new Dictionary<int, (int? ParentId, string Name)>();
+            int? rootId = null;
+
+            using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, parent_id, name FROM nodes WHERE is_dir = 1;";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    int id = reader.GetInt32(0);
+                    int? parentId = reader.IsDBNull(1) ? null : reader.GetInt32(1);
+                    string name = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                    dirs[id] = (parentId, name);
+                    if (parentId == null && (name == "/" || name == "root" || rootId == null))
+                    {
+                        rootId = id;
+                    }
+                }
+            }
+
+            var memo = new Dictionary<int, string>();
+            return dirId =>
+            {
+                if (!dirId.HasValue || dirId.Value <= 0 || (rootId.HasValue && dirId.Value == rootId.Value))
+                {
+                    return "/";
+                }
+
+                if (memo.TryGetValue(dirId.Value, out string? cached))
+                {
+                    return cached;
+                }
+
+                var parts = new List<string>();
+                var visited = new HashSet<int>();
+                int? current = dirId;
+
+                while (current.HasValue && current.Value > 0 && (!rootId.HasValue || current.Value != rootId.Value))
+                {
+                    if (!visited.Add(current.Value)) break;
+                    if (!dirs.TryGetValue(current.Value, out var entry)) break;
+                    if (!string.IsNullOrEmpty(entry.Name) && entry.Name != "/")
+                    {
+                        parts.Add(entry.Name);
+                    }
+                    current = entry.ParentId;
+                }
+
+                parts.Reverse();
+                string resolved = parts.Count == 0 ? "/" : "/" + string.Join("/", parts);
+                memo[dirId.Value] = resolved;
+                return resolved;
+            };
+        }
+
+        private static Dictionary<long, string> LoadChannelTitleMap(SqliteConnection connection)
+        {
+            var map = new Dictionary<long, string>();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT channel_id, title FROM telegram_channels;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                long chId = reader.GetInt64(0);
+                string title = reader.IsDBNull(1) ? $"ID {chId}" : reader.GetString(1);
+                map[chId] = title;
+            }
+            return map;
+        }
+
+        private static string FormatFolderDisplayPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path == "/")
+            {
+                return "/ (Корень диска)";
+            }
+            return path;
+        }
+
+        private static List<BackgroundFolderSummary> MergeFolderSummaries(List<BackgroundFolderSummary> items)
+        {
+            if (items.Count <= 1) return items;
+
+            var merged = new List<BackgroundFolderSummary>();
+            var byDisplay = new Dictionary<string, BackgroundFolderSummary>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                if (byDisplay.TryGetValue(item.DisplayName, out var existing))
+                {
+                    existing.ItemCount += item.ItemCount;
+                }
+                else
+                {
+                    var clone = new BackgroundFolderSummary
+                    {
+                        GroupKey = item.GroupKey,
+                        DisplayName = item.DisplayName,
+                        ItemCount = item.ItemCount
+                    };
+                    byDisplay[item.DisplayName] = clone;
+                    merged.Add(clone);
+                }
+            }
+
+            return merged;
+        }
+
+        #endregion
+    }
+
+    public class BackgroundQueueCounts
+    {
+        public int CaptionsCount { get; set; }
+        public int VirtualForwardsCount { get; set; }
+        public int DeletionsCount { get; set; }
+        public int ChannelMigrationsCount { get; set; }
+    }
+
+    public class BackgroundFolderSummary
+    {
+        public string GroupKey { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public int ItemCount { get; set; }
     }
 
     public class PendingCaptionItem
