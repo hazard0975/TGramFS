@@ -625,8 +625,10 @@ namespace TGramFS.UI
         {
             if (_lvDetails == null || _lvDetails.Columns.Count < 3 || _lvDetails.ClientSize.Width <= 20) return;
             int totalW = Math.Max(160, _lvDetails.ClientSize.Width - 4);
-            int col2W = Math.Max(UITheme.Scale(85, _currentDpiScale), (int)(totalW * 0.22));
-            int col3W = Math.Max(UITheme.Scale(105, _currentDpiScale), (int)(totalW * 0.26));
+            double col2Ratio = _lastRenderedDetailsKind == BackgroundTaskKind.Limits ? 0.19 : 0.22;
+            double col3Ratio = _lastRenderedDetailsKind == BackgroundTaskKind.Limits ? 0.35 : 0.26;
+            int col2W = Math.Max(UITheme.Scale(85, _currentDpiScale), (int)(totalW * col2Ratio));
+            int col3W = Math.Max(UITheme.Scale(105, _currentDpiScale), (int)(totalW * col3Ratio));
             int col1W = Math.Max(UITheme.Scale(140, _currentDpiScale), totalW - col2W - col3W);
 
             _lvDetails.Columns[0].Width = col1W;
@@ -873,9 +875,17 @@ namespace TGramFS.UI
                         });
                     }
 
-                    string writeDecayHint = snap.WriteDecaySeconds.HasValue
-                        ? $"спад через {FormatDuration(snap.WriteDecaySeconds.Value)}"
-                        : "нет активности";
+                    string FormatNextTierHint(int? nextDelayMs, int? decaySec)
+                    {
+                        if (!decaySec.HasValue) return "нет активности";
+                        string dur = FormatDuration(decaySec.Value);
+                        if (!nextDelayMs.HasValue) return $"спад через {dur}";
+                        if (nextDelayMs.Value <= 0) return $"до нормы через {dur}";
+                        string nextSecText = (nextDelayMs.Value / 1000.0).ToString("0.#", RuCulture);
+                        return $"до {nextSecText} с через {dur}";
+                    }
+
+                    string writeDecayHint = FormatNextTierHint(snap.WriteNextDelayMs, snap.WriteDecaySeconds);
                     rows.Add(new DetailRowModel
                     {
                         Key = "rate:write",
@@ -887,9 +897,7 @@ namespace TGramFS.UI
                         ForeColor = snap.WriteDelayMs > 0 ? Color.FromArgb(190, 115, 0) : UITheme.TextMain
                     });
 
-                    string fwdDecayHint = snap.ForwardDecaySeconds.HasValue
-                        ? $"спад через {FormatDuration(snap.ForwardDecaySeconds.Value)}"
-                        : "нет активности";
+                    string fwdDecayHint = FormatNextTierHint(snap.ForwardNextDelayMs, snap.ForwardDecaySeconds);
                     rows.Add(new DetailRowModel
                     {
                         Key = "rate:forward",

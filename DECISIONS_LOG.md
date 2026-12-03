@@ -5154,3 +5154,22 @@ _telegramService.UpdateSettings(_settings);
 - В `WaitForForwardPreventivePacingAsync` после проверки/ожидания часовой квоты добавлено превентивное ожидание по короткому скользящему окну (`ForwardShortWindowSeconds = 35`, `ForwardShortWindowMaxMessages = 180`) с логированием `[Forward Short Window]`. Если часовой пейсер уже отработал задержку, короткое окно пересчитывается по актуальному `DateTime.UtcNow` и не даёт двойного ожидания.
 - Базовая пост-RPC задержка `DefaultForwardPerMessageDelayMs` возвращена с `80` к `60` мс/сообщ. (`2.4` сек после пачки из `40` слотов): папки до `180` файлов пересылаются быстро, а более крупные потоки автоматически выдерживают безопасный ритм в пределах `180` сообщений / `35` сек без `FLOOD_WAIT`.
 
+---
+
+## 181. Живой обратный отсчёт длинных пауз (`>= 3` сек) в оверлее пересылки/миграции и точный таймер спада до следующей ступени замедления (`TelegramService.cs`, `TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`)
+
+### Контекст и первопричина:
+1. В оверлее трея для фонового копирования и миграции (`VirtualForwardProgressState`) отображалась лишь статичная базовая задержка `DelayMs` (`Пауза 3 сек`, `Пауза 12 сек`) при часовом замедлении (хотя реальная пауза для пачки из `40` слотов масштабировалась до `18–25` сек), а паузы короткого скользящего окна (`[Forward Short Window]`, ~`18–21` сек) не отражались в счётчике вообще.
+2. В таблице «Ограничения и лимиты» и на плашках замедления (`HourlyRateWindow.GetStats`, `GetWriteHourlyStats`) таймер `спад через MM:SS` вычислялся до выхода из окна **одной самой старой записи**. При накоплении `1 211–2 233` запросов за час истечение одной пачки снижало счётчик, но ступень замедления не менялась, из-за чего таймер многократно доходил до `00:00` и сразу сбрасывался на очередные `5–7` секунд следующей пачки.
+
+### Принятое решение:
+1. **Живой таймер пауз `>= 3` сек в `TrayProgressOverlay` (`TelegramService.cs`, `TrayProgressOverlay.cs`)**:
+   - В `VirtualForwardProgressState` добавлено поле `PauseUntilUtc`.
+   - В `ForwardBatchSlotsWithBisectAsync`, `EnsureForwardPacingDelayAsync` и `WaitForForwardPreventivePacingAsync` добавлен колбэк `onPauseChanged`, который для любых реальных пауз длительностью `>= 3 000` мс (часовое замедление, короткое скользящее окно `[Forward Short Window]`, адаптивный кулдаун) передаёт фактический `PauseUntilUtc` в `EmitActiveProgress` / `EmitActiveMigrationProgress` и гарантированно сбрасывает его в `finally`. Обычные паузы `< 3` сек (`2.4` сек после `40` сообщений) не выводятся.
+   - В `TrayProgressOverlay.OnPaint` при активном `PauseUntilUtc` отображается живой обратный отсчёт `Пауза N сек` (на текущем фоне/цвете операции без мигания полосы).
+2. **Точный отсчёт до следующей ступени замедления (`TelegramService.cs`, `BackgroundTasksForm.cs`)**:
+   - В `HourlyRateWindow` добавлен метод `GetSecondsUntilCountDropsTo(nowUtc, targetMaxCount)` (определение времени истечения `(count - targetMaxCount)`-й самой старой записи), а для объединенного окна `Send + Edit` — `GetWriteSecondsUntilCountDropsTo(nowUtc, targetMaxCount)` (двухпоточное слияние отсортированных снимков).
+   - Добавлены методы `GetForwardHourlyRateTierInfo` и `GetWriteHourlyRateTierInfo`, вычисляющие целевую границу и задержку **следующей** нижней ступени (с учётом гистерезиса снятия `1 170` и `1 470`), подключённые к `GetBackgroundTasksSnapshot`, `WaitForUploadPreventivePacingAsync`, `WaitForForwardPreventivePacingAsync` и `ProcessCaptionQueueAsync`.
+   - В `BackgroundTasksSnapshot` добавлены `WriteNextDelayMs` и `ForwardNextDelayMs`, а в окне `BackgroundTasksForm` («Ограничения и лимиты») расширена колонка статуса (`35%`) и выведен формат вида `Замедление 12,0 с (до 8 с через 18:38)` / `до нормы через 01:15`.
+
+

@@ -2181,7 +2181,15 @@ namespace TGramFS.UI
                         int totalSafe = Math.Max(activeBgForwardState.TotalCount, activeBgForwardState.CompletedCount);
                         int remCount = Math.Max(0, totalSafe - activeBgForwardState.CompletedCount);
                         string remStr = remCount.ToString("N0", RuNumberCulture);
-                        if (activeBgForwardState.DelayMs > 0)
+                        double pauseRemainingSec = activeBgForwardState.PauseUntilUtc.HasValue
+                            ? Math.Max(0, (activeBgForwardState.PauseUntilUtc.Value - DateTime.UtcNow).TotalSeconds)
+                            : 0;
+                        if (pauseRemainingSec > 0)
+                        {
+                            int secLeft = Math.Max(1, (int)Math.Ceiling(pauseRemainingSec));
+                            stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {secLeft} сек";
+                        }
+                        else if (activeBgForwardState.DelayMs > 0)
                         {
                             double delaySec = activeBgForwardState.DelayMs / 1000.0;
                             stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {delaySec:0.#} сек";

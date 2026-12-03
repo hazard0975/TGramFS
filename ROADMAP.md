@@ -1618,4 +1618,9 @@
 - [x] **8.172. Короткое скользящее окно пересылки (`180` сообщ. / `35` сек) и возврат базовой паузы `60` мс/сообщ. (`DECISIONS_LOG #180`, `TelegramService.cs`)**:
   - В `HourlyRateWindow` добавлен `GetSubWindowWaitMs`, а в `WaitForForwardPreventivePacingAsync` — превентивная защита короткого скользящего окна (`180` сообщений за `35` сек поверх существующего `_forwardHourlyWindow` с логом `[Forward Short Window]`) без двойного сна при активном часовом замедлении.
   - `DefaultForwardPerMessageDelayMs` возвращён к `60` мс/сообщ. для быстрого прохождения операций до `180` файлов без burst-флуда на длинных очередях.
+- [x] **8.173. Живой обратный отсчёт пауз (`>= 3` сек) в оверлее пересылки/миграции и точный таймер спада до следующей ступени замедления (`DECISIONS_LOG #181`, `TelegramService.cs`, `TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`)**:
+  - В `VirtualForwardProgressState` добавлено поле `PauseUntilUtc`; через `ForwardBatchSlotsWithBisectAsync`, `EnsureForwardPacingDelayAsync` и `WaitForForwardPreventivePacingAsync` для пауз `>= 3` сек (`[Forward Short Window]`, часовое замедление, адаптивный кулдаун) передаётся реальное время окончания сна и в `TrayProgressOverlay` отображается убывающий счётчик `Пауза N сек` (с гарантированным сбросом в `finally`).
+  - В `HourlyRateWindow` (`GetSecondsUntilCountDropsTo`) и `TelegramService` (`GetWriteSecondsUntilCountDropsTo`, `GetWriteHourlyRateTierInfo`, `GetForwardHourlyRateTierInfo`) реализован расчёт времени спада счётчика до следующей нижней ступени замедления (включая пороги гистерезиса `1 470` / `1 170`).
+  - В `BackgroundTasksForm` (вкладка «Ограничения и лимиты») расширена колонка статуса и добавлено отображение целевой ступени (`до 8 с через MM:SS`, `до нормы через MM:SS`).
+
 
