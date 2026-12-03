@@ -21,12 +21,12 @@ namespace TGramFS.UI
         private readonly TelegramService _telegramService;
         private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
 
-        private const int BaseClientWidth = 820;
+        private const int BaseClientWidth = 860;
         private const int BaseClientHeight = 520;
-        private const int BaseMinWidth = 640;
+        private const int BaseMinWidth = 680;
         private const int BaseMinHeight = 400;
-        private const int BaseLeftPanelWidth = 290;
-        private const int BaseLeftPanelMin = 220;
+        private const int BaseLeftPanelWidth = 330;
+        private const int BaseLeftPanelMin = 260;
         private const int BaseRightPanelMin = 320;
 
         private readonly List<Action<float>> _dpiScalers = new();
@@ -62,10 +62,10 @@ namespace TGramFS.UI
         {
             new() { Kind = BackgroundTaskKind.Captions, Title = "Обновление подписей" },
             new() { Kind = BackgroundTaskKind.VirtualForwards, Title = "Копирование файлов" },
-            new() { Kind = BackgroundTaskKind.Deletions, Title = "Удаление из Telegram" },
+            new() { Kind = BackgroundTaskKind.Deletions, Title = "Удаление" },
             new() { Kind = BackgroundTaskKind.ChannelMigrations, Title = "Миграция каналов" },
-            new() { Kind = BackgroundTaskKind.Uploads, Title = "Загрузки в Telegram" },
-            new() { Kind = BackgroundTaskKind.Downloads, Title = "Скачивания из Telegram" },
+            new() { Kind = BackgroundTaskKind.Uploads, Title = "Загрузка" },
+            new() { Kind = BackgroundTaskKind.Downloads, Title = "Скачивание" },
             new() { Kind = BackgroundTaskKind.Limits, Title = "Ограничения и лимиты" }
         };
 
@@ -564,10 +564,10 @@ namespace TGramFS.UI
         private void ResizeTasksColumns()
         {
             if (_lvTasks == null || _lvTasks.Columns.Count < 3 || _lvTasks.ClientSize.Width <= 20) return;
-            int totalW = _lvTasks.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 2;
-            int countW = Math.Max(UITheme.Scale(56, _currentDpiScale), (int)(totalW * 0.22));
-            int statusW = Math.Max(UITheme.Scale(78, _currentDpiScale), (int)(totalW * 0.30));
-            int titleW = Math.Max(UITheme.Scale(100, _currentDpiScale), totalW - countW - statusW);
+            int totalW = Math.Max(120, _lvTasks.ClientSize.Width - 4);
+            int countW = Math.Clamp((int)(totalW * 0.18), UITheme.Scale(52, _currentDpiScale), UITheme.Scale(72, _currentDpiScale));
+            int statusW = Math.Clamp((int)(totalW * 0.27), UITheme.Scale(78, _currentDpiScale), UITheme.Scale(110, _currentDpiScale));
+            int titleW = Math.Max(UITheme.Scale(130, _currentDpiScale), totalW - countW - statusW);
 
             _lvTasks.Columns[0].Width = titleW;
             _lvTasks.Columns[1].Width = countW;
@@ -624,7 +624,7 @@ namespace TGramFS.UI
         private void ResizeDetailsColumns()
         {
             if (_lvDetails == null || _lvDetails.Columns.Count < 3 || _lvDetails.ClientSize.Width <= 20) return;
-            int totalW = _lvDetails.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 2;
+            int totalW = Math.Max(160, _lvDetails.ClientSize.Width - 4);
             int col2W = Math.Max(UITheme.Scale(85, _currentDpiScale), (int)(totalW * 0.22));
             int col3W = Math.Max(UITheme.Scale(105, _currentDpiScale), (int)(totalW * 0.26));
             int col1W = Math.Max(UITheme.Scale(140, _currentDpiScale), totalW - col2W - col3W);
