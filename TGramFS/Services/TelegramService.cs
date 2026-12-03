@@ -885,6 +885,7 @@ namespace TGramFS.Services
 
         private System.Threading.CancellationTokenSource? _migrationQueueCts;
         private readonly SemaphoreSlim _migrationSignal = new SemaphoreSlim(0, int.MaxValue);
+        private volatile bool _isChannelMigrationActive = false;
         private System.Threading.CancellationTokenSource? _virtualForwardQueueCts;
         private readonly SemaphoreSlim _virtualForwardSignal = new SemaphoreSlim(0, int.MaxValue);
         private long _lastVirtualForwardSignalTicks = 0;
@@ -1122,6 +1123,24 @@ namespace TGramFS.Services
                     {
                         // Не авторизованы — прерываем цикл, обработка возобновится при успешном входе
                         break;
+                    }
+
+                    // Пока MigrationQueue активно переносит пакеты, не забираем рваные куски по 20-40 ID:
+                    // дожидаемся завершения очереди миграции (или её ухода на паузу FLOOD_WAIT), чтобы удалить всё пачками по 100.
+                    if (_isChannelMigrationActive)
+                    {
+                        while (!token.IsCancellationRequested && _isChannelMigrationActive)
+                        {
+                            try
+                            {
+                                await Task.Delay(500, token);
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                break;
+                            }
+                        }
+                        continue;
                     }
 
                     List<(int MessageId, long ChannelId)> batch;
@@ -2021,33 +2040,40 @@ namespace TGramFS.Services
                     break;
                 }
 
-                while (!token.IsCancellationRequested)
+                try
                 {
-                    if (!IsAuthorized || _client == null || _repository == null)
+                    while (!token.IsCancellationRequested)
                     {
-                        break;
-                    }
+                        if (!IsAuthorized || _client == null || _repository == null)
+                        {
+                            _isChannelMigrationActive = false;
+                            break;
+                        }
 
-                    List<ChannelMigrationItem> batch;
-                    try
-                    {
-                        batch = _repository.GetPendingChannelMigrations(limit: 100);
-                    }
-                    catch (Exception ex)
-                    {
-                        AppLogger.Debug("TelegramService", $"[MigrationQueue] Ошибка чтения очереди миграции: {ex.Message}");
-                        await Task.Delay(3000, token);
-                        break;
-                    }
+                        List<ChannelMigrationItem> batch;
+                        try
+                        {
+                            batch = _repository.GetPendingChannelMigrations(limit: 100);
+                        }
+                        catch (Exception ex)
+                        {
+                            _isChannelMigrationActive = false;
+                            TriggerDeletionQueueProcessing();
+                            AppLogger.Debug("TelegramService", $"[MigrationQueue] Ошибка чтения очереди миграции: {ex.Message}");
+                            await Task.Delay(3000, token);
+                            break;
+                        }
 
-                    if (batch.Count == 0)
-                    {
-                        TriggerDeletionQueueProcessing();
-                        TriggerCaptionQueueProcessing();
-                        break;
-                    }
+                        if (batch.Count == 0)
+                        {
+                            _isChannelMigrationActive = false;
+                            TriggerDeletionQueueProcessing();
+                            TriggerCaptionQueueProcessing();
+                            break;
+                        }
 
-                    AppLogger.Info("TelegramService", $"[MigrationQueue] Фоновая пакетная обработка {batch.Count} файлов миграции каналов...");
+                        _isChannelMigrationActive = true;
+                        AppLogger.Info("TelegramService", $"[MigrationQueue] Фоновая пакетная обработка {batch.Count} файлов миграции каналов...");
 
                     bool hitFloodWait = false;
                     bool hitNetworkFailure = false;
@@ -2280,10 +2306,6 @@ namespace TGramFS.Services
                             {
                                 _repository.EnqueuePendingMessageDeletions(newOrphansToDelete);
                             }
-                            if (oldMsgsToDelete.Count > 0 || newOrphansToDelete.Count > 0)
-                            {
-                                TriggerDeletionQueueProcessing();
-                            }
                         }
 
                         foreach (var rpcBatch in rpcBatches)
@@ -2329,24 +2351,32 @@ namespace TGramFS.Services
                         }
                     }
 
-                    TriggerDeletionQueueProcessing();
-                    TriggerCaptionQueueProcessing();
+                        TriggerCaptionQueueProcessing();
 
-                    if (hitFloodWait)
-                    {
-                        await EnsureForwardFloodWaitDelayAsync(token);
-                    }
-                    else if (hitNetworkFailure)
-                    {
-                        try
+                        if (hitFloodWait)
                         {
-                            await Task.Delay(5000, token);
+                            _isChannelMigrationActive = false;
+                            TriggerDeletionQueueProcessing();
+                            await EnsureForwardFloodWaitDelayAsync(token);
                         }
-                        catch (OperationCanceledException)
+                        else if (hitNetworkFailure)
                         {
-                            break;
+                            _isChannelMigrationActive = false;
+                            TriggerDeletionQueueProcessing();
+                            try
+                            {
+                                await Task.Delay(5000, token);
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                break;
+                            }
                         }
                     }
+                }
+                finally
+                {
+                    _isChannelMigrationActive = false;
                 }
             }
         }

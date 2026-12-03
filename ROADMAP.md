@@ -1596,3 +1596,6 @@
   - В `ForwardSlotRequest`, `BuildRpcForwardBatches`, `ForwardBatchSlotsWithBisectAsync` (`VirtualForwardQueue` и `MigrationQueue`) и `ForwardFileAsync` (включая превью и части многотомников) при выключенных подписях у целевой папки выставляется флаг `TL.Methods.Messages_ForwardMessages.Flags.drop_media_captions` без расхода квоты `Messages_EditMessage`; при обычном перемещении внутри одного канала (`MoveNode`) старые подписи не редактируются.
 - [x] **8.166. Повышение базовой пост-RPC паузы пересылки `DefaultForwardPerMessageDelayMs` до `80` мс/сообщ. (`DECISIONS_LOG #174`, `TelegramService.cs`)**:
   - В `TelegramService.cs` базовая пост-RPC задержка между пачками `Messages_ForwardMessages` повышена с `60` до `80` мс/сообщ. (`3.2` сек после пачки из `40` слотов) для проверки без изменения логики `DeletionQueue`.
+- [x] **8.167. Отложенный запуск `DeletionQueue` на время активной миграции каналов (`DECISIONS_LOG #175`, `TelegramService.cs`)**:
+  - Убраны промежуточные вызовы `TriggerDeletionQueueProcessing()` после `40`-файловых пачек и между непрерывными итерациями `MigrationQueue`; добавлена координация через `_isChannelMigrationActive`, чтобы `ProcessDeletionQueueAsync` удалял старые ID ровными пачками по `100` штук после завершения очереди миграции (или во время её `FLOOD_WAIT`/сетевой паузы).
+
