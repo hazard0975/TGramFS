@@ -2190,7 +2190,7 @@ namespace TGramFS.UI
                         if (pauseRemainingSec > 0)
                         {
                             int secLeft = Math.Max(1, (int)Math.Ceiling(pauseRemainingSec));
-                            stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {secLeft} сек";
+                            stats = $"Готово: {percent}% • Осталось файлов: {remStr} • Пауза {secLeft} сек";
                         }
                         else
                         {

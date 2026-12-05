@@ -3295,6 +3295,10 @@ namespace TGramFS.Services
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr GetClipboardData(uint uFormat);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsClipboardFormatAvailable(uint format);
+
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "DragQueryFileW", SetLastError = true)]
         private static extern uint DragQueryFileCount(IntPtr hDrop, uint iFile, IntPtr lpszFile, uint cch);
 
@@ -4106,7 +4110,7 @@ namespace TGramFS.Services
             bool isRetryFallback,
             bool allowDirectChildFallback = true)
         {
-            var clipboardCandidates = CollectClipboardCandidates(includeMountedDrive: true);
+            var clipboardCandidates = CollectClipboardCandidatesWithStatus(currentClipSeq, includeMountedDrive: true, out bool clipboardReadCompleted);
             if (clipboardCandidates.Count > 0)
             {
                 string logTag = isRetryFallback ? "Источник: Повторный буфер обмена" : "Источник: Буфер обмена";
@@ -4177,16 +4181,17 @@ namespace TGramFS.Services
                 return (null, null, true);
             }
 
-            // Если в буфере обмена нет файлов (например, текст или картинка) — фиксируем sequence,
-            // чтобы не переоткрывать Clipboard на каждый файл, и пробуем добрать из текущей активной сессии.
+            // Если в буфере обмена нет файлов (например, текст или картинка) — фиксируем sequence
+            // только при подтверждённом завершённом чтении буфера, чтобы не переоткрывать Clipboard
+            // на каждый файл, но и не терять нераскрытый отложенный CF_HDROP после таймаута.
             lock (_sessionLock)
             {
-                if (currentClipSeq != 0)
+                if (clipboardReadCompleted && currentClipSeq != 0)
                 {
                     _consumedClipboardSeq = currentClipSeq;
                 }
 
-                if (_activeSession != null && currentClipSeq != 0)
+                if (clipboardReadCompleted && _activeSession != null && currentClipSeq != 0)
                 {
                     _activeSession.ClipboardSequenceNumber = currentClipSeq;
                 }
@@ -4235,45 +4240,202 @@ namespace TGramFS.Services
             return list;
         }
 
+        private const int ClipboardReadTimeoutMs = 200;
+        private static readonly object _clipboardWorkerLock = new object();
+        private static Task<(bool Completed, List<string> Paths)>? _clipboardReadTask = null;
+        private static uint _clipboardReadTaskSeq = 0;
+        private static uint _cachedClipboardSeq = 0;
+        private static List<string>? _cachedClipboardPaths = null;
+        private static uint _lastClipboardTimeoutLoggedSeq = 0;
+
         private static List<string> CollectClipboardCandidates(bool includeMountedDrive = false)
         {
-            var results = new List<string>();
-            for (int attempt = 1; attempt <= 3; attempt++)
+            return CollectClipboardCandidatesWithStatus(SafeGetClipboardSequenceNumber(), includeMountedDrive, out _);
+        }
+
+        private static List<string> FilterClipboardPaths(List<string> rawPaths, bool includeMountedDrive)
+        {
+            if (rawPaths.Count == 0)
+                return new List<string>();
+            if (includeMountedDrive)
+                return new List<string>(rawPaths);
+
+            var filtered = new List<string>(rawPaths.Count);
+            foreach (var clipPath in rawPaths)
             {
-                if (OpenClipboard(IntPtr.Zero))
+                if (!IsCandidateOnMountedDrive(clipPath))
                 {
-                    try
+                    filtered.Add(clipPath);
+                }
+            }
+            return filtered;
+        }
+
+        private static List<string> CollectClipboardCandidatesWithStatus(uint currentClipSeq, bool includeMountedDrive, out bool readCompleted)
+        {
+            readCompleted = false;
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            {
+                readCompleted = true;
+                return new List<string>();
+            }
+
+            try
+            {
+                // Быстрая неблокирующая проверка без открытия буфера обмена и без WM_RENDERFORMAT
+                if (!IsClipboardFormatAvailable(CF_HDROP))
+                {
+                    readCompleted = true;
+                    return new List<string>();
+                }
+            }
+            catch
+            {
+                // Продолжаем стандартную попытку, если IsClipboardFormatAvailable недоступен
+            }
+
+            Task<(bool Completed, List<string> Paths)>? taskToWait = null;
+            bool startedNewWorker = false;
+
+            lock (_clipboardWorkerLock)
+            {
+                if (currentClipSeq != 0 &&
+                    _cachedClipboardSeq == currentClipSeq &&
+                    _cachedClipboardPaths != null)
+                {
+                    readCompleted = true;
+                    return FilterClipboardPaths(_cachedClipboardPaths, includeMountedDrive);
+                }
+
+                if (_clipboardReadTask != null && _clipboardReadTask.IsCompleted)
+                {
+                    _clipboardReadTask = null;
+                }
+
+                if (_clipboardReadTask != null)
+                {
+                    taskToWait = _clipboardReadTask;
+                }
+                else
+                {
+                    var tcs = new TaskCompletionSource<(bool Completed, List<string> Paths)>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _clipboardReadTask = tcs.Task;
+                    _clipboardReadTaskSeq = currentClipSeq;
+                    taskToWait = tcs.Task;
+                    startedNewWorker = true;
+
+                    var worker = new Thread(() =>
                     {
-                        IntPtr hDrop = GetClipboardData(CF_HDROP);
-                        if (hDrop != IntPtr.Zero)
+                        bool readOk = false;
+                        var allPaths = new List<string>();
+                        try
                         {
-                            uint fileCount = DragQueryFileCount(hDrop, 0xFFFFFFFFU, IntPtr.Zero, 0);
-                            var sb = new StringBuilder(1024);
-                            for (uint i = 0; i < fileCount; i++)
+                            for (int attempt = 1; attempt <= 3; attempt++)
                             {
-                                sb.Clear();
-                                uint len = DragQueryFile(hDrop, i, sb, (uint)sb.Capacity);
-                                if (len > 0)
+                                if (OpenClipboard(IntPtr.Zero))
                                 {
-                                    string clipPath = sb.ToString();
-                                    if (includeMountedDrive || !IsCandidateOnMountedDrive(clipPath))
+                                    try
                                     {
-                                        results.Add(clipPath);
+                                        IntPtr hDrop = GetClipboardData(CF_HDROP);
+                                        if (hDrop != IntPtr.Zero)
+                                        {
+                                            uint fileCount = DragQueryFileCount(hDrop, 0xFFFFFFFFU, IntPtr.Zero, 0);
+                                            var sb = new StringBuilder(1024);
+                                            for (uint i = 0; i < fileCount; i++)
+                                            {
+                                                sb.Clear();
+                                                uint len = DragQueryFile(hDrop, i, sb, (uint)sb.Capacity);
+                                                if (len > 0)
+                                                {
+                                                    allPaths.Add(sb.ToString());
+                                                }
+                                            }
+                                            readOk = true;
+                                        }
+                                        else
+                                        {
+                                            // Если CF_HDROP присутствует в списке форматов, но GetClipboardData вернул IntPtr.Zero
+                                            // (отложенный рендеринг не ответил), не помечаем чтение завершённым.
+                                            bool stillHasHDrop = false;
+                                            try { stillHasHDrop = IsClipboardFormatAvailable(CF_HDROP); } catch { }
+                                            readOk = !stillHasHDrop;
+                                        }
+                                        break;
+                                    }
+                                    catch { }
+                                    finally
+                                    {
+                                        CloseClipboard();
                                     }
                                 }
+                                Thread.Sleep(10);
                             }
                         }
-                        break;
-                    }
-                    catch { }
-                    finally
+                        finally
+                        {
+                            lock (_clipboardWorkerLock)
+                            {
+                                if (readOk && currentClipSeq != 0 && allPaths.Count > 0)
+                                {
+                                    uint latestSeq = SafeGetClipboardSequenceNumber();
+                                    if (latestSeq == 0 || latestSeq == currentClipSeq)
+                                    {
+                                        _cachedClipboardSeq = currentClipSeq;
+                                        _cachedClipboardPaths = allPaths;
+                                    }
+                                }
+
+                                if (ReferenceEquals(_clipboardReadTask, tcs.Task))
+                                {
+                                    _clipboardReadTask = null;
+                                }
+                            }
+                            tcs.TrySetResult((readOk, allPaths));
+                        }
+                    })
                     {
-                        CloseClipboard();
-                    }
+                        IsBackground = true,
+                        Priority = ThreadPriority.AboveNormal
+                    };
+                    worker.Start();
                 }
-                Thread.Sleep(10);
             }
-            return results;
+
+            if (taskToWait != null)
+            {
+                if (taskToWait.Wait(ClipboardReadTimeoutMs))
+                {
+                    if (!startedNewWorker)
+                    {
+                        lock (_clipboardWorkerLock)
+                        {
+                            if (currentClipSeq != 0 &&
+                                _cachedClipboardSeq == currentClipSeq &&
+                                _cachedClipboardPaths != null)
+                            {
+                                readCompleted = true;
+                                return FilterClipboardPaths(_cachedClipboardPaths, includeMountedDrive);
+                            }
+                        }
+                        // Предыдущая зависшая задача только что освободила буфер для другого sequence — при смене sequence повторим ещё раз в пределах бюджета
+                        if (currentClipSeq != 0 && _clipboardReadTaskSeq != currentClipSeq)
+                        {
+                            return CollectClipboardCandidatesWithStatus(currentClipSeq, includeMountedDrive, out readCompleted);
+                        }
+                    }
+
+                    var (ok, rawPaths) = taskToWait.Result;
+                    readCompleted = ok;
+                    return FilterClipboardPaths(rawPaths, includeMountedDrive);
+                }
+
+                if (currentClipSeq == 0 || Interlocked.Exchange(ref _lastClipboardTimeoutLoggedSeq, currentClipSeq) != currentClipSeq)
+                {
+                    AppLogger.Warn("WinFsp", $"[Источник: Буфер обмена] Чтение CF_HDROP превысило таймаут {ClipboardReadTimeoutMs} мс (отложенная генерация буфера) — продолжаем без блокировки WinFsp.");
+                }
+            }
+
+            return new List<string>();
         }
 
         private static ushort? _cachedFileObjectTypeIndex = null;
