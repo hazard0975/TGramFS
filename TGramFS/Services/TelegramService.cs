@@ -4428,7 +4428,7 @@ namespace TGramFS.Services
         }
 
         // Изолированный планировщик для пересылки сообщений (Messages_ForwardMessages: VirtualCopy и миграция каналов).
-        private const int DefaultForwardPerMessageDelayMs = 250;
+        private const int DefaultForwardPerMessageDelayMs = 165;
         private const int MinForwardPerMessageDelayMs = 25;
         private const int MaxForwardPerMessageDelayMs = 350;
         private static readonly SemaphoreSlim _forwardPacingLock = new SemaphoreSlim(1, 1);
@@ -4936,7 +4936,7 @@ namespace TGramFS.Services
         private static int ComputeForwardHourlyPreventiveDelayMs(int forwardsInLastHour)
         {
             // Часовое ступенчатое замедление временно отключено: при фиксированном окне Telegram
-            // оно не предотвращает лимит, а создаёт двойные таймеры поверх паузы 250 мс/сообщ.
+            // оно не предотвращает лимит, а создаёт двойные таймеры поверх паузы 165 мс/сообщ.
             return 0;
         }
 
@@ -5347,7 +5347,7 @@ namespace TGramFS.Services
             }
 
             // Короткое 35-секундное окно и ступенчатое часовое торможение отключены:
-            // ровный ритм обеспечивается задержкой 250 мс/сообщ. (10 сек на пачку из 40 сообщений) в NotifyForwardRpcCompleted.
+            // ровный ритм обеспечивается задержкой 165 мс/сообщ. (6.6 сек на пачку из 40 сообщений) в NotifyForwardRpcCompleted.
             return Task.CompletedTask;
         }
 
@@ -6167,7 +6167,7 @@ namespace TGramFS.Services
             }
 
             _lastForwardFloodDetectedForDecayUtc = now;
-            // Задержка 250 мс/сообщ. фиксирована на время замера лимитов и не повышается при FLOOD_WAIT.
+            // Задержка 165 мс/сообщ. фиксирована на время замера лимитов и не повышается при FLOOD_WAIT.
 
             var nextAllowedAfterFlood = waitUntil.AddMilliseconds(500);
             _forwardPacingLock.Wait();
