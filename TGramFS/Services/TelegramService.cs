@@ -47,10 +47,13 @@ namespace TGramFS.Services
         public int RequestsInLastHour { get; init; }
         public int HourlyLimit { get; init; }
         public int PreventiveThreshold { get; init; }
+        public int CapThreshold { get; init; }
         public int DelayMs { get; init; }
         public bool IsWaitingNow { get; init; }
+        public bool IsCapWait { get; init; }
         public string FileName { get; init; } = string.Empty;
         public DateTime? WaitUntilUtc { get; init; }
+        public DateTime? WindowResetAtUtc { get; init; }
         public int InitialWaitSeconds { get; init; }
         public int? SecondsUntilWindowDecay { get; init; }
         public bool IsForward { get; init; }
@@ -63,6 +66,8 @@ namespace TGramFS.Services
         public int DelayMs { get; init; }
         public int PendingQueueCount { get; init; }
         public int? SecondsUntilWindowDecay { get; init; }
+        public bool IsCapPaused { get; init; }
+        public DateTime? WindowResetAtUtc { get; init; }
     }
 
     public enum BackgroundForwardOperationKind
@@ -82,6 +87,7 @@ namespace TGramFS.Services
         public int HourlyRequestsCount { get; init; }
         public int HourlyLimit { get; init; }
         public int DelayMs { get; init; }
+        public bool IsQuotaCapPause { get; init; }
         public DateTime? PauseUntilUtc { get; init; }
     }
 
@@ -132,12 +138,17 @@ namespace TGramFS.Services
         public int WriteDelayMs { get; init; }
         public int? WriteDecaySeconds { get; init; }
         public int? WriteNextDelayMs { get; init; }
+        public DateTime? WriteWindowResetUtc { get; init; }
+        public bool IsWriteCapPaused { get; init; }
+        public bool IsCaptionCapPaused { get; init; }
 
         public int ForwardHourlyCount { get; init; }
         public int ForwardHourlyLimit { get; init; }
         public int ForwardDelayMs { get; init; }
         public int? ForwardDecaySeconds { get; init; }
         public int? ForwardNextDelayMs { get; init; }
+        public DateTime? ForwardWindowResetUtc { get; init; }
+        public bool IsForwardCapPaused { get; init; }
 
         public List<ActiveFloodBannerState> ActiveFloods { get; init; } = new();
         public List<ActiveTransferSnapshot> Uploads { get; init; } = new();
@@ -1130,8 +1141,9 @@ namespace TGramFS.Services
                     if (pendingCount > 0)
                     {
                         var now = DateTime.UtcNow;
-                        int hourlyCount = _forwardHourlyWindow.GetStats(now, out _);
-                        int delayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        int hourlyCount = GetForwardHourlyStats(now, out _);
+                        DateTime capUntil = GetForwardQuotaCapWaitUntilUtc();
+                        bool isCapPause = capUntil > now;
                         return new VirtualForwardProgressState
                         {
                             IsActive = true,
@@ -1141,7 +1153,9 @@ namespace TGramFS.Services
                             TargetFolderName = firstFolder ?? string.Empty,
                             HourlyRequestsCount = hourlyCount,
                             HourlyLimit = ForwardHourlyRateReferenceLimit,
-                            DelayMs = delayMs
+                            DelayMs = 0,
+                            IsQuotaCapPause = isCapPause,
+                            PauseUntilUtc = isCapPause ? capUntil : null
                         };
                     }
                 }
@@ -1178,8 +1192,9 @@ namespace TGramFS.Services
                     if (pendingCount > 0)
                     {
                         var now = DateTime.UtcNow;
-                        int hourlyCount = _forwardHourlyWindow.GetStats(now, out _);
-                        int delayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        int hourlyCount = GetForwardHourlyStats(now, out _);
+                        DateTime capUntil = GetForwardQuotaCapWaitUntilUtc();
+                        bool isCapPause = capUntil > now;
                         return new VirtualForwardProgressState
                         {
                             OperationKind = BackgroundForwardOperationKind.ChannelMigration,
@@ -1190,7 +1205,9 @@ namespace TGramFS.Services
                             TargetFolderName = firstFolder ?? string.Empty,
                             HourlyRequestsCount = hourlyCount,
                             HourlyLimit = ForwardHourlyRateReferenceLimit,
-                            DelayMs = delayMs
+                            DelayMs = 0,
+                            IsQuotaCapPause = isCapPause,
+                            PauseUntilUtc = isCapPause ? capUntil : null
                         };
                     }
                 }
@@ -1625,7 +1642,6 @@ namespace TGramFS.Services
 
             await EnsureForwardFloodWaitDelayAsync(cancellationToken);
             await EnsureForwardPacingDelayAsync(cancellationToken, onPauseChanged);
-            await WaitForForwardPreventivePacingAsync(statusLabel, cancellationToken, notifyUi: notifyRateUi, forwardMessageCount: slots.Count, onPauseChanged: onPauseChanged);
             cancellationToken.ThrowIfCancellationRequested();
 
             var ids = new int[slots.Count];
@@ -1657,11 +1673,12 @@ namespace TGramFS.Services
                 flags = fwdFlags
             };
 
+            bool isCrossChannel = IsCrossChannelForward(sourcePeer, targetPeer);
+
             try
             {
                 _activeForwardFileName = statusLabel;
                 BeginForwardRpc(allowHardStopFlood);
-                RecordForwardHourlyRequest(slots.Count);
                 TL.UpdatesBase updates;
                 bool rpcSucceeded = false;
                 try
@@ -1676,17 +1693,24 @@ namespace TGramFS.Services
                 }
 
                 var mapped = ExtractForwardedMessageIdsFromUpdates(updates, randomIds);
+                int succeededCount = 0;
                 for (int i = 0; i < slots.Count; i++)
                 {
                     if (mapped[i] > 0)
                     {
                         slots[i].NewMessageId = mapped[i];
+                        succeededCount++;
                     }
                     else
                     {
                         slots[i].PermanentError = true;
                         slots[i].ErrorMessage = $"Telegram не вернул новый ID для сообщения #{slots[i].SourceMessageId}";
                     }
+                }
+
+                if (isCrossChannel && succeededCount > 0)
+                {
+                    RecordForwardHourlyRequest(succeededCount);
                 }
             }
             catch (OperationCanceledException)
@@ -1889,7 +1913,7 @@ namespace TGramFS.Services
                         if (sessionCompleted > 0)
                         {
                             var finalNow = DateTime.UtcNow;
-                            int finalHourly = _forwardHourlyWindow.GetStats(finalNow, out _);
+                            int finalHourly = GetForwardHourlyStats(finalNow, out _);
                             NotifyVirtualForwardProgress(new VirtualForwardProgressState
                             {
                                 IsActive = false,
@@ -1920,11 +1944,10 @@ namespace TGramFS.Services
                         activeFolderName = candidateFolder;
                     }
 
-                    void EmitActiveProgress(DateTime? pauseUntilUtc = null)
+                    void EmitActiveProgress(DateTime? pauseUntilUtc = null, bool isQuotaCapPause = false)
                     {
                         var nowUtc = DateTime.UtcNow;
-                        int hourlyCount = _forwardHourlyWindow.GetStats(nowUtc, out _);
-                        int preventiveDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                        int hourlyCount = GetForwardHourlyStats(nowUtc, out _);
                         int remNow = _repository?.GetPendingVirtualForwardsCount() ?? 0;
                         int totalNow = Math.Max(sessionCompleted + remNow, sessionCompleted + 1);
                         NotifyVirtualForwardProgress(new VirtualForwardProgressState
@@ -1936,7 +1959,8 @@ namespace TGramFS.Services
                             TargetFolderName = activeFolderName,
                             HourlyRequestsCount = hourlyCount,
                             HourlyLimit = ForwardHourlyRateReferenceLimit,
-                            DelayMs = preventiveDelayMs,
+                            DelayMs = 0,
+                            IsQuotaCapPause = isQuotaCapPause,
                             PauseUntilUtc = pauseUntilUtc
                         });
                     }
@@ -2183,12 +2207,21 @@ namespace TGramFS.Services
                             EmitActiveProgress();
                         }
 
+                        bool isCrossChannel = IsCrossChannelForward(sourcePeer, targetPeer);
                         foreach (var rpcBatch in rpcBatches)
                         {
                             if (token.IsCancellationRequested) break;
 
                             try
                             {
+                                if (isCrossChannel)
+                                {
+                                    await WaitForForwardQuotaCapIfNeededAsync(
+                                        _virtualForwardsPauseGate,
+                                        token,
+                                        pauseUntilUtc => EmitActiveProgress(pauseUntilUtc, isQuotaCapPause: pauseUntilUtc.HasValue));
+                                }
+
                                 await ForwardBatchSlotsWithBisectAsync(
                                     sourcePeer,
                                     targetPeer,
@@ -2330,7 +2363,7 @@ namespace TGramFS.Services
                             if (sessionCompleted > 0)
                             {
                                 var finalNow = DateTime.UtcNow;
-                                int finalHourly = _forwardHourlyWindow.GetStats(finalNow, out _);
+                                int finalHourly = GetForwardHourlyStats(finalNow, out _);
                                 NotifyChannelMigrationProgress(new VirtualForwardProgressState
                                 {
                                     OperationKind = BackgroundForwardOperationKind.ChannelMigration,
@@ -2382,11 +2415,10 @@ namespace TGramFS.Services
                         }
                         catch { }
 
-                        void EmitActiveMigrationProgress(DateTime? pauseUntilUtc = null)
+                        void EmitActiveMigrationProgress(DateTime? pauseUntilUtc = null, bool isQuotaCapPause = false)
                         {
                             var nowUtc = DateTime.UtcNow;
-                            int hourlyCount = _forwardHourlyWindow.GetStats(nowUtc, out _);
-                            int preventiveDelayMs = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(hourlyCount, _wasForwardRateWarningActive);
+                            int hourlyCount = GetForwardHourlyStats(nowUtc, out _);
                             int remNow = _repository?.GetPendingChannelMigrationsCount() ?? 0;
                             int totalNow = Math.Max(sessionCompleted + remNow, sessionCompleted + 1);
                             NotifyChannelMigrationProgress(new VirtualForwardProgressState
@@ -2399,7 +2431,8 @@ namespace TGramFS.Services
                                 TargetFolderName = activeFolderName,
                                 HourlyRequestsCount = hourlyCount,
                                 HourlyLimit = ForwardHourlyRateReferenceLimit,
-                                DelayMs = preventiveDelayMs,
+                                DelayMs = 0,
+                                IsQuotaCapPause = isQuotaCapPause,
                                 PauseUntilUtc = pauseUntilUtc
                             });
                         }
@@ -2647,6 +2680,7 @@ namespace TGramFS.Services
                             EmitActiveMigrationProgress();
                         }
 
+                        bool isCrossChannel = IsCrossChannelForward(sourcePeer, targetPeer);
                         foreach (var rpcBatch in rpcBatches)
                         {
                             if (token.IsCancellationRequested) break;
@@ -2657,6 +2691,26 @@ namespace TGramFS.Services
 
                             try
                             {
+                                if (isCrossChannel)
+                                {
+                                    await WaitForForwardQuotaCapIfNeededAsync(
+                                        _migrationsPauseGate,
+                                        token,
+                                        pauseUntilUtc =>
+                                        {
+                                            if (pauseUntilUtc.HasValue)
+                                            {
+                                                _isChannelMigrationActive = false;
+                                                TriggerDeletionQueueProcessing();
+                                            }
+                                            else
+                                            {
+                                                _isChannelMigrationActive = true;
+                                            }
+                                            EmitActiveMigrationProgress(pauseUntilUtc, isQuotaCapPause: pauseUntilUtc.HasValue);
+                                        });
+                                }
+
                                 await ForwardBatchSlotsWithBisectAsync(
                                     sourcePeer,
                                     targetPeer,
@@ -2742,12 +2796,13 @@ namespace TGramFS.Services
                         currentItem = _repository.GetNextPendingCaptionUpdate();
                         if (currentItem != null)
                         {
+                            await WaitForCaptionQuotaCapIfNeededAsync(token);
                             await EnsureCaptionFloodWaitDelayAsync(token);
                             int captionTierDelayMs = await EnsureCaptionPacingDelayAsync(token);
                             if (captionTierDelayMs > _lastNotifiedCaptionTierDelayMs)
                             {
                                 _lastNotifiedCaptionTierDelayMs = captionTierDelayMs;
-                                var (_, decaySec, _, _, _) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, _wasCaptionRateWarningActive, out int writeHourCount);
+                                var (_, decaySec, _, _, _, resetUtc) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, out int writeHourCount);
                                 int pendingCount = _repository.GetPendingCaptionCount();
                                 OnCaptionRateTierReached?.Invoke(new CaptionRateNoticeState
                                 {
@@ -2755,7 +2810,8 @@ namespace TGramFS.Services
                                     HourlyLimit = HourlyRateReferenceLimit,
                                     DelayMs = captionTierDelayMs,
                                     PendingQueueCount = pendingCount,
-                                    SecondsUntilWindowDecay = decaySec
+                                    SecondsUntilWindowDecay = decaySec,
+                                    WindowResetAtUtc = resetUtc
                                 });
                             }
                             else if (captionTierDelayMs < _lastNotifiedCaptionTierDelayMs)
@@ -4325,16 +4381,16 @@ namespace TGramFS.Services
                     }
                 }
 
-                int writeHourCount = GetWriteHourlyStats(now, out _, out int sendCount, out int captionCount);
-                hourlyPreventiveMs = ComputeHourlyPreventiveDelayWithHysteresisMs(writeHourCount, _wasCaptionRateWarningActive);
-                _wasCaptionRateWarningActive = hourlyPreventiveMs > 0;
+                int writeHourCount = GetWriteHourlyStats(now, out _, out int sendCount, out int captionCount, out _);
+                hourlyPreventiveMs = ComputeHourlyPreventiveDelayMs(writeHourCount);
+                _wasCaptionRateWarningActive = writeHourCount >= CaptionHourlyCapThreshold;
                 var activeInstance = _activeInstance;
                 bool hasActiveUploads = activeInstance != null &&
                     (Volatile.Read(ref activeInstance._activeUploadPipelineCount) > 0 ||
                      Volatile.Read(ref activeInstance._pendingUploadsCount) > 0);
                 int priorityYieldDelayMs = hasActiveUploads
                     ? (hourlyPreventiveMs > 0
-                        ? Math.Min(40000, Math.Max(5000, hourlyPreventiveMs * 2))
+                        ? Math.Min(10000, Math.Max(5000, hourlyPreventiveMs * 2))
                         : 2500)
                     : 0;
                 int effectiveDelayMs = Math.Max(Math.Max(tierDelayMs, _captionAdaptiveFloorDelayMs), Math.Max(hourlyPreventiveMs, priorityYieldDelayMs));
@@ -4342,12 +4398,12 @@ namespace TGramFS.Services
                 {
                     _lastLoggedCaptionPreventiveDelayMs = hourlyPreventiveMs;
                     string yieldTag = priorityYieldDelayMs > hourlyPreventiveMs ? $" (уступка приоритета активной выгрузке: {priorityYieldDelayMs} мс)" : string.Empty;
-                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit ({writeHourCount}/{HourlyRateReferenceLimit}, Send={sendCount}, Edit={captionCount}): активировано превентивное замедление {hourlyPreventiveMs / 1000.0:F1} сек{yieldTag}.");
+                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit ({writeHourCount}/{HourlyRateReferenceLimit}, Send={sendCount}, Edit={captionCount}): активировано замедление {hourlyPreventiveMs / 1000.0:F1} сек{yieldTag}.");
                 }
                 else if (hourlyPreventiveMs == 0 && _lastLoggedCaptionPreventiveDelayMs > 0)
                 {
                     _lastLoggedCaptionPreventiveDelayMs = 0;
-                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit снизилось ({writeHourCount}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
+                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit сброшено ({writeHourCount}/{HourlyRateReferenceLimit}): замедление снято.");
                 }
 
                 if (_nextCaptionAllowedSendUtc < now)
@@ -4693,386 +4749,328 @@ namespace TGramFS.Services
         private static readonly object _floodStateFileLock = new();
         private static readonly Dictionary<FloodWaitScope, ActiveFloodBannerState> _activeFloodBanners = new();
 
-        // Единый механизм скользящего часового окна (60 мин) для SendMessage + EditMessage (общий лимит ~2000/ч)
-        // и отдельный изолированный контур для Messages_ForwardMessages (лимит ~1600/ч).
-        // История хранится в самоудаляющемся rate_state.json.
-        private const int HourlyRateWindowMinutes = 60;
+        // Фиксированные часовые окна Telegram (T0 + 1 час + 20 сек запаса):
+        // 1) Общее окно SendMessage + EditMessage (лимит ~2000/ч): подписи ставятся на паузу с 1600,
+        //    отправка мягко замедляется на 3 с в диапазоне 1851..1919 и ждёт сброса при >= 1920, бэкапы разрешены до 1980.
+        // 2) Изолированное окно межканальной пересылки Messages_ForwardMessages (лимит ~2000/ч):
+        //    внутриканальное копирование не учитывается, при >= 1920 очередь пересылки/миграции ждёт сброса окна.
+        // Состояние окон хранится в rate_state.json.
+        private const int FixedHourlyWindowMinutes = 60;
+        private const int FixedHourlyWindowSafetySeconds = 20;
+        private const int FixedHourlyWindowTotalSeconds = (FixedHourlyWindowMinutes * 60) + FixedHourlyWindowSafetySeconds;
         private const int HourlyRateReferenceLimit = 2000;
-        private const int HourlyPreventiveThreshold = 1500;
-        private const int HourlyPreventiveReleaseThreshold = 1470;
-        private const int ForwardHourlyRateReferenceLimit = 1600;
-        private const int ForwardHourlyPreventiveThreshold = 1200;
-        private const int ForwardHourlyPreventiveReleaseThreshold = 1170;
+        private const int CaptionHourlyCapThreshold = 1600;
+        private const int UploadHourlySlowdownStartThreshold = 1850;
+        private const int UploadHourlySlowdownDelayMs = 3000;
+        private const int UploadHourlyCapThreshold = 1920;
+        private const int BackupHourlyCapThreshold = 1980;
+        private const int ForwardHourlyRateReferenceLimit = 2000;
+        private const int ForwardHourlyCapThreshold = 1920;
+        private const int FloodSyncThresholdSeconds = 120;
         private const string RateStateFileName = "rate_state.json";
         private static string RateStateFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, RateStateFileName);
         private static readonly object _rateStateFileLock = new();
-        private static readonly HourlyRateWindow _sendHourlyWindow = new(HourlyRateWindowMinutes);
-        private static readonly HourlyRateWindow _captionHourlyWindow = new(HourlyRateWindowMinutes);
-        private static readonly HourlyRateWindow _forwardHourlyWindow = new(HourlyRateWindowMinutes);
+        private static readonly FixedHourlyRateWindow _writeFixedWindow = new(FixedHourlyWindowTotalSeconds);
+        private static readonly FixedHourlyRateWindow _forwardFixedWindow = new(FixedHourlyWindowTotalSeconds);
         private static DateTime _lastRateStatePersistUtc = DateTime.MinValue;
         private static int _unsavedRateEventsCount = 0;
         private static int _lastLoggedUploadPreventiveDelayMs = 0;
         private static int _lastLoggedCaptionPreventiveDelayMs = 0;
-        private static int _lastLoggedForwardPreventiveDelayMs = 0;
         private static int _lastNotifiedCaptionTierDelayMs = 0;
+        private static DateTime _lastLoggedUploadCapResetUtc = DateTime.MinValue;
+        private static DateTime _lastLoggedCaptionCapResetUtc = DateTime.MinValue;
+        private static DateTime _lastLoggedForwardCapResetUtc = DateTime.MinValue;
         private static bool _wasUploadRateWarningActive = false;
         private static bool _wasCaptionRateWarningActive = false;
-        private static bool _wasForwardRateWarningActive = false;
 
-        private sealed class HourlyRateWindow
+        private sealed class FixedHourlyRateWindow
         {
             private readonly object _lock = new();
-            private readonly Queue<DateTime> _timestampsUtc = new();
             private readonly TimeSpan _window;
+            private DateTime? _windowStartUtc;
+            private DateTime? _forcedResetAtUtc;
+            private int _primaryCount;
+            private int _secondaryCount;
 
-            public HourlyRateWindow(int windowMinutes)
+            public FixedHourlyRateWindow(int windowSeconds)
             {
-                _window = TimeSpan.FromMinutes(windowMinutes);
+                _window = TimeSpan.FromSeconds(Math.Max(60, windowSeconds));
             }
 
-            private void PruneLocked(DateTime nowUtc)
+            private DateTime? GetEffectiveResetUtcLocked()
             {
-                DateTime cutoff = nowUtc - _window;
-                while (_timestampsUtc.Count > 0 && _timestampsUtc.Peek() <= cutoff)
+                if (_forcedResetAtUtc.HasValue)
                 {
-                    _timestampsUtc.Dequeue();
+                    return _forcedResetAtUtc.Value;
                 }
+                if (_windowStartUtc.HasValue)
+                {
+                    return _windowStartUtc.Value.Add(_window);
+                }
+                return null;
             }
 
-            public int GetStats(DateTime nowUtc, out int? secondsUntilOldestExpires)
+            private bool PruneIfExpiredLocked(DateTime nowUtc)
+            {
+                DateTime? resetAt = GetEffectiveResetUtcLocked();
+                if (resetAt.HasValue && nowUtc >= resetAt.Value)
+                {
+                    _windowStartUtc = null;
+                    _forcedResetAtUtc = null;
+                    _primaryCount = 0;
+                    _secondaryCount = 0;
+                    return true;
+                }
+                return false;
+            }
+
+            public int GetStats(DateTime nowUtc, out int primaryCount, out int secondaryCount, out DateTime? resetAtUtc)
             {
                 lock (_lock)
                 {
-                    PruneLocked(nowUtc);
-                    if (_timestampsUtc.Count == 0)
-                    {
-                        secondsUntilOldestExpires = null;
-                        return 0;
-                    }
-
-                    DateTime oldest = _timestampsUtc.Peek();
-                    secondsUntilOldestExpires = Math.Max(1, (int)Math.Ceiling((oldest.Add(_window) - nowUtc).TotalSeconds));
-                    return _timestampsUtc.Count;
+                    PruneIfExpiredLocked(nowUtc);
+                    primaryCount = _primaryCount;
+                    secondaryCount = _secondaryCount;
+                    resetAtUtc = GetEffectiveResetUtcLocked();
+                    return _primaryCount + _secondaryCount;
                 }
             }
 
-            public int? GetSecondsUntilCountDropsTo(DateTime nowUtc, int targetMaxCount)
+            public int Record(DateTime nowUtc, int primaryDelta, int secondaryDelta)
             {
+                int pDelta = Math.Max(0, primaryDelta);
+                int sDelta = Math.Max(0, secondaryDelta);
                 lock (_lock)
                 {
-                    PruneLocked(nowUtc);
-                    int safeTarget = Math.Max(0, targetMaxCount);
-                    if (_timestampsUtc.Count <= safeTarget)
+                    PruneIfExpiredLocked(nowUtc);
+                    if (pDelta == 0 && sDelta == 0)
                     {
-                        return null;
+                        return _primaryCount + _secondaryCount;
                     }
 
-                    int excess = _timestampsUtc.Count - safeTarget;
-                    int idx = 0;
-                    DateTime targetTs = DateTime.MinValue;
-                    foreach (var ts in _timestampsUtc)
+                    if (!_windowStartUtc.HasValue && !_forcedResetAtUtc.HasValue)
                     {
-                        idx++;
-                        if (idx == excess)
-                        {
-                            targetTs = ts;
-                            break;
-                        }
+                        _windowStartUtc = nowUtc;
                     }
 
-                    if (targetTs == DateTime.MinValue)
-                    {
-                        return null;
-                    }
-
-                    return Math.Max(1, (int)Math.Ceiling((targetTs.Add(_window) - nowUtc).TotalSeconds));
+                    _primaryCount += pDelta;
+                    _secondaryCount += sDelta;
+                    return _primaryCount + _secondaryCount;
                 }
             }
 
-            public int GetSubWindowWaitMs(DateTime nowUtc, TimeSpan subWindow, int maxCount, int incomingCount, out int currentInSubWindow)
+            public void SyncWithServerFloodWait(DateTime nowUtc, int waitSeconds, int referenceLimit)
+            {
+                if (waitSeconds <= 0) return;
+
+                lock (_lock)
+                {
+                    PruneIfExpiredLocked(nowUtc);
+                    DateTime candidateReset = nowUtc.AddSeconds(waitSeconds + 5);
+                    if (!_forcedResetAtUtc.HasValue || candidateReset > _forcedResetAtUtc.Value)
+                    {
+                        _forcedResetAtUtc = candidateReset;
+                    }
+                    if (!_windowStartUtc.HasValue)
+                    {
+                        _windowStartUtc = _forcedResetAtUtc.Value.Subtract(_window);
+                    }
+                    if (_primaryCount + _secondaryCount < referenceLimit)
+                    {
+                        _primaryCount = Math.Max(_primaryCount, referenceLimit - _secondaryCount);
+                    }
+                }
+            }
+
+            public (DateTime? WindowStartUtc, DateTime? ForcedResetAtUtc, int PrimaryCount, int SecondaryCount) ExportState(DateTime nowUtc)
             {
                 lock (_lock)
                 {
-                    PruneLocked(nowUtc);
-                    DateTime subCutoff = nowUtc - subWindow;
-                    int effectiveIncoming = Math.Clamp(incomingCount, 1, maxCount);
+                    PruneIfExpiredLocked(nowUtc);
+                    return (_windowStartUtc, _forcedResetAtUtc, _primaryCount, _secondaryCount);
+                }
+            }
 
-                    int count = 0;
-                    foreach (var ts in _timestampsUtc)
+            public int LoadFixed(DateTime? windowStartUtc, DateTime? forcedResetAtUtc, int primaryCount, int secondaryCount, DateTime nowUtc)
+            {
+                lock (_lock)
+                {
+                    _windowStartUtc = NormalizeUtc(windowStartUtc);
+                    _forcedResetAtUtc = NormalizeUtc(forcedResetAtUtc);
+                    _primaryCount = Math.Max(0, primaryCount);
+                    _secondaryCount = Math.Max(0, secondaryCount);
+
+                    if (_windowStartUtc.HasValue && _windowStartUtc.Value > nowUtc.AddMinutes(1))
                     {
-                        if (ts > subCutoff)
-                        {
-                            count++;
-                        }
+                        _windowStartUtc = nowUtc;
                     }
 
-                    currentInSubWindow = count;
-                    int excess = (count + effectiveIncoming) - maxCount;
-                    if (excess <= 0)
+                    PruneIfExpiredLocked(nowUtc);
+                    if (!_windowStartUtc.HasValue && !_forcedResetAtUtc.HasValue)
                     {
-                        return 0;
+                        _primaryCount = 0;
+                        _secondaryCount = 0;
+                    }
+                    else if (_primaryCount == 0 && _secondaryCount == 0 && !_forcedResetAtUtc.HasValue)
+                    {
+                        _windowStartUtc = null;
                     }
 
-                    DateTime? targetExpiryTimestamp = null;
-                    int seen = 0;
-                    foreach (var ts in _timestampsUtc)
+                    return _primaryCount + _secondaryCount;
+                }
+            }
+
+            public int MigrateFromLegacyTimestamps(IEnumerable<DateTime>? primaryTimestamps, IEnumerable<DateTime>? secondaryTimestamps, DateTime nowUtc)
+            {
+                lock (_lock)
+                {
+                    DateTime cutoff = nowUtc.Subtract(_window);
+                    DateTime futureAllowance = nowUtc.AddMinutes(1);
+                    DateTime? earliest = null;
+                    int pCount = 0;
+                    int sCount = 0;
+
+                    if (primaryTimestamps != null)
                     {
-                        if (ts > subCutoff)
+                        foreach (var raw in primaryTimestamps)
                         {
-                            seen++;
-                            if (seen == excess)
+                            DateTime utc = NormalizeUtc(raw)!.Value;
+                            if (utc > cutoff && utc <= futureAllowance)
                             {
-                                targetExpiryTimestamp = ts;
-                                break;
+                                pCount++;
+                                if (!earliest.HasValue || utc < earliest.Value) earliest = utc;
                             }
                         }
                     }
 
-                    if (!targetExpiryTimestamp.HasValue)
+                    if (secondaryTimestamps != null)
                     {
-                        return 0;
-                    }
-
-                    double waitMs = (targetExpiryTimestamp.Value.Add(subWindow) - nowUtc).TotalMilliseconds;
-                    return waitMs > 0 ? (int)Math.Ceiling(waitMs) + 100 : 0;
-                }
-            }
-
-            public int Record(DateTime nowUtc, int count = 1)
-            {
-                int entries = Math.Max(1, count);
-                lock (_lock)
-                {
-                    PruneLocked(nowUtc);
-                    for (int i = 0; i < entries; i++)
-                    {
-                        _timestampsUtc.Enqueue(nowUtc);
-                    }
-                    return _timestampsUtc.Count;
-                }
-            }
-
-            public List<DateTime> ExportSortedSnapshot(DateTime nowUtc)
-            {
-                lock (_lock)
-                {
-                    PruneLocked(nowUtc);
-                    return _timestampsUtc.ToList();
-                }
-            }
-
-            public int Load(IEnumerable<DateTime>? rawTimestamps, DateTime nowUtc)
-            {
-                lock (_lock)
-                {
-                    _timestampsUtc.Clear();
-                    if (rawTimestamps == null) return 0;
-
-                    DateTime cutoff = nowUtc - _window;
-                    DateTime futureAllowance = nowUtc.AddMinutes(1);
-                    var valid = new List<DateTime>();
-                    foreach (var raw in rawTimestamps)
-                    {
-                        DateTime utc = raw.Kind == DateTimeKind.Unspecified
-                            ? DateTime.SpecifyKind(raw, DateTimeKind.Utc)
-                            : raw.ToUniversalTime();
-                        if (utc > cutoff && utc <= futureAllowance)
+                        foreach (var raw in secondaryTimestamps)
                         {
-                            valid.Add(utc);
+                            DateTime utc = NormalizeUtc(raw)!.Value;
+                            if (utc > cutoff && utc <= futureAllowance)
+                            {
+                                sCount++;
+                                if (!earliest.HasValue || utc < earliest.Value) earliest = utc;
+                            }
                         }
                     }
 
-                    valid.Sort();
-                    foreach (var dt in valid)
-                    {
-                        _timestampsUtc.Enqueue(dt);
-                    }
-                    return _timestampsUtc.Count;
+                    _windowStartUtc = earliest;
+                    _forcedResetAtUtc = null;
+                    _primaryCount = pCount;
+                    _secondaryCount = sCount;
+                    return _primaryCount + _secondaryCount;
                 }
+            }
+
+            private static DateTime? NormalizeUtc(DateTime? dt)
+            {
+                if (!dt.HasValue || dt.Value == DateTime.MinValue) return null;
+                return dt.Value.Kind == DateTimeKind.Unspecified
+                    ? DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc)
+                    : dt.Value.ToUniversalTime();
             }
         }
 
         private sealed class PersistedRateStateFile
         {
+            public DateTime? WriteWindowStartUtc { get; set; }
+            public DateTime? WriteForcedResetAtUtc { get; set; }
+            public int SendCount { get; set; }
+            public int CaptionCount { get; set; }
+
+            public DateTime? ForwardWindowStartUtc { get; set; }
+            public DateTime? ForwardForcedResetAtUtc { get; set; }
+            public int ForwardCount { get; set; }
+
+            // Устаревшие поля для однократной миграции старого формата rate_state.json
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public List<DateTime>? SendTimestampsUtc { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public List<DateTime>? CaptionTimestampsUtc { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public List<DateTime>? ForwardTimestampsUtc { get; set; }
         }
 
-        private static int GetWriteHourlyStats(DateTime nowUtc, out int? secondsUntilOldestExpires, out int sendCount, out int captionCount)
+        private static bool IsCrossChannelForward(TL.InputPeer? sourcePeer, TL.InputPeer? targetPeer)
         {
-            sendCount = _sendHourlyWindow.GetStats(nowUtc, out int? sendDecay);
-            captionCount = _captionHourlyWindow.GetStats(nowUtc, out int? captionDecay);
-            if (sendDecay.HasValue && captionDecay.HasValue)
+            if (sourcePeer is TL.InputPeerChannel srcCh && targetPeer is TL.InputPeerChannel dstCh)
             {
-                secondsUntilOldestExpires = Math.Min(sendDecay.Value, captionDecay.Value);
+                return srcCh.channel_id != dstCh.channel_id;
             }
-            else
+            if (sourcePeer is TL.InputPeerSelf && targetPeer is TL.InputPeerSelf)
             {
-                secondsUntilOldestExpires = sendDecay ?? captionDecay;
+                return false;
             }
-            return sendCount + captionCount;
+            if (sourcePeer is TL.InputPeerChat srcChat && targetPeer is TL.InputPeerChat dstChat)
+            {
+                return srcChat.chat_id != dstChat.chat_id;
+            }
+            return true;
         }
 
-        private static int ComputeHourlyPreventiveDelayMs(int requestsInLastHour)
+        private static int GetWriteHourlyStats(DateTime nowUtc, out int? secondsUntilReset, out int sendCount, out int captionCount, out DateTime? resetAtUtc)
         {
-            if (requestsInLastHour <= HourlyPreventiveThreshold) return 0;
-            if (requestsInLastHour <= 1600) return 1500;
-            if (requestsInLastHour <= 1700) return 3000;
-            if (requestsInLastHour <= 1800) return 5000;
-            if (requestsInLastHour <= 1900) return 8000;
-            if (requestsInLastHour <= 1950) return 12000;
-            return 20000;
+            int total = _writeFixedWindow.GetStats(nowUtc, out sendCount, out captionCount, out resetAtUtc);
+            secondsUntilReset = resetAtUtc.HasValue && resetAtUtc.Value > nowUtc
+                ? Math.Max(1, (int)Math.Ceiling((resetAtUtc.Value - nowUtc).TotalSeconds))
+                : null;
+            return total;
         }
 
-        private static int ComputeHourlyPreventiveDelayWithHysteresisMs(int requestsInLastHour, bool wasActive)
+        private static int GetForwardHourlyStats(DateTime nowUtc, out DateTime? resetAtUtc)
         {
-            int directDelay = ComputeHourlyPreventiveDelayMs(requestsInLastHour);
-            if (directDelay > 0) return directDelay;
-            if (wasActive && requestsInLastHour > HourlyPreventiveReleaseThreshold) return 1500;
-            return 0;
+            return _forwardFixedWindow.GetStats(nowUtc, out _, out _, out resetAtUtc);
         }
 
-        private static int ComputeForwardHourlyPreventiveDelayMs(int forwardsInLastHour)
+        private static int ComputeHourlyPreventiveDelayMs(int requestsInHour)
         {
-            // Часовое ступенчатое замедление временно отключено: при фиксированном окне Telegram
-            // оно не предотвращает лимит, а создаёт двойные таймеры поверх паузы 165 мс/сообщ.
-            return 0;
+            if (requestsInHour <= UploadHourlySlowdownStartThreshold) return 0;
+            return UploadHourlySlowdownDelayMs;
         }
 
-        private static int? GetWriteSecondsUntilCountDropsTo(DateTime nowUtc, int targetMaxCount)
-        {
-            int safeTarget = Math.Max(0, targetMaxCount);
-            var sendList = _sendHourlyWindow.ExportSortedSnapshot(nowUtc);
-            var captionList = _captionHourlyWindow.ExportSortedSnapshot(nowUtc);
-            int total = sendList.Count + captionList.Count;
-            if (total <= safeTarget)
-            {
-                return null;
-            }
-
-            int excess = total - safeTarget;
-            int i = 0;
-            int j = 0;
-            DateTime kthOldest = DateTime.MinValue;
-            for (int step = 0; step < excess; step++)
-            {
-                if (i < sendList.Count && (j >= captionList.Count || sendList[i] <= captionList[j]))
-                {
-                    kthOldest = sendList[i++];
-                }
-                else if (j < captionList.Count)
-                {
-                    kthOldest = captionList[j++];
-                }
-            }
-
-            if (kthOldest == DateTime.MinValue)
-            {
-                return null;
-            }
-
-            return Math.Max(1, (int)Math.Ceiling((kthOldest.Add(TimeSpan.FromMinutes(HourlyRateWindowMinutes)) - nowUtc).TotalSeconds));
-        }
-
-        private static (int DelayMs, int? DecaySeconds, int? NextDelayMs, int SendCount, int CaptionCount) GetWriteHourlyRateTierInfo(
-            DateTime nowUtc,
-            bool wasWarningActive,
-            out int countInHour)
-        {
-            countInHour = GetWriteHourlyStats(nowUtc, out int? oldestDecay, out int sendCount, out int captionCount);
-            int currentDelay = ComputeHourlyPreventiveDelayWithHysteresisMs(countInHour, wasWarningActive);
-            if (currentDelay <= 0)
-            {
-                return (0, oldestDecay, null, sendCount, captionCount);
-            }
-
-            int targetCount;
-            int nextDelay;
-            if (countInHour > 1950)
-            {
-                targetCount = 1950;
-                nextDelay = 12000;
-            }
-            else if (countInHour > 1900)
-            {
-                targetCount = 1900;
-                nextDelay = 8000;
-            }
-            else if (countInHour > 1800)
-            {
-                targetCount = 1800;
-                nextDelay = 5000;
-            }
-            else if (countInHour > 1700)
-            {
-                targetCount = 1700;
-                nextDelay = 3000;
-            }
-            else if (countInHour > 1600)
-            {
-                targetCount = 1600;
-                nextDelay = 1500;
-            }
-            else
-            {
-                targetCount = wasWarningActive ? HourlyPreventiveReleaseThreshold : HourlyPreventiveThreshold;
-                nextDelay = 0;
-            }
-
-            int? decaySec = GetWriteSecondsUntilCountDropsTo(nowUtc, targetCount);
-            return (currentDelay, decaySec ?? oldestDecay, nextDelay, sendCount, captionCount);
-        }
-
-        private static (int DelayMs, int? DecaySeconds, int? NextDelayMs) GetForwardHourlyRateTierInfo(
+        private static (int DelayMs, int? DecaySeconds, int? NextDelayMs, int SendCount, int CaptionCount, DateTime? ResetAtUtc) GetWriteHourlyRateTierInfo(
             DateTime nowUtc,
             out int countInHour)
         {
-            countInHour = _forwardHourlyWindow.GetStats(nowUtc, out int? oldestDecay);
-            int currentDelay = ComputeForwardHourlyPreventiveDelayWithHysteresisMs(countInHour, _wasForwardRateWarningActive);
-            if (currentDelay <= 0)
-            {
-                return (0, oldestDecay, null);
-            }
-
-            int targetCount;
-            int nextDelay;
-            if (countInHour > 1540)
-            {
-                targetCount = 1540;
-                nextDelay = 8000;
-            }
-            else if (countInHour > 1480)
-            {
-                targetCount = 1480;
-                nextDelay = 5000;
-            }
-            else if (countInHour > 1400)
-            {
-                targetCount = 1400;
-                nextDelay = 3000;
-            }
-            else if (countInHour > 1300)
-            {
-                targetCount = 1300;
-                nextDelay = 1500;
-            }
-            else
-            {
-                targetCount = _wasForwardRateWarningActive ? ForwardHourlyPreventiveReleaseThreshold : ForwardHourlyPreventiveThreshold;
-                nextDelay = 0;
-            }
-
-            int? decaySec = _forwardHourlyWindow.GetSecondsUntilCountDropsTo(nowUtc, targetCount);
-            return (currentDelay, decaySec ?? oldestDecay, nextDelay);
+            countInHour = GetWriteHourlyStats(nowUtc, out int? resetSec, out int sendCount, out int captionCount, out DateTime? resetAtUtc);
+            int currentDelay = ComputeHourlyPreventiveDelayMs(countInHour);
+            int? nextDelay = currentDelay > 0 ? 0 : null;
+            return (currentDelay, resetSec, nextDelay, sendCount, captionCount, resetAtUtc);
         }
 
-        private static int ComputeForwardHourlyPreventiveDelayWithHysteresisMs(int forwardsInLastHour, bool wasActive)
+        private static (int DelayMs, int? DecaySeconds, int? NextDelayMs, DateTime? ResetAtUtc) GetForwardHourlyRateTierInfo(
+            DateTime nowUtc,
+            out int countInHour)
         {
-            int directDelay = ComputeForwardHourlyPreventiveDelayMs(forwardsInLastHour);
-            if (directDelay > 0) return directDelay;
-            if (wasActive && forwardsInLastHour > ForwardHourlyPreventiveReleaseThreshold) return 1500;
-            return 0;
+            countInHour = GetForwardHourlyStats(nowUtc, out DateTime? resetAtUtc);
+            int? resetSec = resetAtUtc.HasValue && resetAtUtc.Value > nowUtc
+                ? Math.Max(1, (int)Math.Ceiling((resetAtUtc.Value - nowUtc).TotalSeconds))
+                : null;
+            return (0, resetSec, null, resetAtUtc);
+        }
+
+        private static DateTime GetWriteQuotaCapWaitUntilUtc(int threshold)
+        {
+            var now = DateTime.UtcNow;
+            int count = GetWriteHourlyStats(now, out _, out _, out _, out DateTime? resetAtUtc);
+            if (count >= threshold && resetAtUtc.HasValue && resetAtUtc.Value > now)
+            {
+                return resetAtUtc.Value;
+            }
+            return DateTime.MinValue;
+        }
+
+        private static DateTime GetForwardQuotaCapWaitUntilUtc()
+        {
+            var now = DateTime.UtcNow;
+            int count = GetForwardHourlyStats(now, out DateTime? resetAtUtc);
+            if (count >= ForwardHourlyCapThreshold && resetAtUtc.HasValue && resetAtUtc.Value > now)
+            {
+                return resetAtUtc.Value;
+            }
+            return DateTime.MinValue;
         }
 
         private static void LoadPersistedRateState()
@@ -5093,17 +5091,33 @@ namespace TGramFS.Services
                     }
 
                     var now = DateTime.UtcNow;
-                    int sendCount = _sendHourlyWindow.Load(model.SendTimestampsUtc, now);
-                    int captionCount = _captionHourlyWindow.Load(model.CaptionTimestampsUtc, now);
-                    int forwardCount = _forwardHourlyWindow.Load(model.ForwardTimestampsUtc, now);
+                    int writeCount;
+                    int forwardCount;
+                    bool hasNewFormat = model.WriteWindowStartUtc.HasValue || model.WriteForcedResetAtUtc.HasValue ||
+                                        model.ForwardWindowStartUtc.HasValue || model.ForwardForcedResetAtUtc.HasValue;
 
-                    if (sendCount == 0 && captionCount == 0 && forwardCount == 0)
+                    if (hasNewFormat)
+                    {
+                        writeCount = _writeFixedWindow.LoadFixed(model.WriteWindowStartUtc, model.WriteForcedResetAtUtc, model.SendCount, model.CaptionCount, now);
+                        forwardCount = _forwardFixedWindow.LoadFixed(model.ForwardWindowStartUtc, model.ForwardForcedResetAtUtc, model.ForwardCount, 0, now);
+                    }
+                    else
+                    {
+                        writeCount = _writeFixedWindow.MigrateFromLegacyTimestamps(model.SendTimestampsUtc, model.CaptionTimestampsUtc, now);
+                        forwardCount = _forwardFixedWindow.MigrateFromLegacyTimestamps(model.ForwardTimestampsUtc, null, now);
+                    }
+
+                    if (writeCount == 0 && forwardCount == 0)
                     {
                         DeletePersistedRateStateNoLock();
                         return;
                     }
 
-                    AppLogger.Info("TelegramService", $"[Rate Persist] Восстановлена история скользящего часа из {RateStateFileName}: Send+Edit={sendCount + captionCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}), Forward={forwardCount}/{ForwardHourlyRateReferenceLimit}.");
+                    GetWriteHourlyStats(now, out _, out int sendCount, out int captionCount, out DateTime? writeReset);
+                    GetForwardHourlyStats(now, out DateTime? fwdReset);
+                    string writeResetText = writeReset.HasValue ? $", сброс в {writeReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
+                    string fwdResetText = fwdReset.HasValue ? $", сброс в {fwdReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
+                    AppLogger.Info("TelegramService", $"[Rate Persist] Восстановлено фиксированное окно T0+1ч из {RateStateFileName}: Send+Edit={writeCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}{writeResetText}), Forward={forwardCount}/{ForwardHourlyRateReferenceLimit}{fwdResetText}.");
                     PersistRateStateNoLock(now);
                 }
                 catch (Exception ex)
@@ -5132,11 +5146,13 @@ namespace TGramFS.Services
 
         private static void PersistRateStateNoLock(DateTime nowUtc)
         {
-            var sendSnapshot = _sendHourlyWindow.ExportSortedSnapshot(nowUtc);
-            var captionSnapshot = _captionHourlyWindow.ExportSortedSnapshot(nowUtc);
-            var forwardSnapshot = _forwardHourlyWindow.ExportSortedSnapshot(nowUtc);
+            var w = _writeFixedWindow.ExportState(nowUtc);
+            var f = _forwardFixedWindow.ExportState(nowUtc);
 
-            if (sendSnapshot.Count == 0 && captionSnapshot.Count == 0 && forwardSnapshot.Count == 0)
+            bool writeEmpty = !w.WindowStartUtc.HasValue && !w.ForcedResetAtUtc.HasValue && w.PrimaryCount == 0 && w.SecondaryCount == 0;
+            bool forwardEmpty = !f.WindowStartUtc.HasValue && !f.ForcedResetAtUtc.HasValue && f.PrimaryCount == 0;
+
+            if (writeEmpty && forwardEmpty)
             {
                 DeletePersistedRateStateNoLock();
                 _lastRateStatePersistUtc = nowUtc;
@@ -5148,9 +5164,13 @@ namespace TGramFS.Services
             {
                 var model = new PersistedRateStateFile
                 {
-                    SendTimestampsUtc = sendSnapshot,
-                    CaptionTimestampsUtc = captionSnapshot,
-                    ForwardTimestampsUtc = forwardSnapshot
+                    WriteWindowStartUtc = w.WindowStartUtc,
+                    WriteForcedResetAtUtc = w.ForcedResetAtUtc,
+                    SendCount = w.PrimaryCount,
+                    CaptionCount = w.SecondaryCount,
+                    ForwardWindowStartUtc = f.WindowStartUtc,
+                    ForwardForcedResetAtUtc = f.ForcedResetAtUtc,
+                    ForwardCount = f.PrimaryCount
                 };
                 string json = JsonSerializer.Serialize(model);
                 string tmpPath = RateStateFilePath + ".tmp";
@@ -5200,14 +5220,14 @@ namespace TGramFS.Services
 
         private static void RecordSendHourlyRequest()
         {
-            _sendHourlyWindow.Record(DateTime.UtcNow);
+            _writeFixedWindow.Record(DateTime.UtcNow, primaryDelta: 1, secondaryDelta: 0);
             Interlocked.Increment(ref _unsavedRateEventsCount);
             PersistRateStateIfNeeded(force: false);
         }
 
         private static void RecordCaptionHourlyRequest()
         {
-            _captionHourlyWindow.Record(DateTime.UtcNow);
+            _writeFixedWindow.Record(DateTime.UtcNow, primaryDelta: 0, secondaryDelta: 1);
             Interlocked.Increment(ref _unsavedRateEventsCount);
             PersistRateStateIfNeeded(force: false);
         }
@@ -5215,7 +5235,7 @@ namespace TGramFS.Services
         private static void RecordForwardHourlyRequest(int messageCount = 1)
         {
             int count = Math.Max(1, messageCount);
-            _forwardHourlyWindow.Record(DateTime.UtcNow, count);
+            _forwardFixedWindow.Record(DateTime.UtcNow, primaryDelta: count, secondaryDelta: 0);
             Interlocked.Add(ref _unsavedRateEventsCount, count);
             PersistRateStateIfNeeded(force: false);
         }
@@ -5228,18 +5248,65 @@ namespace TGramFS.Services
         private async Task WaitForUploadPreventivePacingAsync(string fileName, CancellationToken cancellationToken, int sendMessageMultiplier = 1)
         {
             var now = DateTime.UtcNow;
-            var (baseDelayMs, secondsUntilDecay, _, sendCount, captionCount) = GetWriteHourlyRateTierInfo(now, _wasUploadRateWarningActive, out int countInHour);
+            var (baseDelayMs, secondsUntilReset, _, sendCount, captionCount, resetAtUtc) = GetWriteHourlyRateTierInfo(now, out int countInHour);
+
+            if (countInHour >= UploadHourlyCapThreshold && resetAtUtc.HasValue && resetAtUtc.Value > now)
+            {
+                _wasUploadRateWarningActive = true;
+                DateTime targetResetUtc = resetAtUtc.Value;
+                int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling((targetResetUtc - now).TotalSeconds));
+
+                if (_lastLoggedUploadCapResetUtc != targetResetUtc)
+                {
+                    _lastLoggedUploadCapResetUtc = targetResetUtc;
+                    AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit достигло потолка {countInHour}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}, порог {UploadHourlyCapThreshold}): превентивная пауза отправки до сброса в {targetResetUtc.ToLocalTime():HH:mm:ss} ({waitSecondsCeil} сек).");
+                }
+
+                NotifyUploadRatePacing(new UploadRateLimitState
+                {
+                    RequestsInLastHour = countInHour,
+                    HourlyLimit = HourlyRateReferenceLimit,
+                    PreventiveThreshold = UploadHourlySlowdownStartThreshold,
+                    CapThreshold = UploadHourlyCapThreshold,
+                    DelayMs = UploadHourlySlowdownDelayMs,
+                    IsWaitingNow = true,
+                    IsCapWait = true,
+                    FileName = fileName,
+                    WaitUntilUtc = targetResetUtc,
+                    WindowResetAtUtc = targetResetUtc,
+                    InitialWaitSeconds = waitSecondsCeil,
+                    SecondsUntilWindowDecay = waitSecondsCeil,
+                    IsForward = false
+                });
+
+                try
+                {
+                    await WaitUntilUtcWakeableAsync(() => GetWriteQuotaCapWaitUntilUtc(UploadHourlyCapThreshold), null, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    NotifyUploadRatePacing(null);
+                    throw;
+                }
+
+                _lastLoggedUploadPreventiveDelayMs = 0;
+                _lastLoggedUploadCapResetUtc = DateTime.MinValue;
+                _wasUploadRateWarningActive = false;
+                var (_, _, _, _, _, _) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, out int afterResetCount);
+                AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit сброшено ({afterResetCount}/{HourlyRateReferenceLimit}): превентивная пауза снята, продолжаем отправку.");
+                NotifyUploadRatePacing(null);
+                PersistRateStateIfNeeded(force: false);
+                return;
+            }
 
             if (baseDelayMs <= 0)
             {
-                if (_lastLoggedUploadPreventiveDelayMs > 0)
+                if (_lastLoggedUploadPreventiveDelayMs > 0 || _wasUploadRateWarningActive)
                 {
                     _lastLoggedUploadPreventiveDelayMs = 0;
-                    AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Общее окно Send+Edit снизилось ({countInHour}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
-                }
-                if (_wasUploadRateWarningActive)
-                {
+                    _lastLoggedUploadCapResetUtc = DateTime.MinValue;
                     _wasUploadRateWarningActive = false;
+                    AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Общее окно Send+Edit в норме ({countInHour}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
                     NotifyUploadRatePacing(null);
                 }
                 PersistRateStateIfNeeded(force: false);
@@ -5247,58 +5314,49 @@ namespace TGramFS.Services
             }
 
             _wasUploadRateWarningActive = true;
-            int effectiveMultiplier = Math.Max(1, sendMessageMultiplier);
-            int delayMs = Math.Min(40000, baseDelayMs * effectiveMultiplier);
             if (baseDelayMs != _lastLoggedUploadPreventiveDelayMs)
             {
                 _lastLoggedUploadPreventiveDelayMs = baseDelayMs;
-                string decayHint = secondsUntilDecay.HasValue ? $", спад порога через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
+                string resetHint = resetAtUtc.HasValue ? $", сброс окна в {resetAtUtc.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
                 string breakdown = captionCount > 0 ? $" (Send={sendCount}, Edit={captionCount})" : string.Empty;
-                AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit ({countInHour}/{HourlyRateReferenceLimit}{breakdown}): активировано превентивное замедление {baseDelayMs / 1000.0:F1} сек на запрос{decayHint}.");
+                AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit ({countInHour}/{HourlyRateReferenceLimit}{breakdown}): активировано мягкое замедление {baseDelayMs / 1000.0:F1} сек на запрос{resetHint}.");
             }
 
-            int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
+            int softWaitSec = Math.Max(1, (int)Math.Ceiling(baseDelayMs / 1000.0));
             NotifyUploadRatePacing(new UploadRateLimitState
             {
                 RequestsInLastHour = countInHour,
                 HourlyLimit = HourlyRateReferenceLimit,
-                PreventiveThreshold = HourlyPreventiveReleaseThreshold,
-                DelayMs = delayMs,
+                PreventiveThreshold = UploadHourlySlowdownStartThreshold,
+                CapThreshold = UploadHourlyCapThreshold,
+                DelayMs = baseDelayMs,
                 IsWaitingNow = true,
+                IsCapWait = false,
                 FileName = fileName,
-                WaitUntilUtc = now.AddMilliseconds(delayMs),
-                InitialWaitSeconds = waitSecondsCeil,
-                SecondsUntilWindowDecay = secondsUntilDecay,
+                WaitUntilUtc = now.AddMilliseconds(baseDelayMs),
+                WindowResetAtUtc = resetAtUtc,
+                InitialWaitSeconds = softWaitSec,
+                SecondsUntilWindowDecay = secondsUntilReset,
                 IsForward = false
             });
 
             try
             {
-                await Task.Delay(delayMs, cancellationToken);
+                await Task.Delay(baseDelayMs, cancellationToken);
             }
             catch (OperationCanceledException)
             {
-                NotifyUploadRatePacing(new UploadRateLimitState
-                {
-                    RequestsInLastHour = countInHour,
-                    HourlyLimit = HourlyRateReferenceLimit,
-                    PreventiveThreshold = HourlyPreventiveReleaseThreshold,
-                    DelayMs = baseDelayMs,
-                    IsWaitingNow = false,
-                    FileName = fileName,
-                    SecondsUntilWindowDecay = secondsUntilDecay,
-                    IsForward = false
-                });
+                NotifyUploadRatePacing(null);
                 throw;
             }
 
-            var (refreshedDelayMs, refreshedDecay, _, _, _) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, _wasUploadRateWarningActive, out int refreshedCount);
-            if (refreshedDelayMs <= 0)
+            var (refreshedDelayMs, refreshedResetSec, _, _, _, refreshedResetUtc) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, out int refreshedCount);
+            if (refreshedDelayMs <= 0 && refreshedCount < UploadHourlyCapThreshold)
             {
                 if (_lastLoggedUploadPreventiveDelayMs > 0)
                 {
                     _lastLoggedUploadPreventiveDelayMs = 0;
-                    AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Общее окно Send+Edit снизилось ({refreshedCount}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
+                    AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Общее окно Send+Edit сброшено ({refreshedCount}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
                 }
                 _wasUploadRateWarningActive = false;
                 NotifyUploadRatePacing(null);
@@ -5309,46 +5367,132 @@ namespace TGramFS.Services
             {
                 RequestsInLastHour = refreshedCount,
                 HourlyLimit = HourlyRateReferenceLimit,
-                PreventiveThreshold = HourlyPreventiveReleaseThreshold,
-                DelayMs = refreshedDelayMs,
+                PreventiveThreshold = UploadHourlySlowdownStartThreshold,
+                CapThreshold = UploadHourlyCapThreshold,
+                DelayMs = refreshedDelayMs > 0 ? refreshedDelayMs : UploadHourlySlowdownDelayMs,
                 IsWaitingNow = false,
+                IsCapWait = refreshedCount >= UploadHourlyCapThreshold,
                 FileName = fileName,
-                SecondsUntilWindowDecay = refreshedDecay,
+                WindowResetAtUtc = refreshedResetUtc,
+                SecondsUntilWindowDecay = refreshedResetSec,
                 IsForward = false
             });
         }
 
-        private Task WaitForForwardPreventivePacingAsync(
-            string fileName,
-            CancellationToken cancellationToken,
-            bool notifyUi = true,
-            int forwardMessageCount = 1,
-            Action<DateTime?>? onPauseChanged = null)
+        private async Task WaitForCaptionQuotaCapIfNeededAsync(CancellationToken token)
         {
-            var now = DateTime.UtcNow;
-            var (baseDelayMs, _, _) = GetForwardHourlyRateTierInfo(now, out int countInHour);
-
-            if (baseDelayMs <= 0)
+            while (!token.IsCancellationRequested)
             {
-                if (_lastLoggedForwardPreventiveDelayMs > 0)
+                await _captionsPauseGate.WaitIfPausedAsync(token);
+                var now = DateTime.UtcNow;
+                int writeCount = GetWriteHourlyStats(now, out int? resetSec, out int sendCount, out int captionCount, out DateTime? resetAtUtc);
+                if (writeCount < CaptionHourlyCapThreshold || !resetAtUtc.HasValue || resetAtUtc.Value <= now)
                 {
-                    _lastLoggedForwardPreventiveDelayMs = 0;
-                    AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Часовое окно ForwardMessages снизилось ({countInHour}/{ForwardHourlyRateReferenceLimit}): превентивное замедление снято.");
+                    if (_lastLoggedCaptionCapResetUtc != DateTime.MinValue)
+                    {
+                        _lastLoggedCaptionCapResetUtc = DateTime.MinValue;
+                        AppLogger.Info("TelegramService", $"[Caption Pacing] Резервная пауза подписей снята после сброса окна ({writeCount}/{HourlyRateReferenceLimit}).");
+                    }
+                    return;
                 }
-                if (_wasForwardRateWarningActive)
+
+                DateTime targetResetUtc = resetAtUtc.Value;
+                if (_lastLoggedCaptionCapResetUtc != targetResetUtc)
                 {
-                    _wasForwardRateWarningActive = false;
-                    if (notifyUi)
+                    _lastLoggedCaptionCapResetUtc = targetResetUtc;
+                    AppLogger.Warn("TelegramService", $"[Caption Pacing] Достигнут резервный порог подписей {writeCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}, порог {CaptionHourlyCapThreshold}): пауза очереди подписей до {targetResetUtc.ToLocalTime():HH:mm:ss} (резерв под отправку файлов).");
+                    int pendingCount = _repository?.GetPendingCaptionCount() ?? 0;
+                    OnCaptionRateTierReached?.Invoke(new CaptionRateNoticeState
+                    {
+                        RequestsInLastHour = writeCount,
+                        HourlyLimit = HourlyRateReferenceLimit,
+                        DelayMs = 1,
+                        PendingQueueCount = pendingCount,
+                        SecondsUntilWindowDecay = resetSec,
+                        IsCapPaused = true,
+                        WindowResetAtUtc = targetResetUtc
+                    });
+                }
+
+                await WaitUntilUtcWakeableAsync(() => GetWriteQuotaCapWaitUntilUtc(CaptionHourlyCapThreshold), null, token);
+            }
+        }
+
+        private async Task WaitForForwardQuotaCapIfNeededAsync(
+            AsyncPauseGate? pauseGate,
+            CancellationToken token,
+            Action<DateTime?>? onPauseChanged = null,
+            bool notifyUi = false,
+            string? fileLabel = null)
+        {
+            bool waited = false;
+            while (!token.IsCancellationRequested)
+            {
+                if (pauseGate != null)
+                {
+                    await pauseGate.WaitIfPausedAsync(token);
+                }
+
+                var now = DateTime.UtcNow;
+                int forwardCount = GetForwardHourlyStats(now, out DateTime? resetAtUtc);
+                if (forwardCount < ForwardHourlyCapThreshold || !resetAtUtc.HasValue || resetAtUtc.Value <= now)
+                {
+                    if (waited)
+                    {
+                        _lastLoggedForwardCapResetUtc = DateTime.MinValue;
+                        AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Окно межканальной пересылки сброшено ({forwardCount}/{ForwardHourlyRateReferenceLimit}): пересылка возобновлена.");
+                        if (notifyUi)
+                        {
+                            NotifyUploadRatePacing(null);
+                        }
+                    }
+                    PersistRateStateIfNeeded(force: false);
+                    return;
+                }
+
+                DateTime targetResetUtc = resetAtUtc.Value;
+                int waitSec = Math.Max(1, (int)Math.Ceiling((targetResetUtc - now).TotalSeconds));
+                if (_lastLoggedForwardCapResetUtc != targetResetUtc)
+                {
+                    _lastLoggedForwardCapResetUtc = targetResetUtc;
+                    AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Межканальная пересылка достигла потолка {forwardCount}/{ForwardHourlyRateReferenceLimit} (порог {ForwardHourlyCapThreshold}): превентивная пауза до сброса в {targetResetUtc.ToLocalTime():HH:mm:ss} ({waitSec} сек).");
+                }
+
+                waited = true;
+                onPauseChanged?.Invoke(targetResetUtc);
+                if (notifyUi)
+                {
+                    NotifyUploadRatePacing(new UploadRateLimitState
+                    {
+                        RequestsInLastHour = forwardCount,
+                        HourlyLimit = ForwardHourlyRateReferenceLimit,
+                        PreventiveThreshold = ForwardHourlyCapThreshold,
+                        CapThreshold = ForwardHourlyCapThreshold,
+                        DelayMs = 1,
+                        IsWaitingNow = true,
+                        IsCapWait = true,
+                        FileName = fileLabel ?? string.Empty,
+                        WaitUntilUtc = targetResetUtc,
+                        WindowResetAtUtc = targetResetUtc,
+                        InitialWaitSeconds = waitSec,
+                        SecondsUntilWindowDecay = waitSec,
+                        IsForward = true
+                    });
+                }
+
+                try
+                {
+                    await WaitUntilUtcWakeableAsync(() => GetForwardQuotaCapWaitUntilUtc(), null, token);
+                }
+                finally
+                {
+                    onPauseChanged?.Invoke(null);
+                    if (notifyUi && token.IsCancellationRequested)
                     {
                         NotifyUploadRatePacing(null);
                     }
                 }
-                PersistRateStateIfNeeded(force: false);
             }
-
-            // Короткое 35-секундное окно и ступенчатое часовое торможение отключены:
-            // ровный ритм обеспечивается задержкой 165 мс/сообщ. (6.6 сек на пачку из 40 сообщений) в NotifyForwardRpcCompleted.
-            return Task.CompletedTask;
         }
 
         private sealed class PersistedFloodState
@@ -6144,6 +6288,12 @@ namespace TGramFS.Services
                 AppLogger.Warn("TelegramService", $"[Upload Pacing] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}). Адаптивная пауза отправки увеличена: {previousDelay} -> {updatedDelay} мс.{boundaryNote}{hardStopNote}");
             }
 
+            if (waitSeconds >= FloodSyncThresholdSeconds)
+            {
+                _writeFixedWindow.SyncWithServerFloodWait(DateTime.UtcNow, waitSeconds, HourlyRateReferenceLimit);
+                PersistRateStateIfNeeded(force: true);
+            }
+
             bool effectiveUploadStopped = waitSeconds > UploadHardStopThresholdSeconds || TryGetRemainingUploadHardStopSeconds(out _, out _);
             string? effectiveBannerFile = fileName ?? _activeUploadFileName;
             RecordFloodStateAndPersist(waitSeconds, effectiveUploadStopped, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
@@ -6195,6 +6345,12 @@ namespace TGramFS.Services
                 {
                     _lastForwardFloodDetectedUtc = now;
                 }
+            }
+
+            if (waitSeconds >= FloodSyncThresholdSeconds)
+            {
+                _forwardFixedWindow.SyncWithServerFloodWait(now, waitSeconds, ForwardHourlyRateReferenceLimit);
+                PersistRateStateIfNeeded(force: true);
             }
 
             bool effectiveForwardStopped = allowHardStop && (triggeredHardStop || TryGetRemainingForwardHardStopSeconds(out _, out _));
@@ -6756,12 +6912,12 @@ namespace TGramFS.Services
                 try
                 {
                     BeginUploadMessageRpc();
-                    RecordSendHourlyRequest();
                     try
                     {
                         TL.Message sent = replyToMsgId > 0
                             ? await _client!.SendMessageAsync(currentPeer, caption, media, reply_to_msg_id: replyToMsgId)
                             : await _client!.SendMessageAsync(currentPeer, caption, media);
+                        RecordSendHourlyRequest();
                         return (sent, currentPeer);
                     }
                     finally
@@ -7091,6 +7247,13 @@ namespace TGramFS.Services
                 throw new InvalidOperationException($"Выгрузка бэкапа отложена из-за FLOOD_WAIT Telegram (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
             }
 
+            int backupWriteCount = GetWriteHourlyStats(DateTime.UtcNow, out _, out _, out _, out DateTime? backupResetUtc);
+            if (backupWriteCount >= BackupHourlyCapThreshold && backupResetUtc.HasValue && backupResetUtc.Value > DateTime.UtcNow)
+            {
+                AppLogger.Warn("TelegramService", $"[Backup] Выгрузка резервной копии '{fileName}' отложена до сброса окна {backupResetUtc.Value.ToLocalTime():HH:mm:ss}: квота Send+Edit близка к потолку ({backupWriteCount}/{HourlyRateReferenceLimit}).");
+                throw new InvalidOperationException($"Выгрузка бэкапа отложена до сброса часовой квоты ({backupResetUtc.Value.ToLocalTime():HH:mm:ss}).");
+            }
+
             await EnsureBackgroundFloodWaitDelayAsync();
             if (_client == null || !IsAuthorized)
             {
@@ -7116,8 +7279,8 @@ namespace TGramFS.Services
                 {
                     try
                     {
-                        RecordSendHourlyRequest();
                         message = await _client.SendMessageAsync(peer, caption, mediaDoc);
+                        RecordSendHourlyRequest();
                         break;
                     }
                     catch (TL.RpcException rpcEx) when (rpcEx.Code == 500 && serverRetry < maxServerRetries)
@@ -7260,10 +7423,10 @@ namespace TGramFS.Services
                 };
 
                 BeginCaptionRpc();
-                RecordCaptionHourlyRequest();
                 try
                 {
                     await _client.Invoke(editReq);
+                    RecordCaptionHourlyRequest();
                 }
                 finally
                 {
@@ -7351,6 +7514,7 @@ namespace TGramFS.Services
                 var sourcePeer = await GetStoragePeerAsync(sourceChannelId);
                 targetPeer = await GetStoragePeerAsync(targetChannelId);
                 long effectiveTargetChannelId = targetChannelId ?? (targetPeer is TL.InputPeerChannel tipc ? tipc.channel_id : 0);
+                bool isCrossChannel = IsCrossChannelForward(sourcePeer, targetPeer);
 
                 var fwdFlags = TL.Methods.Messages_ForwardMessages.Flags.drop_author;
                 if (!enableCaptions)
@@ -7369,8 +7533,11 @@ namespace TGramFS.Services
                     {
                         ThrowIfForwardHardStopped(forwardFileLabel);
                         await EnsureForwardFloodWaitDelayAsync(cancellationToken);
+                        if (isCrossChannel)
+                        {
+                            await WaitForForwardQuotaCapIfNeededAsync(null, cancellationToken, notifyUi: true, fileLabel: forwardFileLabel);
+                        }
                         await EnsureForwardPacingDelayAsync(cancellationToken);
-                        await WaitForForwardPreventivePacingAsync(forwardFileLabel, cancellationToken, notifyUi: true);
                         ThrowIfForwardHardStopped(forwardFileLabel);
 
                         var fwdPreviewReq = new TL.Methods.Messages_ForwardMessages
@@ -7384,7 +7551,6 @@ namespace TGramFS.Services
 
                         _activeForwardFileName = forwardFileLabel;
                         BeginForwardRpc();
-                        RecordForwardHourlyRequest(1);
                         TL.UpdatesBase previewUpdates;
                         bool previewSucceeded = false;
                         try
@@ -7396,6 +7562,10 @@ namespace TGramFS.Services
                         {
                             EndForwardRpc();
                             NotifyForwardRpcCompleted(1, previewSucceeded);
+                        }
+                        if (isCrossChannel)
+                        {
+                            RecordForwardHourlyRequest(1);
                         }
                         newPreviewId = ExtractMessageIdFromUpdates(previewUpdates);
                         if (newPreviewId.HasValue && newPreviewId.Value > 0)
@@ -7424,8 +7594,11 @@ namespace TGramFS.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 ThrowIfForwardHardStopped(forwardFileLabel);
                 await EnsureForwardFloodWaitDelayAsync(cancellationToken);
+                if (isCrossChannel)
+                {
+                    await WaitForForwardQuotaCapIfNeededAsync(null, cancellationToken, notifyUi: true, fileLabel: forwardFileLabel);
+                }
                 await EnsureForwardPacingDelayAsync(cancellationToken);
-                await WaitForForwardPreventivePacingAsync(forwardFileLabel, cancellationToken, notifyUi: true);
                 ThrowIfForwardHardStopped(forwardFileLabel);
 
                 // 2. Форвардим основной файл (мастер-сообщение)
@@ -7440,7 +7613,6 @@ namespace TGramFS.Services
 
                 _activeForwardFileName = forwardFileLabel;
                 BeginForwardRpc();
-                RecordForwardHourlyRequest(1);
                 TL.UpdatesBase fwdUpdates;
                 bool fwdSucceeded = false;
                 try
@@ -7452,6 +7624,10 @@ namespace TGramFS.Services
                 {
                     EndForwardRpc();
                     NotifyForwardRpcCompleted(1, fwdSucceeded);
+                }
+                if (isCrossChannel)
+                {
+                    RecordForwardHourlyRequest(1);
                 }
                 newMsgId = ExtractMessageIdFromUpdates(fwdUpdates);
 
@@ -7494,8 +7670,11 @@ namespace TGramFS.Services
                         cancellationToken.ThrowIfCancellationRequested();
                         ThrowIfForwardHardStopped(forwardFileLabel);
                         await EnsureForwardFloodWaitDelayAsync(cancellationToken);
+                        if (isCrossChannel)
+                        {
+                            await WaitForForwardQuotaCapIfNeededAsync(null, cancellationToken, notifyUi: true, fileLabel: forwardFileLabel);
+                        }
                         await EnsureForwardPacingDelayAsync(cancellationToken);
-                        await WaitForForwardPreventivePacingAsync(forwardFileLabel, cancellationToken, notifyUi: true);
                         ThrowIfForwardHardStopped(forwardFileLabel);
                         cancellationToken.ThrowIfCancellationRequested();
 
@@ -7510,7 +7689,6 @@ namespace TGramFS.Services
 
                         _activeForwardFileName = forwardFileLabel;
                         BeginForwardRpc();
-                        RecordForwardHourlyRequest(1);
                         TL.UpdatesBase childUpdates;
                         bool childSucceeded = false;
                         try
@@ -7522,6 +7700,10 @@ namespace TGramFS.Services
                         {
                             EndForwardRpc();
                             NotifyForwardRpcCompleted(1, childSucceeded);
+                        }
+                        if (isCrossChannel)
+                        {
+                            RecordForwardHourlyRequest(1);
                         }
                         int childNewMsgId = ExtractMessageIdFromUpdates(childUpdates);
 
@@ -9118,12 +9300,11 @@ namespace TGramFS.Services
                 : new BackgroundQueueCounts();
 
             var now = DateTime.UtcNow;
-            var (writeDelayMs, writeDecaySec, writeNextDelayMs, _, _) = GetWriteHourlyRateTierInfo(
+            var (writeDelayMs, writeDecaySec, writeNextDelayMs, _, _, writeResetUtc) = GetWriteHourlyRateTierInfo(
                 now,
-                _wasUploadRateWarningActive || _wasCaptionRateWarningActive,
                 out int writeHourlyCount);
 
-            var (forwardDelayMs, forwardDecaySec, forwardNextDelayMs) = GetForwardHourlyRateTierInfo(
+            var (forwardDelayMs, forwardDecaySec, forwardNextDelayMs, forwardResetUtc) = GetForwardHourlyRateTierInfo(
                 now,
                 out int forwardHourlyCount);
 
@@ -9216,12 +9397,17 @@ namespace TGramFS.Services
                 WriteDelayMs = writeDelayMs,
                 WriteDecaySeconds = writeDecaySec,
                 WriteNextDelayMs = writeNextDelayMs,
+                WriteWindowResetUtc = writeResetUtc,
+                IsWriteCapPaused = writeHourlyCount >= UploadHourlyCapThreshold && writeResetUtc.HasValue && writeResetUtc.Value > now,
+                IsCaptionCapPaused = writeHourlyCount >= CaptionHourlyCapThreshold && writeResetUtc.HasValue && writeResetUtc.Value > now,
 
                 ForwardHourlyCount = forwardHourlyCount,
                 ForwardHourlyLimit = ForwardHourlyRateReferenceLimit,
                 ForwardDelayMs = forwardDelayMs,
                 ForwardDecaySeconds = forwardDecaySec,
                 ForwardNextDelayMs = forwardNextDelayMs,
+                ForwardWindowResetUtc = forwardResetUtc,
+                IsForwardCapPaused = forwardHourlyCount >= ForwardHourlyCapThreshold && forwardResetUtc.HasValue && forwardResetUtc.Value > now,
 
                 ActiveFloods = activeFloods,
                 Uploads = uploads,

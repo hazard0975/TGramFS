@@ -665,7 +665,7 @@ namespace TGramFS.UI
                 return;
             }
 
-            if (state == null || state.DelayMs <= 0 || state.RequestsInLastHour <= state.PreventiveThreshold)
+            if (state == null || (!state.IsCapWait && (state.DelayMs <= 0 || state.RequestsInLastHour <= state.PreventiveThreshold)))
             {
                 _uploadRateWarning = null;
                 _isRateWaitActive = false;
@@ -743,7 +743,7 @@ namespace TGramFS.UI
                 return;
             }
 
-            if (notice == null || notice.DelayMs <= 0)
+            if (notice == null || (!notice.IsCapPaused && notice.DelayMs <= 0))
             {
                 return;
             }
@@ -984,7 +984,7 @@ namespace TGramFS.UI
 
                 _backgroundForwardTimer.Start();
 
-                if (!Visible && AutoShowOverlay && !IsFullScreenAppRunning())
+                if (!Visible && (AutoShowOverlay || state.IsQuotaCapPause) && !IsFullScreenAppRunning())
                 {
                     TryShowOverlay();
                 }
@@ -1698,7 +1698,7 @@ namespace TGramFS.UI
                     ? Color.FromArgb(239, 68, 68)  // Red 500
                     : Color.FromArgb(245, 158, 11); // Amber 500
             }
-            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false, DelayMs: > 0 }))
+            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false } && (activeBgForwardState.DelayMs > 0 || activeBgForwardState.IsQuotaCapPause)))
             {
                 borderColor = Color.FromArgb(245, 158, 11); // Amber 500
             }
@@ -1733,7 +1733,7 @@ namespace TGramFS.UI
                     ? Color.FromArgb(252, 165, 165) // Red 300
                     : Color.FromArgb(252, 211, 77); // Amber 300
             }
-            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false, DelayMs: > 0 }))
+            else if (isRateWaitVisible || isCaptionNoticeVisible || isUploadRateWarningActive || (isVirtualForwardVisible && activeBgForwardState is { IsCompleted: false } && (activeBgForwardState.DelayMs > 0 || activeBgForwardState.IsQuotaCapPause)))
             {
                 headerColor = Color.FromArgb(252, 211, 77); // Amber 300
             }
@@ -1774,13 +1774,28 @@ namespace TGramFS.UI
                 else if (isRateWaitVisible && _uploadRateWarning != null)
                 {
                     string rateActionTitle = _uploadRateWarning.IsForward ? "КОПИРОВАНИЕ" : "ОТПРАВКА";
-                    header = _queueCount > 1
-                        ? $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
-                        : $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})";
+                    string reqStr = _uploadRateWarning.RequestsInLastHour.ToString("N0", RuNumberCulture);
+                    string limStr = _uploadRateWarning.HourlyLimit.ToString("N0", RuNumberCulture);
+                    if (_uploadRateWarning.IsCapWait)
+                    {
+                        header = _queueCount > 1
+                            ? $"{rateActionTitle} • ПОТОЛОК КВОТЫ ({reqStr}/{limStr} • в очереди: {_queueCount})"
+                            : $"{rateActionTitle} • ПОТОЛОК КВОТЫ ({reqStr}/{limStr})";
+                    }
+                    else
+                    {
+                        header = _queueCount > 1
+                            ? $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({reqStr}/{limStr} • в очереди: {_queueCount})"
+                            : $"{rateActionTitle} • ЗАМЕДЛЕНИЕ ({reqStr}/{limStr})";
+                    }
                 }
                 else if (isCaptionNoticeVisible && _captionRateNotice != null)
                 {
-                    header = $"ПОДПИСИ • ЗАМЕДЛЕНИЕ ({_captionRateNotice.RequestsInLastHour}/{_captionRateNotice.HourlyLimit})";
+                    string reqStr = _captionRateNotice.RequestsInLastHour.ToString("N0", RuNumberCulture);
+                    string limStr = _captionRateNotice.HourlyLimit.ToString("N0", RuNumberCulture);
+                    header = _captionRateNotice.IsCapPaused
+                        ? $"ПОДПИСИ • РЕЗЕРВ КВОТЫ ({reqStr}/{limStr})"
+                        : $"ПОДПИСИ • ЗАМЕДЛЕНИЕ ({reqStr}/{limStr})";
                 }
                 else if (isVirtualForwardVisible && activeBgForwardState != null)
                 {
@@ -1788,6 +1803,12 @@ namespace TGramFS.UI
                     if (activeBgForwardState.IsCompleted)
                     {
                         header = $"{opTitle} ЗАВЕРШЕНО";
+                    }
+                    else if (activeBgForwardState.IsQuotaCapPause)
+                    {
+                        string reqStr = activeBgForwardState.HourlyRequestsCount.ToString("N0", RuNumberCulture);
+                        string limStr = activeBgForwardState.HourlyLimit.ToString("N0", RuNumberCulture);
+                        header = $"{opTitle} • ПОТОЛОК КВОТЫ ({reqStr}/{limStr})";
                     }
                     else if (activeBgForwardState.DelayMs > 0)
                     {
@@ -2081,7 +2102,7 @@ namespace TGramFS.UI
                             startColor = Color.FromArgb(34, 197, 94);  // Green 500
                             endColor = Color.FromArgb(74, 222, 128);   // Green 400
                         }
-                        else if (activeBgForwardState.DelayMs > 0)
+                        else if (activeBgForwardState.DelayMs > 0 || activeBgForwardState.IsQuotaCapPause)
                         {
                             startColor = Color.FromArgb(245, 158, 11); // Amber 500
                             endColor = Color.FromArgb(250, 204, 21);   // Yellow 400
@@ -2149,27 +2170,44 @@ namespace TGramFS.UI
                 else if (isRateWaitVisible && _uploadRateWarning != null)
                 {
                     int secLeft = Math.Max(1, (int)Math.Ceiling(rateRemainingSec));
-                    string decayPart = string.Empty;
-                    if (_uploadRateWarning.SecondsUntilWindowDecay is int decaySec && decaySec > 0)
+                    if (_uploadRateWarning.IsCapWait)
                     {
-                        decayPart = decaySec >= 60
-                            ? $" • Спад через {Math.Max(1, (int)Math.Ceiling(decaySec / 60.0))} мин"
-                            : $" • Спад через {decaySec} сек";
+                        string timerText = secLeft >= 60
+                            ? $"{secLeft / 60:D2}:{secLeft % 60:D2}"
+                            : $"{secLeft} сек";
+                        DateTime resetUtc = _uploadRateWarning.WaitUntilUtc
+                            ?? _uploadRateWarning.WindowResetAtUtc
+                            ?? DateTime.UtcNow.AddSeconds(secLeft);
+                        string resetTimeText = resetUtc.ToLocalTime().ToString("HH:mm:ss");
+                        string limitStr = _uploadRateWarning.HourlyLimit.ToString("N0", RuNumberCulture);
+                        stats = $"Приблизились к потолку {limitStr} • Сброс в {resetTimeText} ({timerText})";
                     }
-                    string rateTargetLabel = _uploadRateWarning.IsForward ? "много пересылок за час" : "много файлов за час";
-                    stats = $"Пауза {secLeft} сек ({rateTargetLabel}){decayPart}";
+                    else
+                    {
+                        string resetHint = _uploadRateWarning.WindowResetAtUtc.HasValue
+                            ? $" • Сброс в {_uploadRateWarning.WindowResetAtUtc.Value.ToLocalTime():HH:mm:ss}"
+                            : string.Empty;
+                        string rateTargetLabel = _uploadRateWarning.IsForward ? "пересылки" : "отправка";
+                        stats = $"Пауза {secLeft} сек ({rateTargetLabel}){resetHint}";
+                    }
                 }
                 else if (isCaptionNoticeVisible && _captionRateNotice != null)
                 {
-                    double delaySec = _captionRateNotice.DelayMs / 1000.0;
-                    string decayPart = string.Empty;
-                    if (_captionRateNotice.SecondsUntilWindowDecay is int decaySec && decaySec > 0)
+                    if (_captionRateNotice.IsCapPaused)
                     {
-                        decayPart = decaySec >= 60
-                            ? $" • Спад через {Math.Max(1, (int)Math.Ceiling(decaySec / 60.0))} мин"
-                            : $" • Спад через {decaySec} сек";
+                        string resetHint = _captionRateNotice.WindowResetAtUtc.HasValue
+                            ? $" • Сброс в {_captionRateNotice.WindowResetAtUtc.Value.ToLocalTime():HH:mm:ss}"
+                            : string.Empty;
+                        stats = $"Резерв квоты под отправку{resetHint}";
                     }
-                    stats = $"Пауза {delaySec:0.#} сек между подписями{decayPart}";
+                    else
+                    {
+                        double delaySec = _captionRateNotice.DelayMs / 1000.0;
+                        string resetHint = _captionRateNotice.WindowResetAtUtc.HasValue
+                            ? $" • Сброс в {_captionRateNotice.WindowResetAtUtc.Value.ToLocalTime():HH:mm:ss}"
+                            : string.Empty;
+                        stats = $"Пауза {delaySec:0.#} сек между подписями{resetHint}";
+                    }
                 }
                 else if (isVirtualForwardVisible && activeBgForwardState != null)
                 {
@@ -2187,7 +2225,17 @@ namespace TGramFS.UI
                         double pauseRemainingSec = activeBgForwardState.PauseUntilUtc.HasValue
                             ? Math.Max(0, (activeBgForwardState.PauseUntilUtc.Value - DateTime.UtcNow).TotalSeconds)
                             : 0;
-                        if (pauseRemainingSec > 0)
+                        if (activeBgForwardState.IsQuotaCapPause && activeBgForwardState.PauseUntilUtc.HasValue && pauseRemainingSec > 0)
+                        {
+                            int secLeft = Math.Max(1, (int)Math.Ceiling(pauseRemainingSec));
+                            string timerText = secLeft >= 60
+                                ? $"{secLeft / 60:D2}:{secLeft % 60:D2}"
+                                : $"{secLeft} сек";
+                            string resetTimeText = activeBgForwardState.PauseUntilUtc.Value.ToLocalTime().ToString("HH:mm:ss");
+                            string limitStr = activeBgForwardState.HourlyLimit.ToString("N0", RuNumberCulture);
+                            stats = $"Приблизились к потолку {limitStr} • Сброс в {resetTimeText} ({timerText})";
+                        }
+                        else if (pauseRemainingSec > 0)
                         {
                             int secLeft = Math.Max(1, (int)Math.Ceiling(pauseRemainingSec));
                             stats = $"Готово: {percent}% • Осталось файлов: {remStr} • Пауза {secLeft} сек";

@@ -5227,3 +5227,35 @@ _telegramService.UpdateSettings(_settings);
    - В `TryMatchFromClipboard` добавлен учёт `clipboardReadCompleted`: если чтение прервалось по `200`-мс таймауту или `GetClipboardData` вернул `IntPtr.Zero` при наличии `CF_HDROP`, `_consumedClipboardSeq` не фиксируется, позволяя следующему обращению мгновенно забрать уже дорендеренный кэш без повторных ожиданий. Логика `Pass 2`, `Read Bypass` и `Cleanup` оставлена без изменений.
 2. **Унификация статистики оверлея (`TrayProgressOverlay.cs`):**
    - В ветке активной паузы строка приведена к единому шаблону `Готово: {percent}% • Осталось файлов: {remStr} • Пауза {secLeft} сек`.
+
+---
+
+## 185. Переход на фиксированные часовые окна `T0 + 1ч + 20с`, учёт строго успешных RPC, исключение внутриканального форвардинга и потолок `1 920` (`TelegramService.cs`, `TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`)
+
+### Контекст и первопричина:
+1. **Несовпадение модели скользящего окна с фактическим окном Telegram**:
+   - Эмпирическая проверка показала, что часовые лимиты Telegram (`Messages_ForwardMessages` для межканала и, с высокой вероятностью, `SendMessage + EditMessage`) работают как фиксированное окно `T0 + 1ч`: счётчик открывается при первом запросе в пустом окне и резко обнуляется через `1` час независимо от того, как равномерно распределялись запросы внутри часа.
+   - Прежняя ступенчатая схема (`1.5 -> 3 -> 5 -> 8 -> 12 -> 20` сек с `1 500` и ожиданием «спада через X сек») в такой модели не восстанавливала квоту в реальном времени, излишне тормозила середину часа (на `1 501–1 850`) и всё равно позволяла добраться до `2 000` с риском жёсткого `FLOOD_WAIT` (который также может временно ограничивать отправку сообщений пользователю).
+2. **Загрязнение статистики и смешивание квот пересылки**:
+   - Внутриканальные копии/пересылки (лимит `~6 000/ч`) учитывались в одном счётчике `2 000/ч` вместе с межканальными, завышая показания и преждевременно тормозя очереди.
+   - Методы `RecordSendHourlyRequest()`, `RecordCaptionHourlyRequest()` и `RecordForwardHourlyRequest()` вызывались *до* фактического ответа Telegram, засчитывая в квоту отклонённые `FLOOD_WAIT`, сетевые сбои `500` и отменённые операции.
+
+### Принятое решение:
+1. **Модель фиксированного окна `T0 + 1ч + 20с` (`TelegramService.cs`)**:
+   - Класс `HourlyRateWindow` заменён на `FixedHourlyRateWindow` (`FixedHourlyWindowTotalSeconds = 3620`, т.е. `1` час + `20` секунд страховочного запаса на рассинхрон старта и финализации крупных файлов).
+   - Формат `rate_state.json` переведён на сохранение `WriteWindowStartUtc` / `WriteForcedResetAtUtc` / `SendCount` / `CaptionCount` и `ForwardWindowStartUtc` / `ForwardForcedResetAtUtc` / `ForwardCount` с одноразовой прозрачной миграцией из старых массивов меток времени при первом запуске.
+   - При возникновении длинного `FLOOD_WAIT >= 120` сек (`FloodSyncThresholdSeconds = 120`) в контурах записи или пересылки локальное окно автоматически синхронизируется с серверным таймером Telegram (`UtcNow + waitSeconds + 5` сек) и дотягивает счётчик до `2 000`.
+2. **Учёт только подтверждённых успешных запросов и межканальной пересылки (`TelegramService.cs`)**:
+   - Вызовы `RecordSendHourlyRequest()`, `RecordCaptionHourlyRequest()` и `RecordForwardHourlyRequest(...)` перенесены строго *после* успешного завершения RPC-вызовов (`SendUploadMediaMessageWithRetryAsync`, `UploadBackupDocumentAsync`, `UpdateMessageCaptionAsync`, `ForwardBatchSlotsWithBisectAsync`, `ForwardFileAsync`), не учитывая ошибки, `FLOOD_WAIT` и отмены.
+   - Введена проверка `IsCrossChannelForward(sourcePeer, targetPeer)`: в счётчик `2 000/ч` и под превентивный потолок попадают только межканальные операции `Messages_ForwardMessages`; внутриканальное копирование пока не расходует этот счётчик.
+3. **Пороги превентивной защиты без разрезания пачек (`TelegramService.cs`)**:
+   - **Межканальная пересылка / миграция (`2 000/ч`)**: сохраняется ровный пост-RPC кулдаун `165` мс/сообщ. без ступенчатого торможения в середине часа и без разрезания `40`-слотовых пачек (при старте на `1 919` финальный пакет доведёт счётчик максимум до `1 959 < 2 000`, оставляя запас). При `>= 1 920` (`ForwardHourlyCapThreshold`) перед следующей межканальной пачкой очереди `ProcessVirtualForwardQueueAsync` и `ProcessChannelMigrationsAsync` встают в неблокирующую паузу `WaitUntilUtcWakeableAsync` до `T0 + 1ч + 20с`; при паузе миграции `_isChannelMigrationActive` временно сбрасывается и пробуждает `DeletionQueue`.
+   - **`Send + Edit` (`2 000/ч`)**:
+     - Фоновая очередь подписей (`ProcessCaptionQueueAsync` / `EnsureCaptionPacingDelayAsync`) при `>= 1 600` (`CaptionHourlyCapThreshold`) приостанавливается до сброса окна `T0 + 1ч + 20с`, резервируя квоту под отправку файлов и бэкапы (сохранена уступка `2 500` мс при активной загрузке файлов).
+     - Прямая загрузка (`UploadFileAsync` / `UploadMultiPartFileAsync`): `0..1 850` — без замедления (`0` мс); `1 851..1 919` — мягкое замедление `3` сек (`UploadHourlySlowdownDelayMs = 3000`); `>= 1 920` (`UploadHourlyCapThreshold`) — ожидание в `WaitForUploadPreventivePacingAsync` до сброса окна `T0 + 1ч + 20с` при любом остатке времени (для проверки поведения WinFsp `IrpTimeout` / Проводника на длинных паузах).
+     - Выгрузка бэкапа БД (`UploadBackupDocumentAsync`): допускается до `1 979` (чтобы штатный бэкап при выходе срабатывал даже после упора загрузок в `1 920`), на `>= 1 980` (`BackupHourlyCapThreshold`) откладывается.
+4. **Индикация в интерфейсе (`TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`)**:
+   - Добавлены поля `IsCapWait`, `CapThreshold`, `WindowResetAtUtc` (`UploadRateLimitState`), `IsCapPaused`, `WindowResetAtUtc` (`CaptionRateNoticeState`), `IsQuotaCapPause` (`VirtualForwardProgressState`) и `WriteWindowResetUtc` / `IsWriteCapPaused` / `IsCaptionCapPaused` / `ForwardWindowResetUtc` / `IsForwardCapPaused` (`BackgroundTasksSnapshot`).
+   - В `TrayProgressOverlay` при достижении `1 920` и `1 600` выводятся янтарные плашки `ПОТОЛОК КВОТЫ` / `РЕЗЕРВ КВОТЫ` с обратным отсчётом `MM:SS` и точным временем сброса `Сброс в HH:mm:ss`.
+   - В `BackgroundTasksForm` таблица «Ограничения и лимиты» и статусы задач/заголовков переведены на отображение фиксированного времени сброса (`сброс в HH:mm:ss (через MM:SS)`), статусов `Потолок квоты` / `Резерв квоты` и явной подписи межканального лимита пересылки.
+
