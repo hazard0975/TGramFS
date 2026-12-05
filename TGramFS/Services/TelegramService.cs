@@ -4338,11 +4338,11 @@ namespace TGramFS.Services
                         : 2500)
                     : 0;
                 int effectiveDelayMs = Math.Max(Math.Max(tierDelayMs, _captionAdaptiveFloorDelayMs), Math.Max(hourlyPreventiveMs, priorityYieldDelayMs));
-                if (hourlyPreventiveMs > _lastLoggedCaptionPreventiveDelayMs)
+                if (hourlyPreventiveMs > 0 && hourlyPreventiveMs != _lastLoggedCaptionPreventiveDelayMs)
                 {
                     _lastLoggedCaptionPreventiveDelayMs = hourlyPreventiveMs;
                     string yieldTag = priorityYieldDelayMs > hourlyPreventiveMs ? $" (уступка приоритета активной выгрузке: {priorityYieldDelayMs} мс)" : string.Empty;
-                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit достигло {writeHourCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}): включено превентивное замедление ({hourlyPreventiveMs} мс){yieldTag}.");
+                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit ({writeHourCount}/{HourlyRateReferenceLimit}, Send={sendCount}, Edit={captionCount}): активировано превентивное замедление {hourlyPreventiveMs / 1000.0:F1} сек{yieldTag}.");
                 }
                 else if (hourlyPreventiveMs == 0 && _lastLoggedCaptionPreventiveDelayMs > 0)
                 {
@@ -4428,9 +4428,9 @@ namespace TGramFS.Services
         }
 
         // Изолированный планировщик для пересылки сообщений (Messages_ForwardMessages: VirtualCopy и миграция каналов).
-        private const int DefaultForwardPerMessageDelayMs = 60;
+        private const int DefaultForwardPerMessageDelayMs = 250;
         private const int MinForwardPerMessageDelayMs = 25;
-        private const int MaxForwardPerMessageDelayMs = 150;
+        private const int MaxForwardPerMessageDelayMs = 350;
         private static readonly SemaphoreSlim _forwardPacingLock = new SemaphoreSlim(1, 1);
         private static DateTime _nextForwardAllowedSendUtc = DateTime.MinValue;
         private static int _forwardPerMessageDelayMs = DefaultForwardPerMessageDelayMs;
@@ -4703,8 +4703,6 @@ namespace TGramFS.Services
         private const int ForwardHourlyRateReferenceLimit = 1600;
         private const int ForwardHourlyPreventiveThreshold = 1200;
         private const int ForwardHourlyPreventiveReleaseThreshold = 1170;
-        private const int ForwardShortWindowSeconds = 35;
-        private const int ForwardShortWindowMaxMessages = 180;
         private const string RateStateFileName = "rate_state.json";
         private static string RateStateFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, RateStateFileName);
         private static readonly object _rateStateFileLock = new();
@@ -4937,12 +4935,9 @@ namespace TGramFS.Services
 
         private static int ComputeForwardHourlyPreventiveDelayMs(int forwardsInLastHour)
         {
-            if (forwardsInLastHour <= ForwardHourlyPreventiveThreshold) return 0;
-            if (forwardsInLastHour <= 1300) return 1500;
-            if (forwardsInLastHour <= 1400) return 3000;
-            if (forwardsInLastHour <= 1480) return 5000;
-            if (forwardsInLastHour <= 1540) return 8000;
-            return 12000;
+            // Часовое ступенчатое замедление временно отключено: при фиксированном окне Telegram
+            // оно не предотвращает лимит, а создаёт двойные таймеры поверх паузы 250 мс/сообщ.
+            return 0;
         }
 
         private static int? GetWriteSecondsUntilCountDropsTo(DateTime nowUtc, int targetMaxCount)
@@ -5259,7 +5254,7 @@ namespace TGramFS.Services
                 _lastLoggedUploadPreventiveDelayMs = baseDelayMs;
                 string decayHint = secondsUntilDecay.HasValue ? $", спад порога через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
                 string breakdown = captionCount > 0 ? $" (Send={sendCount}, Edit={captionCount})" : string.Empty;
-                AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Достигнуто {countInHour}/{HourlyRateReferenceLimit} запросов Send+Edit за час{breakdown}: включено превентивное замедление {baseDelayMs / 1000.0:F1} сек на запрос{decayHint}.");
+                AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit ({countInHour}/{HourlyRateReferenceLimit}{breakdown}): активировано превентивное замедление {baseDelayMs / 1000.0:F1} сек на запрос{decayHint}.");
             }
 
             int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
@@ -5300,8 +5295,12 @@ namespace TGramFS.Services
             var (refreshedDelayMs, refreshedDecay, _, _, _) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, _wasUploadRateWarningActive, out int refreshedCount);
             if (refreshedDelayMs <= 0)
             {
+                if (_lastLoggedUploadPreventiveDelayMs > 0)
+                {
+                    _lastLoggedUploadPreventiveDelayMs = 0;
+                    AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Общее окно Send+Edit снизилось ({refreshedCount}/{HourlyRateReferenceLimit}): превентивное замедление снято.");
+                }
                 _wasUploadRateWarningActive = false;
-                _lastLoggedUploadPreventiveDelayMs = 0;
                 NotifyUploadRatePacing(null);
                 return;
             }
@@ -5319,7 +5318,7 @@ namespace TGramFS.Services
             });
         }
 
-        private async Task WaitForForwardPreventivePacingAsync(
+        private Task WaitForForwardPreventivePacingAsync(
             string fileName,
             CancellationToken cancellationToken,
             bool notifyUi = true,
@@ -5327,159 +5326,29 @@ namespace TGramFS.Services
             Action<DateTime?>? onPauseChanged = null)
         {
             var now = DateTime.UtcNow;
-            var (baseDelayMs, secondsUntilDecay, _) = GetForwardHourlyRateTierInfo(now, out int countInHour);
-            bool hasActivePauseBanner = false;
+            var (baseDelayMs, _, _) = GetForwardHourlyRateTierInfo(now, out int countInHour);
 
-            try
+            if (baseDelayMs <= 0)
             {
-                if (baseDelayMs <= 0)
+                if (_lastLoggedForwardPreventiveDelayMs > 0)
                 {
-                    if (_lastLoggedForwardPreventiveDelayMs > 0)
-                    {
-                        _lastLoggedForwardPreventiveDelayMs = 0;
-                        AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Часовое окно ForwardMessages снизилось ({countInHour}/{ForwardHourlyRateReferenceLimit}): превентивное замедление снято.");
-                    }
-                    if (_wasForwardRateWarningActive)
-                    {
-                        _wasForwardRateWarningActive = false;
-                        if (notifyUi)
-                        {
-                            NotifyUploadRatePacing(null);
-                        }
-                    }
-                    PersistRateStateIfNeeded(force: false);
+                    _lastLoggedForwardPreventiveDelayMs = 0;
+                    AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Часовое окно ForwardMessages снизилось ({countInHour}/{ForwardHourlyRateReferenceLimit}): превентивное замедление снято.");
                 }
-                else
+                if (_wasForwardRateWarningActive)
                 {
-                    _wasForwardRateWarningActive = true;
-                    int effectiveMsgCount = Math.Max(1, forwardMessageCount);
-                    int delayMs = effectiveMsgCount <= 1
-                        ? baseDelayMs
-                        : Math.Min(25000, Math.Max(baseDelayMs, (int)Math.Round(baseDelayMs * Math.Min(effectiveMsgCount, 40) * 0.15)));
-
-                    if (baseDelayMs != _lastLoggedForwardPreventiveDelayMs)
-                    {
-                        _lastLoggedForwardPreventiveDelayMs = baseDelayMs;
-                        string decayHint = secondsUntilDecay.HasValue ? $", спад порога через ~{Math.Max(1, (int)Math.Ceiling(secondsUntilDecay.Value / 60.0))} мин" : string.Empty;
-                        AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Достигнуто {countInHour}/{ForwardHourlyRateReferenceLimit} пересылок ForwardMessages за час: включено превентивное замедление {delayMs / 1000.0:F1} сек{decayHint}.");
-                    }
-
-                    DateTime waitStartUtc = DateTime.UtcNow;
-                    DateTime hourlyPauseUntil = waitStartUtc.AddMilliseconds(delayMs);
-                    int waitSecondsCeil = Math.Max(1, (int)Math.Ceiling(delayMs / 1000.0));
+                    _wasForwardRateWarningActive = false;
                     if (notifyUi)
                     {
-                        NotifyUploadRatePacing(new UploadRateLimitState
-                        {
-                            RequestsInLastHour = countInHour,
-                            HourlyLimit = ForwardHourlyRateReferenceLimit,
-                            PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
-                            DelayMs = delayMs,
-                            IsWaitingNow = true,
-                            FileName = fileName,
-                            WaitUntilUtc = hourlyPauseUntil,
-                            InitialWaitSeconds = waitSecondsCeil,
-                            SecondsUntilWindowDecay = secondsUntilDecay,
-                            IsForward = true
-                        });
-                    }
-
-                    if (delayMs >= 3000 && onPauseChanged != null)
-                    {
-                        hasActivePauseBanner = true;
-                        onPauseChanged(hourlyPauseUntil);
-                    }
-
-                    try
-                    {
-                        await Task.Delay(delayMs, cancellationToken);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        if (notifyUi)
-                        {
-                            NotifyUploadRatePacing(new UploadRateLimitState
-                            {
-                                RequestsInLastHour = countInHour,
-                                HourlyLimit = ForwardHourlyRateReferenceLimit,
-                                PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
-                                DelayMs = delayMs,
-                                IsWaitingNow = false,
-                                FileName = fileName,
-                                SecondsUntilWindowDecay = secondsUntilDecay,
-                                IsForward = true
-                            });
-                        }
-                        throw;
-                    }
-
-                    var (refreshedDelayMs, refreshedDecay, _) = GetForwardHourlyRateTierInfo(DateTime.UtcNow, out int refreshedCount);
-                    if (refreshedDelayMs <= 0)
-                    {
-                        _wasForwardRateWarningActive = false;
-                        _lastLoggedForwardPreventiveDelayMs = 0;
-                        if (notifyUi)
-                        {
-                            NotifyUploadRatePacing(null);
-                        }
-                    }
-                    else if (notifyUi)
-                    {
-                        NotifyUploadRatePacing(new UploadRateLimitState
-                        {
-                            RequestsInLastHour = refreshedCount,
-                            HourlyLimit = ForwardHourlyRateReferenceLimit,
-                            PreventiveThreshold = ForwardHourlyPreventiveReleaseThreshold,
-                            DelayMs = refreshedDelayMs,
-                            IsWaitingNow = false,
-                            FileName = fileName,
-                            SecondsUntilWindowDecay = refreshedDecay,
-                            IsForward = true
-                        });
+                        NotifyUploadRatePacing(null);
                     }
                 }
-
-                // Короткое скользящее окно (180 сообщений за 35 сек) для защиты от burst-лимита Telegram (~200 / ~32 сек)
-                // на длинных пересылках даже при «холодном» часовом счётчике.
-                var shortWindow = TimeSpan.FromSeconds(ForwardShortWindowSeconds);
-                int effectiveIncoming = Math.Clamp(forwardMessageCount, 1, ForwardShortWindowMaxMessages);
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    DateTime shortCheckUtc = DateTime.UtcNow;
-                    int shortWaitMs = _forwardHourlyWindow.GetSubWindowWaitMs(
-                        shortCheckUtc,
-                        shortWindow,
-                        ForwardShortWindowMaxMessages,
-                        effectiveIncoming,
-                        out int inShortWindow);
-
-                    if (shortWaitMs <= 0)
-                    {
-                        break;
-                    }
-
-                    if (shortWaitMs >= 3000 && onPauseChanged != null)
-                    {
-                        hasActivePauseBanner = true;
-                        onPauseChanged(shortCheckUtc.AddMilliseconds(shortWaitMs));
-                    }
-                    else if (hasActivePauseBanner && onPauseChanged != null)
-                    {
-                        hasActivePauseBanner = false;
-                        onPauseChanged(null);
-                    }
-
-                    AppLogger.Info("TelegramService", $"[Forward Short Window] За последние {ForwardShortWindowSeconds} сек переслано {inShortWindow}/{ForwardShortWindowMaxMessages} сообщ. — превентивная пауза {shortWaitMs / 1000.0:F1} сек перед пачкой из {effectiveIncoming} сообщ.");
-                    await Task.Delay(shortWaitMs, cancellationToken);
-                }
+                PersistRateStateIfNeeded(force: false);
             }
-            finally
-            {
-                if (hasActivePauseBanner && onPauseChanged != null)
-                {
-                    onPauseChanged(null);
-                }
-            }
+
+            // Короткое 35-секундное окно и ступенчатое часовое торможение отключены:
+            // ровный ритм обеспечивается задержкой 250 мс/сообщ. (10 сек на пачку из 40 сообщений) в NotifyForwardRpcCompleted.
+            return Task.CompletedTask;
         }
 
         private sealed class PersistedFloodState
@@ -5934,6 +5803,7 @@ namespace TGramFS.Services
                         foreach (var expiredScope in expiredScopes)
                         {
                             _activeFloodBanners.Remove(expiredScope);
+                            AppLogger.Info("TelegramService", $"[FloodWait] Ограничение FLOOD_WAIT ({expiredScope}) истекло и снято.");
                         }
                         changed = true;
                     }
@@ -6297,9 +6167,7 @@ namespace TGramFS.Services
             }
 
             _lastForwardFloodDetectedForDecayUtc = now;
-            int step = waitSeconds >= 60 ? 25 : 15;
-            updatedPerMsgMs = Math.Clamp(prevPerMsgMs + step, MinForwardPerMessageDelayMs, MaxForwardPerMessageDelayMs);
-            Interlocked.Exchange(ref _forwardPerMessageDelayMs, updatedPerMsgMs);
+            // Задержка 250 мс/сообщ. фиксирована на время замера лимитов и не повышается при FLOOD_WAIT.
 
             var nextAllowedAfterFlood = waitUntil.AddMilliseconds(500);
             _forwardPacingLock.Wait();

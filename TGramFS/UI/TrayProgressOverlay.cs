@@ -390,7 +390,10 @@ namespace TGramFS.UI
                 return activeFloodSlot.Scope switch
                 {
                     FloodWaitScope.Caption => BackgroundTaskKind.Captions,
-                    FloodWaitScope.Forward => BackgroundTaskKind.VirtualForwards,
+                    FloodWaitScope.Forward => (!_backgroundForwardSlots.ContainsKey(BackgroundForwardOperationKind.VirtualCopy)
+                        && _backgroundForwardSlots.ContainsKey(BackgroundForwardOperationKind.ChannelMigration))
+                        ? BackgroundTaskKind.ChannelMigrations
+                        : BackgroundTaskKind.VirtualForwards,
                     FloodWaitScope.Upload => BackgroundTaskKind.Uploads,
                     FloodWaitScope.Download => BackgroundTaskKind.Downloads,
                     _ => BackgroundTaskKind.Limits
@@ -2188,11 +2191,6 @@ namespace TGramFS.UI
                         {
                             int secLeft = Math.Max(1, (int)Math.Ceiling(pauseRemainingSec));
                             stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {secLeft} сек";
-                        }
-                        else if (activeBgForwardState.DelayMs > 0)
-                        {
-                            double delaySec = activeBgForwardState.DelayMs / 1000.0;
-                            stats = $"Готово: {percent}% • Осталось: {remStr} • Пауза {delaySec:0.#} сек";
                         }
                         else
                         {

@@ -4178,14 +4178,13 @@ namespace TGramFS.Database
             using var connection = _dbManager.GetConnection();
 
             var resolver = BuildDirectoryPathResolver(connection);
-            var channelMap = LoadChannelTitleMap(connection);
             using var command = connection.CreateCommand();
             command.CommandText = @"
-                SELECT n.parent_id, n.id IS NOT NULL AS has_node, m.target_channel_id, COUNT(*) AS cnt, MIN(m.id) AS first_id
+                SELECT n.parent_id, n.id IS NOT NULL AS has_node, COUNT(*) AS cnt, MIN(m.id) AS first_id
                 FROM pending_channel_migrations m
                 LEFT JOIN nodes n ON m.node_id = n.id
                 WHERE m.status = 'pending'
-                GROUP BY n.parent_id, (n.id IS NOT NULL), m.target_channel_id
+                GROUP BY n.parent_id, (n.id IS NOT NULL)
                 ORDER BY first_id ASC;
             ";
 
@@ -4194,21 +4193,16 @@ namespace TGramFS.Database
             {
                 int? parentId = reader.IsDBNull(0) ? null : reader.GetInt32(0);
                 bool hasNode = !reader.IsDBNull(1) && reader.GetInt32(1) != 0;
-                long targetChannelId = reader.IsDBNull(2) ? 0L : reader.GetInt64(2);
-                int count = reader.GetInt32(3);
+                int count = reader.GetInt32(2);
 
                 string folderLabel = hasNode
                     ? FormatFolderDisplayPath(resolver(parentId))
                     : "(Неизвестная папка)";
-                string targetChannel = channelMap.TryGetValue(targetChannelId, out var title)
-                    ? title
-                    : $"ID {targetChannelId}";
 
-                string display = $"{folderLabel}  →  Канал «{targetChannel}»";
                 result.Add(new BackgroundFolderSummary
                 {
-                    GroupKey = $"{display}",
-                    DisplayName = display,
+                    GroupKey = folderLabel,
+                    DisplayName = folderLabel,
                     ItemCount = count
                 });
             }

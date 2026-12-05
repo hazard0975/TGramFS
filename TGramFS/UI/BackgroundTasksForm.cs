@@ -781,7 +781,7 @@ namespace TGramFS.UI
                 case BackgroundTaskKind.ChannelMigrations:
                 {
                     var groups = _repository.GetPendingChannelMigrationFolderSummaries();
-                    var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Background);
+                    var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Forward);
                     for (int i = 0; i < groups.Count; i++)
                     {
                         var g = groups[i];
@@ -856,8 +856,8 @@ namespace TGramFS.UI
                             FloodWaitScope.Upload => flood.IsUploadStopped ? "FLOOD_WAIT (Остановка отправки)" : "FLOOD_WAIT (Отправка)",
                             FloodWaitScope.Download => "FLOOD_WAIT (Скачивание)",
                             FloodWaitScope.Caption => "FLOOD_WAIT (Подписи)",
-                            FloodWaitScope.Forward => flood.IsUploadStopped ? "FLOOD_WAIT (Остановка копирования)" : "FLOOD_WAIT (Копирование)",
-                            FloodWaitScope.Background => "FLOOD_WAIT (Фон / Удаление / Миграция)",
+                            FloodWaitScope.Forward => flood.IsUploadStopped ? "FLOOD_WAIT (Остановка пересылки)" : "FLOOD_WAIT (Пересылка)",
+                            FloodWaitScope.Background => "FLOOD_WAIT (Фон / Удаление)",
                             _ => "FLOOD_WAIT (Общий)"
                         };
                         if (!string.IsNullOrWhiteSpace(flood.FileName))
@@ -901,7 +901,7 @@ namespace TGramFS.UI
                     rows.Add(new DetailRowModel
                     {
                         Key = "rate:forward",
-                        Col1 = "Часовой лимит копирования (ForwardMessages)",
+                        Col1 = "Часовой счётчик пересылки (ForwardMessages)",
                         Col2 = $"{snap.ForwardHourlyCount.ToString("N0", RuCulture)} / {snap.ForwardHourlyLimit.ToString("N0", RuCulture)}",
                         Col3 = snap.ForwardDelayMs > 0
                             ? $"Замедление {snap.ForwardDelayMs / 1000.0:F1} с ({fwdDecayHint})"
@@ -1121,7 +1121,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Forward);
                     if (snap.IsChannelMigrationsPaused) return (snap.ChannelMigrationsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null && snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.ChannelMigrationsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
                     if (snap.ChannelMigrationsCount > 0) return (snap.ChannelMigrationsCount, snap.ForwardDelayMs > 0 ? "Замедлено" : "Активно", snap.ForwardDelayMs > 0 ? Color.FromArgb(190, 115, 0) : UITheme.TextMain);
                     return (0, "Пусто", UITheme.TextMuted);
                 }

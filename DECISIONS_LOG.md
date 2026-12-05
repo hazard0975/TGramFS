@@ -5173,3 +5173,29 @@ _telegramService.UpdateSettings(_settings);
    - В `BackgroundTasksSnapshot` добавлены `WriteNextDelayMs` и `ForwardNextDelayMs`, а в окне `BackgroundTasksForm` («Ограничения и лимиты») расширена колонка статуса (`35%`) и выведен формат вида `Замедление 12,0 с (до 8 с через 18:38)` / `до нормы через 01:15`.
 
 
+---
+
+## 182. Переход пересылки на ровный ритм `250` мс/сообщ. (`10` сек на пачку `40`), отключение `35`-сек окна и часового торможения пересылки, аудит логов и согласование UI миграций (`TelegramService.cs`, `NodeRepository.cs`, `BackgroundTasksForm.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и эмпирические данные (по `log.MD` от `2026-12-05`):
+1. **Природа часового окна Telegram (`T0 + 1ч`) и разница лимитов:**
+   - Повторные прогоны на `5916172612 <-> 5600772517` подтвердили, что часовой лимит `Messages_ForwardMessages` работает как **фиксированное окно `T0 + 1 час`** (а не скользящее окно): после первого сброса в `02:36:08` заново прошли `2 000` межканальных сообщений до нового `FLOOD_WAIT` (`2 001`-й вызов).
+   - Следующий тест копирования внутри одного канала (`5916172612 -> 5916172612`) после `1` межканальной миграции в `03:36:48.944` (`зирки сайт.txt`) пропустил `5 998` внутриканальных сообщений (`5 999` суммарно) и получил `FLOOD_WAIT_770` в `04:23:59` ровно до `04:36:49` (`03:36:48.944 + 1 час`). Это показало, что оба типа пересылки делят единый таймер фиксированного окна `T0 + 1ч`, но внутриканальный лимит примерно в `3` раза выше (`~6 000/ч` против `~2 000/ч` у межканала).
+2. **Двойные таймеры и «пила» `[Forward Short Window]`:**
+   - Связка `[Forward Short Window]` (`180` сообщ. / `35` сек) и часового замедления (`1 200+` -> `9..25` сек на пачке `40`) приводила к рваным `22–24`-секундным остановкам и появлению в оверлее второго таймера сразу после завершения первого, не предотвращая фиксированный часовой `FLOOD_WAIT` при больших очередях.
+   - Авто-подъём `_forwardPerMessageDelayMs` (`60 -> 85 мс/ф.`) при длинном часовом `FLOOD_WAIT` искажал замеренный ритм.
+3. **Мелкие несоответствия логов и UI:**
+   - В `WaitForUploadPreventivePacingAsync` при выходе из сна со снижением счётчика в норму (`refreshedDelayMs <= 0`) `_lastLoggedUploadPreventiveDelayMs` сбрасывался в `0` без записи в лог о снятии замедления; в `EnsureCaptionPacingDelayAsync` логировалось только повышение ступени (`>`), а не её снижение (`!=`), и в `ClearPersistedFloodStateIfExpired` не логировалось истечение таймера `FLOOD_WAIT`.
+   - В `BackgroundTasksForm` для `ChannelMigrations` в таблице деталей всё ещё проверялся `FloodWaitScope.Background` (строка `784`) и отсутствовала консистентность предупреждения `FLOOD` при пустой очереди; в подписях лимитов фигурировало слово «Копирование» вместо «Пересылка»; в `NodeRepository.GetPendingChannelMigrationFolderSummaries` выводился лишний суффикс `→ Канал «...»`; в `TrayProgressOverlay` клик по `FloodWaitScope.Forward` всегда вёл в `VirtualForwards` даже при активной миграции, а после обнуления `PauseUntilUtc` мог мигнуть статичный текст `DelayMs`.
+
+### Принятое решение:
+1. **Ровный пейсинг пересылки без двойных таймеров (`TelegramService.cs`):**
+   - Отключены короткое `35`-секундное окно (`ForwardShortWindowSeconds` / `ForwardShortWindowMaxMessages`) и ступенчатое часовое торможение пересылки с `1 200` (`ComputeForwardHourlyPreventiveDelayMs` возвращает `0`, `WaitForForwardPreventivePacingAsync` оставляет только очистку состояния и возвращает `Task.CompletedTask`).
+   - `DefaultForwardPerMessageDelayMs` установлен в `250` мс/сообщ. (`MaxForwardPerMessageDelayMs` расширен до `350` мс, чтобы избежать среза на `150`): на полной пачке из `40` сообщений даёт ровную `10`-секундную паузу (`~120` сообщ. за `32` сек — безопасно ниже короткого порога `~200 / 32 с` даже для межканала), а на мелких/разбитых пачках ожидания остаются пропорционально короткими.
+   - В `RegisterForwardFloodWait` убран авто-подъём `_forwardPerMessageDelayMs` при `FLOOD_WAIT` для чистоты тестирования и стабильности ритма.
+2. **Аудит логов замедления и `FLOOD_WAIT` (`TelegramService.cs`):**
+   - В `WaitForUploadPreventivePacingAsync` добавлено логирование снятия замедления при переходе `refreshedDelayMs <= 0`; в `EnsureCaptionPacingDelayAsync` условие сменено на `hourlyPreventiveMs > 0 && hourlyPreventiveMs != _lastLoggedCaptionPreventiveDelayMs` с единой формулировкой «активировано превентивное замедление X сек»; в `ClearPersistedFloodStateIfExpired` добавлен `AppLogger.Info` об истечении и снятии `FLOOD_WAIT ({expiredScope})`.
+3. **Унификация UI и списка миграций (`NodeRepository.cs`, `BackgroundTasksForm.cs`, `TrayProgressOverlay.cs`):**
+   - В `NodeRepository.GetPendingChannelMigrationFolderSummaries` убраны суффикс `→ Канал «...»` и группировка по `target_channel_id`.
+   - В `BackgroundTasksForm.cs` для деталей `ChannelMigrations` исправлен фильтр `FloodWaitScope.Forward`, статусы пустой очереди при `Forward` `FLOOD_WAIT` приведены к единому виду с `VirtualForwards`, а подписи `FloodWaitScope.Forward` / `Background` / `rate:forward` унифицированы как «Пересылка» и «Фон / Удаление».
+   - В `TrayProgressOverlay.cs` клик по `FloodWaitScope.Forward` маршрутизируется на `ChannelMigrations`, если активна только миграция каналов, а статичная подпись `DelayMs` при `pauseRemainingSec <= 0` удалена.
