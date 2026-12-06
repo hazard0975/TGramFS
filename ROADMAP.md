@@ -1653,5 +1653,7 @@
   - В `TelegramService.HasActiveUploads` и `DatabaseBackupService.cs` (`HandleDatabaseModified`, `PerformBackupAsync`, `ScheduleDelayedAutoBackup`) добавлен перенос автоматических бэкапов на `30` сек при активной отправке файлов без запуска параллельного `UploadFileAsync` и без ложного срабатывания `OnBackupFailed`; в `AuthSettingsForm.cs` текст чекбокса автобэкапа обновлён на `Включить автоматическую отправку бэкапа в Telegram`.
 - [x] **8.181. Унификация терминологии UI и уведомлений бэкапа/обновлений (`Выгрузка` / `Загрузка` в Telegram -> `Отправка`) (`DECISIONS_LOG #189`, `AuthSettingsForm.cs`, `TrayContext.cs`, `AboutForm.cs`, `DatabaseBackupService.cs`)**:
   - В `AuthSettingsForm.cs`, `TrayContext.cs`, `AboutForm.cs` и пользовательских сообщениях/логах `DatabaseBackupService.cs` слово «Выгрузка» (и «загрузка» применительно к отправке файлов в Telegram при предупреждении перед перезапуском обновления в `AboutForm`) заменено на «Отправка».
+- [x] **8.182. Фикс скачка ширины кнопки `Проверить сейчас` при проверке обновлений (`DECISIONS_LOG #190`, `AboutForm.cs`)**:
+  - В `AboutForm.CheckUpdatesAsync` удалено переключение текста `_btnCheckNow` на `"Проверка..."` и обратно; на время запроса кнопка остаётся с прежним текстом и переходит в `Enabled = false`, исключая сужение кнопки и смещение `_lblStatus` влево.
 
 

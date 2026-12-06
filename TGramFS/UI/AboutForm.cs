@@ -456,7 +456,6 @@ namespace TGramFS.UI
         public async Task CheckUpdatesAsync(bool userInitiated = false)
         {
             _btnCheckNow.Enabled = false;
-            _btnCheckNow.Text = "Проверка...";
             _lblStatus.Text = "Связь с сервером обновлений...";
             _lblStatus.ForeColor = UITheme.TextMuted;
 
@@ -502,7 +501,6 @@ namespace TGramFS.UI
             }
             finally
             {
-                _btnCheckNow.Text = "Проверить сейчас";
                 _btnCheckNow.Enabled = true;
             }
         }
