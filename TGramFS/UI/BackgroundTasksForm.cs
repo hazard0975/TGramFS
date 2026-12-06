@@ -21,16 +21,40 @@ namespace TGramFS.UI
         private readonly TelegramService _telegramService;
         private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
 
-        private const int BaseClientWidth = 860;
-        private const int BaseClientHeight = 520;
-        private const int BaseMinWidth = 680;
-        private const int BaseMinHeight = 400;
-        private const int BaseLeftPanelWidth = 330;
-        private const int BaseLeftPanelMin = 260;
-        private const int BaseRightPanelMin = 320;
+        private const int BaseClientWidth = 1020;
+        private const int BaseClientHeight = 540;
+        private const int BaseMinWidth = 760;
+        private const int BaseMinHeight = 420;
+        private const int BaseLeftPanelWidth = 360;
+        private const int BaseLeftPanelMin = 290;
+        private const int BaseRightPanelMin = 380;
+
+        private enum DetailColumnLayoutKind
+        {
+            Folders = 0,
+            Deletions = 1,
+            Transfers = 2,
+            Limits = 3
+        }
+
+        private sealed class SessionLayoutState
+        {
+            public int? ClientWidth96;
+            public int? ClientHeight96;
+            public bool IsMaximized;
+            public int? SplitterDistance96;
+            public int[]? TasksColumns96;
+            public int TasksTotalWidth96;
+            public readonly Dictionary<DetailColumnLayoutKind, (int[] Cols96, int TotalWidth96)> DetailColumns96 = new();
+        }
+
+        private static readonly SessionLayoutState _sessionLayout = new();
 
         private readonly List<Action<float>> _dpiScalers = new();
         private float _currentDpiScale = 1.0f;
+        private bool _isLayoutInitialized = false;
+        private bool _isApplyingLayout = false;
+        private bool _isApplyingColumnWidths = false;
 
         private Label _lblTotalSummary = null!;
         private Button _btnToggleAllPause = null!;
@@ -106,24 +130,46 @@ namespace TGramFS.UI
             return dpi > 0 ? dpi / 96f : 1.0f;
         }
 
+        private int UnscaleTo96(int pxActual)
+        {
+            float safeScale = _currentDpiScale > 0.1f ? _currentDpiScale : 1.0f;
+            return Math.Max(1, (int)Math.Round(pxActual / safeScale));
+        }
+
+        private static DetailColumnLayoutKind GetDetailLayoutKind(BackgroundTaskKind kind)
+        {
+            return kind switch
+            {
+                BackgroundTaskKind.Deletions => DetailColumnLayoutKind.Deletions,
+                BackgroundTaskKind.Uploads or BackgroundTaskKind.Downloads => DetailColumnLayoutKind.Transfers,
+                BackgroundTaskKind.Limits => DetailColumnLayoutKind.Limits,
+                _ => DetailColumnLayoutKind.Folders
+            };
+        }
+
         private void UpdateFormClientSize(float dpiScale)
         {
-            int targetW = UITheme.Scale(BaseClientWidth, dpiScale);
-            int targetH = UITheme.Scale(BaseClientHeight, dpiScale);
+            int desiredW96 = _sessionLayout.ClientWidth96 ?? BaseClientWidth;
+            int desiredH96 = _sessionLayout.ClientHeight96 ?? BaseClientHeight;
+            int targetW = UITheme.Scale(desiredW96, dpiScale);
+            int targetH = UITheme.Scale(desiredH96, dpiScale);
 
             Rectangle workingArea = IsHandleCreated
                 ? Screen.FromHandle(Handle).WorkingArea
                 : Screen.FromPoint(Cursor.Position).WorkingArea;
 
             Size nonClient = Size - ClientSize;
-            int maxW = Math.Max(460, workingArea.Width - Math.Max(0, nonClient.Width));
-            int maxH = Math.Max(340, workingArea.Height - Math.Max(0, nonClient.Height));
+            int maxW = Math.Max(540, workingArea.Width - Math.Max(0, nonClient.Width));
+            int maxH = Math.Max(360, workingArea.Height - Math.Max(0, nonClient.Height));
 
             MinimumSize = new Size(
                 Math.Min(UITheme.Scale(BaseMinWidth, dpiScale), maxW),
                 Math.Min(UITheme.Scale(BaseMinHeight, dpiScale), maxH));
 
-            ClientSize = new Size(Math.Min(targetW, maxW), Math.Min(targetH, maxH));
+            if (WindowState == FormWindowState.Normal)
+            {
+                ClientSize = new Size(Math.Min(targetW, maxW), Math.Min(targetH, maxH));
+            }
         }
 
         private void UpdateSplitMetrics(float dpiScale)
@@ -145,7 +191,8 @@ namespace TGramFS.UI
             _split.Panel1MinSize = desiredMin1;
             _split.Panel2MinSize = desiredMin2;
 
-            int desiredDist = UITheme.Scale(BaseLeftPanelWidth, dpiScale);
+            int desiredDist96 = _sessionLayout.SplitterDistance96 ?? BaseLeftPanelWidth;
+            int desiredDist = UITheme.Scale(desiredDist96, dpiScale);
             int minAllowed = _split.Panel1MinSize;
             int maxAllowed = Math.Max(minAllowed, totalW - _split.Panel2MinSize);
             _split.SplitterDistance = Math.Clamp(desiredDist, minAllowed, maxAllowed);
@@ -156,6 +203,7 @@ namespace TGramFS.UI
             if (dpiScale <= 0f) dpiScale = 1.0f;
             _currentDpiScale = dpiScale;
 
+            _isApplyingLayout = true;
             SuspendLayout();
             try
             {
@@ -172,23 +220,37 @@ namespace TGramFS.UI
             {
                 ResumeLayout(true);
                 PerformLayout();
+                _isApplyingLayout = false;
             }
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            float actualScale = GetDpiScale();
-            if (Math.Abs(actualScale - _currentDpiScale) > 0.01f)
+            _isApplyingLayout = true;
+            try
             {
-                ApplyDpiScale(actualScale);
+                float actualScale = GetDpiScale();
+                if (Math.Abs(actualScale - _currentDpiScale) > 0.01f)
+                {
+                    ApplyDpiScale(actualScale);
+                }
+                else
+                {
+                    UpdateFormClientSize(actualScale);
+                    UpdateSplitMetrics(actualScale);
+                    ResizeTasksColumns();
+                    ResizeDetailsColumns();
+                }
+
+                if (_sessionLayout.IsMaximized)
+                {
+                    WindowState = FormWindowState.Maximized;
+                }
             }
-            else
+            finally
             {
-                UpdateFormClientSize(actualScale);
-                UpdateSplitMetrics(actualScale);
-                ResizeTasksColumns();
-                ResizeDetailsColumns();
+                _isApplyingLayout = false;
             }
 
             _ = RefreshDataAsync();
@@ -198,10 +260,33 @@ namespace TGramFS.UI
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            ResizeTasksColumns();
-            ResizeDetailsColumns();
-            UpdateRightHeaderWrapWidth();
+            _isApplyingLayout = true;
+            try
+            {
+                UpdateSplitMetrics(_currentDpiScale);
+                ResizeTasksColumns();
+                ResizeDetailsColumns();
+                UpdateRightHeaderWrapWidth();
+            }
+            finally
+            {
+                _isApplyingLayout = false;
+                _isLayoutInitialized = true;
+            }
             _refreshTimer.Start();
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (!_isLayoutInitialized || _isApplyingLayout) return;
+
+            _sessionLayout.IsMaximized = WindowState == FormWindowState.Maximized;
+            if (WindowState == FormWindowState.Normal)
+            {
+                _sessionLayout.ClientWidth96 = UnscaleTo96(ClientSize.Width);
+                _sessionLayout.ClientHeight96 = UnscaleTo96(ClientSize.Height);
+            }
         }
 
         protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -216,6 +301,19 @@ namespace TGramFS.UI
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_isLayoutInitialized)
+            {
+                _sessionLayout.IsMaximized = WindowState == FormWindowState.Maximized;
+                if (WindowState == FormWindowState.Normal)
+                {
+                    _sessionLayout.ClientWidth96 = UnscaleTo96(ClientSize.Width);
+                    _sessionLayout.ClientHeight96 = UnscaleTo96(ClientSize.Height);
+                }
+                if (_split != null && !_split.IsDisposed && _split.Width > 0)
+                {
+                    _sessionLayout.SplitterDistance96 = UnscaleTo96(_split.SplitterDistance);
+                }
+            }
             _refreshTimer.Stop();
             base.OnFormClosing(e);
         }
@@ -332,6 +430,14 @@ namespace TGramFS.UI
                 _split.SplitterWidth = Math.Max(4, UITheme.Scale(5, scale));
                 _split.Padding = UITheme.Scale(new Padding(10, 8, 10, 4), scale);
             });
+            _split.SplitterMoved += (s, e) =>
+            {
+                if (!_isLayoutInitialized || _isApplyingLayout) return;
+                _sessionLayout.SplitterDistance96 = UnscaleTo96(_split.SplitterDistance);
+                ResizeTasksColumns();
+                ResizeDetailsColumns();
+                UpdateRightHeaderWrapWidth();
+            };
 
             // Левая панель: Список фоновых задач
             var leftPanel = new TableLayoutPanel
@@ -402,6 +508,18 @@ namespace TGramFS.UI
                 }
             };
             _lvTasks.SizeChanged += (s, e) => ResizeTasksColumns();
+            _lvTasks.ColumnWidthChanged += (s, e) =>
+            {
+                if (!_isLayoutInitialized || _isApplyingLayout || _isApplyingColumnWidths || _lvTasks.Columns.Count < 3) return;
+                int totalW = Math.Max(140, _lvTasks.ClientSize.Width - 4);
+                _sessionLayout.TasksColumns96 = new[]
+                {
+                    UnscaleTo96(_lvTasks.Columns[0].Width),
+                    UnscaleTo96(_lvTasks.Columns[1].Width),
+                    UnscaleTo96(_lvTasks.Columns[2].Width)
+                };
+                _sessionLayout.TasksTotalWidth96 = UnscaleTo96(totalW);
+            };
 
             leftPanel.Controls.Add(lblLeftTitle, 0, 0);
             leftPanel.Controls.Add(_lvTasks, 0, 1);
@@ -497,6 +615,18 @@ namespace TGramFS.UI
             };
             ConfigureDetailColumns(_selectedKind);
             _lvDetails.SizeChanged += (s, e) => ResizeDetailsColumns();
+            _lvDetails.ColumnWidthChanged += (s, e) =>
+            {
+                if (!_isLayoutInitialized || _isApplyingLayout || _isApplyingColumnWidths || _lvDetails.Columns.Count < 3) return;
+                var layoutKind = GetDetailLayoutKind(_lastRenderedDetailsKind ?? _selectedKind);
+                int totalW = Math.Max(200, _lvDetails.ClientSize.Width - 4);
+                _sessionLayout.DetailColumns96[layoutKind] = (new[]
+                {
+                    UnscaleTo96(_lvDetails.Columns[0].Width),
+                    UnscaleTo96(_lvDetails.Columns[1].Width),
+                    UnscaleTo96(_lvDetails.Columns[2].Width)
+                }, UnscaleTo96(totalW));
+            };
 
             _lblEmptyDetails = new Label
             {
@@ -564,14 +694,38 @@ namespace TGramFS.UI
         private void ResizeTasksColumns()
         {
             if (_lvTasks == null || _lvTasks.Columns.Count < 3 || _lvTasks.ClientSize.Width <= 20) return;
-            int totalW = Math.Max(120, _lvTasks.ClientSize.Width - 4);
-            int countW = Math.Clamp((int)(totalW * 0.18), UITheme.Scale(52, _currentDpiScale), UITheme.Scale(72, _currentDpiScale));
-            int statusW = Math.Clamp((int)(totalW * 0.27), UITheme.Scale(78, _currentDpiScale), UITheme.Scale(110, _currentDpiScale));
-            int titleW = Math.Max(UITheme.Scale(130, _currentDpiScale), totalW - countW - statusW);
+            int totalW = Math.Max(140, _lvTasks.ClientSize.Width - 4);
 
-            _lvTasks.Columns[0].Width = titleW;
-            _lvTasks.Columns[1].Width = countW;
-            _lvTasks.Columns[2].Width = statusW;
+            int titleW;
+            int countW;
+            int statusW;
+            if (_sessionLayout.TasksColumns96 is { Length: 3 } savedCols && _sessionLayout.TasksTotalWidth96 > 0)
+            {
+                countW = Math.Max(UITheme.Scale(40, _currentDpiScale), UITheme.Scale(savedCols[1], _currentDpiScale));
+                statusW = Math.Max(UITheme.Scale(60, _currentDpiScale), UITheme.Scale(savedCols[2], _currentDpiScale));
+                int savedCol0 = UITheme.Scale(savedCols[0], _currentDpiScale);
+                int savedTotal = UITheme.Scale(_sessionLayout.TasksTotalWidth96, _currentDpiScale);
+                int delta = totalW - savedTotal;
+                titleW = Math.Max(UITheme.Scale(80, _currentDpiScale), savedCol0 + delta);
+            }
+            else
+            {
+                countW = Math.Clamp((int)(totalW * 0.17), UITheme.Scale(54, _currentDpiScale), UITheme.Scale(74, _currentDpiScale));
+                statusW = Math.Clamp((int)(totalW * 0.36), UITheme.Scale(118, _currentDpiScale), UITheme.Scale(142, _currentDpiScale));
+                titleW = Math.Max(UITheme.Scale(140, _currentDpiScale), totalW - countW - statusW);
+            }
+
+            _isApplyingColumnWidths = true;
+            try
+            {
+                _lvTasks.Columns[0].Width = titleW;
+                _lvTasks.Columns[1].Width = countW;
+                _lvTasks.Columns[2].Width = statusW;
+            }
+            finally
+            {
+                _isApplyingColumnWidths = false;
+            }
         }
 
         private void ConfigureDetailColumns(BackgroundTaskKind kind)
@@ -582,6 +736,7 @@ namespace TGramFS.UI
             }
             _lastRenderedDetailsKind = kind;
 
+            _isApplyingColumnWidths = true;
             _lvDetails.BeginUpdate();
             try
             {
@@ -591,31 +746,32 @@ namespace TGramFS.UI
                 switch (kind)
                 {
                     case BackgroundTaskKind.Deletions:
-                        _lvDetails.Columns.Add("Канал хранилища", 280);
-                        _lvDetails.Columns.Add("Сообщений", 95, HorizontalAlignment.Right);
-                        _lvDetails.Columns.Add("Статус", 110);
+                        _lvDetails.Columns.Add("Канал хранилища", 320);
+                        _lvDetails.Columns.Add("Сообщений", 90, HorizontalAlignment.Right);
+                        _lvDetails.Columns.Add("Статус", 160);
                         break;
                     case BackgroundTaskKind.Uploads:
                     case BackgroundTaskKind.Downloads:
-                        _lvDetails.Columns.Add("Файл и папка", 280);
-                        _lvDetails.Columns.Add("Прогресс", 115, HorizontalAlignment.Right);
-                        _lvDetails.Columns.Add("Статус", 110);
+                        _lvDetails.Columns.Add("Файл и папка", 300);
+                        _lvDetails.Columns.Add("Прогресс", 150, HorizontalAlignment.Right);
+                        _lvDetails.Columns.Add("Статус", 160);
                         break;
                     case BackgroundTaskKind.Limits:
                         _lvDetails.Columns.Add("Контур / Ограничение", 250);
-                        _lvDetails.Columns.Add("Значение", 125, HorizontalAlignment.Right);
-                        _lvDetails.Columns.Add("Статус", 130);
+                        _lvDetails.Columns.Add("Значение", 105, HorizontalAlignment.Right);
+                        _lvDetails.Columns.Add("Статус", 265);
                         break;
                     default:
-                        _lvDetails.Columns.Add("Папка", 290);
-                        _lvDetails.Columns.Add("Файлов", 90, HorizontalAlignment.Right);
-                        _lvDetails.Columns.Add("Статус", 115);
+                        _lvDetails.Columns.Add("Папка", 360);
+                        _lvDetails.Columns.Add("Файлов", 80, HorizontalAlignment.Right);
+                        _lvDetails.Columns.Add("Статус", 175);
                         break;
                 }
             }
             finally
             {
                 _lvDetails.EndUpdate();
+                _isApplyingColumnWidths = false;
             }
 
             ResizeDetailsColumns();
@@ -624,16 +780,59 @@ namespace TGramFS.UI
         private void ResizeDetailsColumns()
         {
             if (_lvDetails == null || _lvDetails.Columns.Count < 3 || _lvDetails.ClientSize.Width <= 20) return;
-            int totalW = Math.Max(160, _lvDetails.ClientSize.Width - 4);
-            double col2Ratio = _lastRenderedDetailsKind == BackgroundTaskKind.Limits ? 0.19 : 0.22;
-            double col3Ratio = _lastRenderedDetailsKind == BackgroundTaskKind.Limits ? 0.35 : 0.26;
-            int col2W = Math.Max(UITheme.Scale(85, _currentDpiScale), (int)(totalW * col2Ratio));
-            int col3W = Math.Max(UITheme.Scale(105, _currentDpiScale), (int)(totalW * col3Ratio));
-            int col1W = Math.Max(UITheme.Scale(140, _currentDpiScale), totalW - col2W - col3W);
+            var layoutKind = GetDetailLayoutKind(_lastRenderedDetailsKind ?? _selectedKind);
+            int totalW = Math.Max(200, _lvDetails.ClientSize.Width - 4);
 
-            _lvDetails.Columns[0].Width = col1W;
-            _lvDetails.Columns[1].Width = col2W;
-            _lvDetails.Columns[2].Width = col3W;
+            int col1W;
+            int col2W;
+            int col3W;
+            if (_sessionLayout.DetailColumns96.TryGetValue(layoutKind, out var saved) &&
+                saved.Cols96.Length == 3 &&
+                saved.TotalWidth96 > 0)
+            {
+                col2W = Math.Max(UITheme.Scale(45, _currentDpiScale), UITheme.Scale(saved.Cols96[1], _currentDpiScale));
+                col3W = Math.Max(UITheme.Scale(70, _currentDpiScale), UITheme.Scale(saved.Cols96[2], _currentDpiScale));
+                int savedCol0 = UITheme.Scale(saved.Cols96[0], _currentDpiScale);
+                int savedTotal = UITheme.Scale(saved.TotalWidth96, _currentDpiScale);
+                int delta = totalW - savedTotal;
+                col1W = Math.Max(UITheme.Scale(100, _currentDpiScale), savedCol0 + delta);
+            }
+            else
+            {
+                switch (layoutKind)
+                {
+                    case DetailColumnLayoutKind.Limits:
+                        col2W = Math.Clamp((int)(totalW * 0.16), UITheme.Scale(95, _currentDpiScale), UITheme.Scale(120, _currentDpiScale));
+                        col3W = Math.Clamp((int)(totalW * 0.45), UITheme.Scale(275, _currentDpiScale), UITheme.Scale(325, _currentDpiScale));
+                        break;
+                    case DetailColumnLayoutKind.Transfers:
+                        col2W = Math.Clamp((int)(totalW * 0.26), UITheme.Scale(135, _currentDpiScale), UITheme.Scale(185, _currentDpiScale));
+                        col3W = Math.Clamp((int)(totalW * 0.26), UITheme.Scale(135, _currentDpiScale), UITheme.Scale(210, _currentDpiScale));
+                        break;
+                    case DetailColumnLayoutKind.Deletions:
+                        col2W = Math.Clamp((int)(totalW * 0.15), UITheme.Scale(82, _currentDpiScale), UITheme.Scale(110, _currentDpiScale));
+                        col3W = Math.Clamp((int)(totalW * 0.28), UITheme.Scale(145, _currentDpiScale), UITheme.Scale(185, _currentDpiScale));
+                        break;
+                    case DetailColumnLayoutKind.Folders:
+                    default:
+                        col2W = Math.Clamp((int)(totalW * 0.13), UITheme.Scale(68, _currentDpiScale), UITheme.Scale(90, _currentDpiScale));
+                        col3W = Math.Clamp((int)(totalW * 0.28), UITheme.Scale(165, _currentDpiScale), UITheme.Scale(195, _currentDpiScale));
+                        break;
+                }
+                col1W = Math.Max(UITheme.Scale(160, _currentDpiScale), totalW - col2W - col3W);
+            }
+
+            _isApplyingColumnWidths = true;
+            try
+            {
+                _lvDetails.Columns[0].Width = col1W;
+                _lvDetails.Columns[1].Width = col2W;
+                _lvDetails.Columns[2].Width = col3W;
+            }
+            finally
+            {
+                _isApplyingColumnWidths = false;
+            }
         }
 
         private void ToggleAllPauseClicked()
@@ -902,29 +1101,31 @@ namespace TGramFS.UI
                     Color writeColor;
                     if (snap.IsWriteCapPaused)
                     {
-                        writeStatus = $"Потолок 1 920 ({writeResetHint})";
+                        writeStatus = $"Потолок 1 920 • {writeResetHint}";
                         writeColor = Color.FromArgb(190, 115, 0);
                     }
                     else if (snap.WriteDelayMs > 0)
                     {
-                        writeStatus = $"Замедление {snap.WriteDelayMs / 1000.0:F1} с ({writeResetHint})";
+                        writeStatus = $"Замедление {snap.WriteDelayMs / 1000.0:F1} с • {writeResetHint}";
                         writeColor = Color.FromArgb(190, 115, 0);
                     }
                     else if (snap.IsCaptionCapPaused)
                     {
-                        writeStatus = $"Резерв подписей с 1 600 ({writeResetHint})";
+                        writeStatus = $"Резерв 1 600 • {writeResetHint}";
                         writeColor = Color.FromArgb(190, 115, 0);
                     }
                     else
                     {
-                        writeStatus = $"Норма ({writeResetHint})";
+                        writeStatus = snap.WriteWindowResetUtc.HasValue
+                            ? $"Норма • {writeResetHint}"
+                            : "Норма (окно не запущено)";
                         writeColor = UITheme.TextMain;
                     }
 
                     rows.Add(new DetailRowModel
                     {
                         Key = "rate:write",
-                        Col1 = "Часовой лимит отправки и подписей (Send + Edit)",
+                        Col1 = "Лимит отправки и подписей (Send + Edit)",
                         Col2 = $"{snap.WriteHourlyCount.ToString("N0", RuCulture)} / {snap.WriteHourlyLimit.ToString("N0", RuCulture)}",
                         Col3 = writeStatus,
                         ForeColor = writeColor
@@ -935,24 +1136,26 @@ namespace TGramFS.UI
                     Color fwdColor;
                     if (snap.IsForwardCapPaused)
                     {
-                        fwdStatus = $"Потолок 1 920 ({fwdResetHint})";
+                        fwdStatus = $"Потолок 1 920 • {fwdResetHint}";
                         fwdColor = Color.FromArgb(190, 115, 0);
                     }
                     else if (snap.ForwardDelayMs > 0)
                     {
-                        fwdStatus = $"Замедление {snap.ForwardDelayMs / 1000.0:F1} с ({fwdResetHint})";
+                        fwdStatus = $"Замедление {snap.ForwardDelayMs / 1000.0:F1} с • {fwdResetHint}";
                         fwdColor = Color.FromArgb(190, 115, 0);
                     }
                     else
                     {
-                        fwdStatus = $"Норма ({fwdResetHint})";
+                        fwdStatus = snap.ForwardWindowResetUtc.HasValue
+                            ? $"Норма • {fwdResetHint}"
+                            : "Норма (окно не запущено)";
                         fwdColor = UITheme.TextMain;
                     }
 
                     rows.Add(new DetailRowModel
                     {
                         Key = "rate:forward",
-                        Col1 = "Часовой лимит межканальной пересылки (ForwardMessages)",
+                        Col1 = "Лимит межканальной пересылки (Forward)",
                         Col2 = $"{snap.ForwardHourlyCount.ToString("N0", RuCulture)} / {snap.ForwardHourlyLimit.ToString("N0", RuCulture)}",
                         Col3 = fwdStatus,
                         ForeColor = fwdColor
@@ -1106,10 +1309,21 @@ namespace TGramFS.UI
             if (kind == BackgroundTaskKind.Limits)
             {
                 _btnTaskPause.Visible = false;
-                _lblTaskState.Text = snap.ActiveFloodsCount > 0
-                    ? $"Активных ограничений FLOOD_WAIT: {snap.ActiveFloodsCount}"
-                    : "Активных пауз FLOOD_WAIT нет, показаны текущие часовые лимиты";
-                _lblTaskState.ForeColor = snap.ActiveFloodsCount > 0 ? Color.FromArgb(190, 115, 0) : UITheme.TextMuted;
+                if (snap.ActiveFloodsCount > 0)
+                {
+                    _lblTaskState.Text = $"Активных ограничений FLOOD_WAIT: {snap.ActiveFloodsCount}";
+                    _lblTaskState.ForeColor = Color.FromArgb(190, 115, 0);
+                }
+                else if (snap.IsWriteCapPaused || snap.IsForwardCapPaused)
+                {
+                    _lblTaskState.Text = "Активных пауз FLOOD_WAIT нет • действует превентивный потолок квоты";
+                    _lblTaskState.ForeColor = Color.FromArgb(190, 115, 0);
+                }
+                else
+                {
+                    _lblTaskState.Text = "Активных пауз FLOOD_WAIT нет, показаны текущие часовые лимиты";
+                    _lblTaskState.ForeColor = UITheme.TextMuted;
+                }
             }
             else
             {
@@ -1117,14 +1331,19 @@ namespace TGramFS.UI
                 bool isPaused = _telegramService.IsTaskPaused(kind);
                 _btnTaskPause.Text = isPaused ? "Возобновить" : "Пауза";
 
+                static string FormatHeaderResetSuffix(DateTime? resetUtc)
+                {
+                    if (!resetUtc.HasValue) return string.Empty;
+                    int remSec = Math.Max(0, (int)Math.Ceiling((resetUtc.Value - DateTime.UtcNow).TotalSeconds));
+                    return $" • сброс в {resetUtc.Value.ToLocalTime():HH:mm:ss} (через {FormatDuration(remSec)})";
+                }
+
                 string stateLine = $"Состояние: {status}";
                 if (kind == BackgroundTaskKind.Captions && !isPaused && snap.CaptionsCount > 0)
                 {
                     if (snap.IsCaptionCapPaused)
                     {
-                        stateLine += snap.WriteWindowResetUtc.HasValue
-                            ? $" • резерв квоты под отправку до {snap.WriteWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
-                            : " • резерв квоты под отправку";
+                        stateLine = $"Состояние: Резерв квоты (1 600){FormatHeaderResetSuffix(snap.WriteWindowResetUtc)}";
                     }
                     else if (snap.WriteDelayMs > 0)
                     {
@@ -1137,9 +1356,7 @@ namespace TGramFS.UI
                 {
                     if (snap.IsForwardCapPaused)
                     {
-                        stateLine += snap.ForwardWindowResetUtc.HasValue
-                            ? $" • потолок 1 920 до {snap.ForwardWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
-                            : " • потолок 1 920";
+                        stateLine = $"Состояние: Потолок квоты (1 920){FormatHeaderResetSuffix(snap.ForwardWindowResetUtc)}";
                     }
                     else if (snap.ForwardDelayMs > 0)
                     {
@@ -1150,9 +1367,7 @@ namespace TGramFS.UI
                 {
                     if (snap.IsWriteCapPaused)
                     {
-                        stateLine += snap.WriteWindowResetUtc.HasValue
-                            ? $" • потолок 1 920, ждём сброса до {snap.WriteWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
-                            : " • потолок 1 920, ожидание сброса";
+                        stateLine = $"Состояние: Потолок квоты (1 920){FormatHeaderResetSuffix(snap.WriteWindowResetUtc)}";
                     }
                     else if (snap.WriteDelayMs > 0)
                     {
