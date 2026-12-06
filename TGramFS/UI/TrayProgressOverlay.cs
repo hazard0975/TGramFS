@@ -137,6 +137,7 @@ namespace TGramFS.UI
         private readonly SynchronizationContext? _syncContext;
 
         public bool AutoShowOverlay { get; set; } = true;
+        public Func<OverlayRestrictionSnapshot>? RestrictionStateProvider { get; set; }
         public event Action? OnFloodCountdownExpired;
         public event Action<BackgroundTaskKind>? OnOverlayClicked;
 
@@ -153,6 +154,7 @@ namespace TGramFS.UI
 
         private const double FloodRotationIntervalSeconds = 5.0;
         private readonly Dictionary<FloodWaitScope, ActiveFloodSlot> _activeFloods = new();
+        private readonly Dictionary<FloodWaitScope, DateTime> _suppressedFloodUntilUtc = new();
         private FloodWaitScope? _displayedFloodScope = null;
         private DateTime _lastFloodRotationUtc = DateTime.MinValue;
 
@@ -175,9 +177,11 @@ namespace TGramFS.UI
         private string _marqueeLastFileName = string.Empty;
 
         private UploadRateLimitState? _uploadRateWarning;
+        private UploadRateLimitState? _activeCapWaitState;
         private bool _isRateWaitActive = false;
         private DateTime _rateWaitUntilUtc = DateTime.MinValue;
         private int _rateWaitInitialSeconds = 0;
+        private readonly System.Windows.Forms.Timer _restrictionWatchdogTimer;
 
         private readonly System.Windows.Forms.Timer _captionNoticeTimer;
         private CaptionRateNoticeState? _captionRateNotice;
@@ -256,7 +260,8 @@ namespace TGramFS.UI
             {
                 AppLogger.Info("TrayProgressOverlay", $"_completionTimer Tick! _isTransferring={_isTransferring}, _isCompleted={_isCompleted}, Visible={Visible}");
                 _completionTimer.Stop();
-                if (PruneExpiredFloodSlots(DateTime.UtcNow, out _, out _))
+                var now = DateTime.UtcNow;
+                if (PruneExpiredFloodSlots(now, out _, out _))
                 {
                     OnFloodCountdownExpired?.Invoke();
                 }
@@ -269,28 +274,11 @@ namespace TGramFS.UI
                     _isFloodRecovered = false;
                     _currentFileName = string.Empty;
 
-                    if (_activeFloods.Count > 0)
+                    RestoreNextActiveOverlayAfterForeground(now);
+                    if (!Visible)
                     {
-                        EnsureDisplayedFloodScope(DateTime.UtcNow);
-                        _floodCountdownTimer?.Start();
-                        Invalidate();
-                        Update();
-                        return;
+                        AppLogger.Info("TrayProgressOverlay", "Оверлей успешно скрыт по завершению таймаута.");
                     }
-
-                    if (HasAnyBackgroundForwardVisible(DateTime.UtcNow))
-                    {
-                        EnsureDisplayedBackgroundForwardKind(DateTime.UtcNow);
-                        _backgroundForwardTimer?.Start();
-                        Invalidate();
-                        Update();
-                        return;
-                    }
-
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
-                    AppLogger.Info("TrayProgressOverlay", "Оверлей успешно скрыт по завершению таймаута.");
                 }
             };
 
@@ -303,11 +291,9 @@ namespace TGramFS.UI
                 _captionNoticeTimer.Stop();
                 _isCaptionNoticeActive = false;
                 _captionRateNotice = null;
-                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isRateWaitActive && _activeFloods.Count == 0 && !HasAnyBackgroundForwardVisible(DateTime.UtcNow) && Visible)
+                if (!_isTransferring && !_isCompleted && !_isFloodRecovered)
                 {
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
+                    RestoreNextActiveOverlayAfterForeground(DateTime.UtcNow);
                 }
                 else
                 {
@@ -317,6 +303,10 @@ namespace TGramFS.UI
 
             _backgroundForwardTimer = new System.Windows.Forms.Timer { Interval = 400 };
             _backgroundForwardTimer.Tick += BackgroundForwardTimer_Tick;
+
+            _restrictionWatchdogTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            _restrictionWatchdogTimer.Tick += RestrictionWatchdogTimer_Tick;
+            _restrictionWatchdogTimer.Start();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -526,6 +516,266 @@ namespace TGramFS.UI
             return _activeFloods.TryGetValue(scope, out var slot) && slot.IsUploadStopped && slot.WaitUntilUtc > nowUtc;
         }
 
+        private bool HasActiveQuotaCapWait(DateTime nowUtc)
+        {
+            return _activeCapWaitState != null &&
+                   _activeCapWaitState.IsCapWait &&
+                   _activeCapWaitState.IsWaitingNow &&
+                   _activeCapWaitState.WaitUntilUtc.HasValue &&
+                   _activeCapWaitState.WaitUntilUtc.Value > nowUtc;
+        }
+
+        private bool HasActiveQuotaCapBackgroundForward(DateTime nowUtc)
+        {
+            PruneExpiredBackgroundForwardSlots(nowUtc);
+            return _backgroundForwardSlots.Values.Any(s => s.State.IsActive && s.State.IsQuotaCapPause);
+        }
+
+        private void SyncRestrictionsFromProvider(DateTime nowUtc)
+        {
+            if (RestrictionStateProvider == null)
+            {
+                if (_activeCapWaitState != null && (!HasActiveQuotaCapWait(nowUtc)))
+                {
+                    _activeCapWaitState = null;
+                }
+                return;
+            }
+
+            OverlayRestrictionSnapshot? snap;
+            try
+            {
+                snap = RestrictionStateProvider();
+            }
+            catch
+            {
+                return;
+            }
+            if (snap == null) return;
+
+            var expiredSuppressed = _suppressedFloodUntilUtc
+                .Where(kv => kv.Value <= nowUtc)
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var scope in expiredSuppressed)
+            {
+                _suppressedFloodUntilUtc.Remove(scope);
+            }
+
+            var serviceActiveScopes = new HashSet<FloodWaitScope>();
+            foreach (var b in snap.Floods)
+            {
+                if (b.FloodWaitUntilUtc <= nowUtc) continue;
+                serviceActiveScopes.Add(b.Scope);
+
+                if (!b.IsUploadStopped &&
+                    _suppressedFloodUntilUtc.TryGetValue(b.Scope, out var suppressedUntil) &&
+                    b.FloodWaitUntilUtc <= suppressedUntil)
+                {
+                    continue;
+                }
+                _suppressedFloodUntilUtc.Remove(b.Scope);
+
+                if (_activeFloods.TryGetValue(b.Scope, out var existing))
+                {
+                    if (b.FloodWaitUntilUtc > existing.WaitUntilUtc)
+                    {
+                        existing.WaitUntilUtc = b.FloodWaitUntilUtc;
+                    }
+                    existing.InitialSeconds = Math.Max(existing.InitialSeconds, Math.Max(1, b.InitialSeconds));
+                    existing.IsUploadStopped = existing.IsUploadStopped || b.IsUploadStopped;
+                    existing.IsDownload = b.IsDownload && !existing.IsUploadStopped;
+                    if (string.IsNullOrWhiteSpace(existing.FileName) && !string.IsNullOrWhiteSpace(b.FileName))
+                    {
+                        existing.FileName = b.FileName;
+                    }
+                }
+                else
+                {
+                    _activeFloods[b.Scope] = new ActiveFloodSlot
+                    {
+                        Scope = b.Scope,
+                        IsUploadStopped = b.IsUploadStopped,
+                        IsDownload = b.IsDownload && !b.IsUploadStopped,
+                        WaitUntilUtc = b.FloodWaitUntilUtc,
+                        ShownAtUtc = nowUtc,
+                        InitialSeconds = Math.Max(1, b.InitialSeconds),
+                        FileName = b.FileName ?? string.Empty
+                    };
+                }
+            }
+
+            var staleScopes = _activeFloods.Keys.Where(k => !serviceActiveScopes.Contains(k)).ToList();
+            foreach (var scope in staleScopes)
+            {
+                _activeFloods.Remove(scope);
+                if (_displayedFloodScope == scope)
+                {
+                    _displayedFloodScope = null;
+                }
+            }
+
+            if (snap.QuotaCapWait != null &&
+                snap.QuotaCapWait.IsCapWait &&
+                snap.QuotaCapWait.IsWaitingNow &&
+                snap.QuotaCapWait.WaitUntilUtc.HasValue &&
+                snap.QuotaCapWait.WaitUntilUtc.Value > nowUtc)
+            {
+                _activeCapWaitState = snap.QuotaCapWait;
+            }
+            else
+            {
+                _activeCapWaitState = null;
+                if (_isRateWaitActive && _uploadRateWarning is { IsCapWait: true })
+                {
+                    _isRateWaitActive = false;
+                    _rateWaitUntilUtc = DateTime.MinValue;
+                    _rateWaitInitialSeconds = 0;
+                    _uploadRateWarning = null;
+                }
+            }
+
+            void SyncActiveForwardSlot(BackgroundForwardOperationKind kind, VirtualForwardProgressState? state)
+            {
+                if (state != null && state.IsActive)
+                {
+                    _backgroundForwardSlots[kind] = new ActiveBackgroundForwardSlot
+                    {
+                        Kind = kind,
+                        State = state,
+                        CompletedExpiresAtUtc = DateTime.MaxValue
+                    };
+                }
+            }
+            SyncActiveForwardSlot(BackgroundForwardOperationKind.VirtualCopy, snap.VirtualForward);
+            SyncActiveForwardSlot(BackgroundForwardOperationKind.ChannelMigration, snap.ChannelMigration);
+        }
+
+        private void RestoreNextActiveOverlayAfterForeground(DateTime nowUtc, bool syncFromProvider = true)
+        {
+            if (syncFromProvider)
+            {
+                SyncRestrictionsFromProvider(nowUtc);
+            }
+
+            if (PruneExpiredFloodSlots(nowUtc, out _, out _))
+            {
+                OnFloodCountdownExpired?.Invoke();
+            }
+
+            if (_activeFloods.Count > 0)
+            {
+                EnsureDisplayedFloodScope(nowUtc);
+                _floodCountdownTimer.Start();
+                if (!Visible)
+                {
+                    TryShowOverlay();
+                }
+                if (Visible)
+                {
+                    EnsureTopMost();
+                    _updateTimer.Start();
+                    _hideCheckTimer.Start();
+                    Invalidate();
+                    Update();
+                }
+                return;
+            }
+
+            if (HasActiveQuotaCapWait(nowUtc) && _activeCapWaitState != null)
+            {
+                var cap = _activeCapWaitState;
+                _uploadRateWarning = cap;
+                _isRateWaitActive = true;
+                _rateWaitUntilUtc = cap.WaitUntilUtc!.Value;
+                _rateWaitInitialSeconds = Math.Max(1, cap.InitialWaitSeconds);
+                _direction = TransferDirection.Upload;
+                if (!string.IsNullOrWhiteSpace(cap.FileName))
+                {
+                    _currentFileName = cap.FileName;
+                }
+                _bytesPerSecond = 0;
+
+                if (!Visible)
+                {
+                    TryShowOverlay();
+                }
+                if (Visible)
+                {
+                    EnsureTopMost();
+                    _updateTimer.Start();
+                    _hideCheckTimer.Start();
+                    Invalidate();
+                    Update();
+                }
+                return;
+            }
+
+            if (HasAnyBackgroundForwardVisible(nowUtc))
+            {
+                EnsureDisplayedBackgroundForwardKind(nowUtc);
+                _backgroundForwardTimer.Start();
+                var activeBg = GetCurrentDisplayedBackgroundForwardSlot(out _, out _);
+                bool shouldForceBg = activeBg?.State is { IsActive: true, IsQuotaCapPause: true };
+                if (!Visible && (AutoShowOverlay || shouldForceBg))
+                {
+                    TryShowOverlay();
+                }
+                if (Visible)
+                {
+                    EnsureTopMost();
+                    _updateTimer.Start();
+                    _hideCheckTimer.Start();
+                    Invalidate();
+                    Update();
+                }
+                return;
+            }
+
+            if (Visible)
+            {
+                _updateTimer.Stop();
+                _hideCheckTimer.Stop();
+                Hide();
+            }
+        }
+
+        private void RestrictionWatchdogTimer_Tick(object? sender, EventArgs e)
+        {
+            if (IsDisposed || Disposing) return;
+            if (_isTransferring || _isCompleted || _isFloodRecovered || _isCaptionNoticeActive) return;
+
+            var now = DateTime.UtcNow;
+            SyncRestrictionsFromProvider(now);
+
+            if (PruneExpiredFloodSlots(now, out _, out _))
+            {
+                OnFloodCountdownExpired?.Invoke();
+            }
+
+            bool hasFlood = _activeFloods.Count > 0;
+            bool hasCapWait = HasActiveQuotaCapWait(now);
+            bool hasCapBgForward = HasActiveQuotaCapBackgroundForward(now);
+
+            if (hasFlood || hasCapWait || hasCapBgForward)
+            {
+                bool needsShow = !Visible && !IsFullScreenAppRunning();
+                bool needsSwitchToCap = Visible && !hasFlood && hasCapWait && !_isRateWaitActive;
+                if (needsShow || needsSwitchToCap)
+                {
+                    RestoreNextActiveOverlayAfterForeground(now, syncFromProvider: false);
+                }
+                return;
+            }
+
+            if (Visible && !_isRateWaitActive && !HasAnyBackgroundForwardVisible(now))
+            {
+                _updateTimer.Stop();
+                _hideCheckTimer.Stop();
+                Hide();
+            }
+        }
+
         public void ShowFloodWait(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope floodScope = FloodWaitScope.General, int? initialSeconds = null)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
@@ -537,6 +787,7 @@ namespace TGramFS.UI
             if (waitSeconds <= 0) return;
 
             var now = DateTime.UtcNow;
+            _suppressedFloodUntilUtc.Remove(floodScope);
             if (PruneExpiredFloodSlots(now, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
@@ -665,20 +916,28 @@ namespace TGramFS.UI
                 return;
             }
 
+            var now = DateTime.UtcNow;
             if (state == null || (!state.IsCapWait && (state.DelayMs <= 0 || state.RequestsInLastHour <= state.PreventiveThreshold)))
             {
+                if (state == null)
+                {
+                    _activeCapWaitState = null;
+                }
+                else if (_activeCapWaitState != null && _activeCapWaitState.IsForward == state.IsForward)
+                {
+                    _activeCapWaitState = null;
+                }
+
                 _uploadRateWarning = null;
                 _isRateWaitActive = false;
                 _rateWaitUntilUtc = DateTime.MinValue;
                 _rateWaitInitialSeconds = 0;
 
-                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isCaptionNoticeActive && _activeFloods.Count == 0 && !HasAnyBackgroundForwardVisible(DateTime.UtcNow) && Visible)
+                if (!_isTransferring && !_isCompleted && !_isFloodRecovered && !_isCaptionNoticeActive)
                 {
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
+                    RestoreNextActiveOverlayAfterForeground(now, syncFromProvider: false);
                 }
-                else
+                else if (Visible)
                 {
                     Invalidate();
                 }
@@ -686,7 +945,14 @@ namespace TGramFS.UI
             }
 
             _uploadRateWarning = state;
-            var now = DateTime.UtcNow;
+            if (state.IsCapWait && state.IsWaitingNow && state.WaitUntilUtc.HasValue && state.WaitUntilUtc.Value > now)
+            {
+                _activeCapWaitState = state;
+            }
+            else if (_activeCapWaitState != null && _activeCapWaitState.IsForward == state.IsForward)
+            {
+                _activeCapWaitState = null;
+            }
 
             if (state.IsWaitingNow && state.WaitUntilUtc.HasValue)
             {
@@ -876,13 +1142,9 @@ namespace TGramFS.UI
                     !_isCompleted &&
                     !_isFloodRecovered &&
                     !_isRateWaitActive &&
-                    !_isCaptionNoticeActive &&
-                    _activeFloods.Count == 0 &&
-                    Visible)
+                    !_isCaptionNoticeActive)
                 {
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
+                    RestoreNextActiveOverlayAfterForeground(now);
                 }
                 else
                 {
@@ -901,6 +1163,20 @@ namespace TGramFS.UI
                 int nextIdx = (currentIdx + 1) % ordered.Count;
                 _displayedBackgroundForwardKind = ordered[nextIdx].Kind;
                 _lastBackgroundForwardRotationUtc = now;
+            }
+
+            if (!Visible &&
+                !_isTransferring &&
+                !_isCompleted &&
+                !_isFloodRecovered &&
+                !_isRateWaitActive &&
+                !_isCaptionNoticeActive &&
+                _activeFloods.Count == 0 &&
+                !HasActiveQuotaCapWait(now) &&
+                !IsFullScreenAppRunning() &&
+                (AutoShowOverlay || ordered.Any(s => s.State.IsActive && s.State.IsQuotaCapPause)))
+            {
+                TryShowOverlay();
             }
 
             Invalidate();
@@ -946,13 +1222,9 @@ namespace TGramFS.UI
                         !_isCompleted &&
                         !_isFloodRecovered &&
                         !_isRateWaitActive &&
-                        !_isCaptionNoticeActive &&
-                        _activeFloods.Count == 0 &&
-                        Visible)
+                        !_isCaptionNoticeActive)
                     {
-                        _updateTimer.Stop();
-                        _hideCheckTimer.Stop();
-                        Hide();
+                        RestoreNextActiveOverlayAfterForeground(now);
                     }
                     else
                     {
@@ -1142,6 +1414,7 @@ namespace TGramFS.UI
                         _totalBytes = total;
                         return;
                     }
+                    _suppressedFloodUntilUtc[FloodWaitScope.Download] = dlSlot.WaitUntilUtc;
                     _activeFloods.Remove(FloodWaitScope.Download);
                     if (_displayedFloodScope == FloodWaitScope.Download) _displayedFloodScope = null;
                 }
@@ -1150,13 +1423,16 @@ namespace TGramFS.UI
                     _activeFloods.TryGetValue(FloodWaitScope.Upload, out var ulSlot) &&
                     !ulSlot.IsUploadStopped)
                 {
+                    _suppressedFloodUntilUtc[FloodWaitScope.Upload] = ulSlot.WaitUntilUtc;
                     _activeFloods.Remove(FloodWaitScope.Upload);
                     if (_displayedFloodScope == FloodWaitScope.Upload) _displayedFloodScope = null;
                 }
 
-                if (_activeFloods.Remove(FloodWaitScope.General) && _displayedFloodScope == FloodWaitScope.General)
+                if (_activeFloods.TryGetValue(FloodWaitScope.General, out var genSlot))
                 {
-                    _displayedFloodScope = null;
+                    _suppressedFloodUntilUtc[FloodWaitScope.General] = genSlot.WaitUntilUtc;
+                    _activeFloods.Remove(FloodWaitScope.General);
+                    if (_displayedFloodScope == FloodWaitScope.General) _displayedFloodScope = null;
                 }
 
                 if (_activeFloods.Count == 0)
@@ -1166,9 +1442,16 @@ namespace TGramFS.UI
                     {
                         _isTransferring = false;
                         _isFinalizing = false;
-                        _updateTimer.Stop();
-                        _hideCheckTimer.Stop();
-                        Hide();
+                        if (HasActiveQuotaCapWait(now) || HasAnyBackgroundForwardVisible(now))
+                        {
+                            RestoreNextActiveOverlayAfterForeground(now, syncFromProvider: false);
+                        }
+                        else
+                        {
+                            _updateTimer.Stop();
+                            _hideCheckTimer.Stop();
+                            Hide();
+                        }
                         return;
                     }
                 }
@@ -1260,6 +1543,7 @@ namespace TGramFS.UI
             {
                 if ((!AutoShowOverlay && !hasUploadRateWarning) || !TryShowOverlay())
                 {
+                    _hideCheckTimer.Start();
                     return;
                 }
                 AppLogger.Info("TrayProgressOverlay", $"Показ окна прогресса [{_direction}] для {fileName} ({current}/{total})");
@@ -1277,8 +1561,28 @@ namespace TGramFS.UI
                 return;
             }
 
+            var now = DateTime.UtcNow;
+            if (PruneExpiredFloodSlots(now, out _, out _))
+            {
+                OnFloodCountdownExpired?.Invoke();
+            }
+
+            if (HasActiveUploadHardStop(now))
+            {
+                return;
+            }
+
             // Если для этого файла передача уже завершилась на 100%, игнорируем любые обновления
             if (_isCompleted && _currentFileName == fileName)
+            {
+                return;
+            }
+
+            // Если для этого файла уже были показаны метаданные (CompleteMetadata)
+            // или прямо сейчас по нему уже идёт обычное скачивание/стриминг — не перетираем активную плашку.
+            if (!string.IsNullOrEmpty(fileName) &&
+                (_lastMetadataCompletedFile == fileName ||
+                 (_currentFileName == fileName && _isTransferring && !_isMetadata)))
             {
                 return;
             }
@@ -1297,6 +1601,9 @@ namespace TGramFS.UI
 
             _direction = TransferDirection.Download;
             _isMetadata = true;
+            _isFloodRecovered = false;
+            _isRateWaitActive = false;
+            _rateWaitUntilUtc = DateTime.MinValue;
             _isCaptionNoticeActive = false;
             _captionRateNotice = null;
             _captionNoticeTimer.Stop();
@@ -1305,10 +1612,14 @@ namespace TGramFS.UI
             _isTransferring = true;
             _isCompleted = false;
             _isFinalizing = false;
-            _lastProgressUpdateTime = DateTime.UtcNow;
+            _lastProgressUpdateTime = now;
+            _hideCheckTimer.Start();
 
-            Invalidate();
-            Update();
+            if (Visible)
+            {
+                Invalidate();
+                Update();
+            }
         }
 
         public void UpdateChunkProgress(string fileName, long current, long total) => UpdateMetadataProgress(fileName, current, total);
@@ -1318,6 +1629,17 @@ namespace TGramFS.UI
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
                 _syncContext.Post(_ => CompleteMetadata(fileName), null);
+                return;
+            }
+
+            var now = DateTime.UtcNow;
+            if (PruneExpiredFloodSlots(now, out _, out _))
+            {
+                OnFloodCountdownExpired?.Invoke();
+            }
+
+            if (HasActiveUploadHardStop(now))
+            {
                 return;
             }
 
@@ -1333,6 +1655,9 @@ namespace TGramFS.UI
             _isTransferring = false;
             _isFinalizing = false;
             _isMetadata = true;
+            _isFloodRecovered = false;
+            _isRateWaitActive = false;
+            _rateWaitUntilUtc = DateTime.MinValue;
             _isCompleted = true;
             _isCaptionNoticeActive = false;
             _captionRateNotice = null;
@@ -1344,6 +1669,9 @@ namespace TGramFS.UI
             {
                 if (!AutoShowOverlay || !TryShowOverlay())
                 {
+                    _isCompleted = false;
+                    _currentFileName = string.Empty;
+                    RestoreNextActiveOverlayAfterForeground(now);
                     return;
                 }
             }
@@ -1378,18 +1706,25 @@ namespace TGramFS.UI
 
                 if (direction == TransferDirection.Download)
                 {
-                    _activeFloods.Remove(FloodWaitScope.Download);
-                    if (_displayedFloodScope == FloodWaitScope.Download) _displayedFloodScope = null;
+                    if (_activeFloods.TryGetValue(FloodWaitScope.Download, out var dlSlot))
+                    {
+                        _suppressedFloodUntilUtc[FloodWaitScope.Download] = dlSlot.WaitUntilUtc;
+                        _activeFloods.Remove(FloodWaitScope.Download);
+                        if (_displayedFloodScope == FloodWaitScope.Download) _displayedFloodScope = null;
+                    }
                 }
                 else if (_activeFloods.TryGetValue(FloodWaitScope.Upload, out var ulSlot) && !ulSlot.IsUploadStopped)
                 {
+                    _suppressedFloodUntilUtc[FloodWaitScope.Upload] = ulSlot.WaitUntilUtc;
                     _activeFloods.Remove(FloodWaitScope.Upload);
                     if (_displayedFloodScope == FloodWaitScope.Upload) _displayedFloodScope = null;
                 }
 
-                if (_activeFloods.Remove(FloodWaitScope.General) && _displayedFloodScope == FloodWaitScope.General)
+                if (_activeFloods.TryGetValue(FloodWaitScope.General, out var genSlot))
                 {
-                    _displayedFloodScope = null;
+                    _suppressedFloodUntilUtc[FloodWaitScope.General] = genSlot.WaitUntilUtc;
+                    _activeFloods.Remove(FloodWaitScope.General);
+                    if (_displayedFloodScope == FloodWaitScope.General) _displayedFloodScope = null;
                 }
 
                 if (_activeFloods.Count == 0)
@@ -1424,6 +1759,7 @@ namespace TGramFS.UI
                 {
                     _isCompleted = false;
                     _currentFileName = string.Empty;
+                    RestoreNextActiveOverlayAfterForeground(now);
                     return;
                 }
             }
@@ -1458,7 +1794,7 @@ namespace TGramFS.UI
                 // При жёсткой остановке из-за FLOOD_WAIT > 60 не скрываем информационную плашку при откатах отменённых узлов
                 _isTransferring = false;
                 _isFinalizing = false;
-                Invalidate();
+                RestoreNextActiveOverlayAfterForeground(now);
                 return;
             }
 
@@ -1479,29 +1815,7 @@ namespace TGramFS.UI
             _bytesPerSecond = 0;
 
             _completionTimer.Stop();
-            if (_activeFloods.Count > 0)
-            {
-                EnsureDisplayedFloodScope(now);
-                _floodCountdownTimer.Start();
-                Invalidate();
-                Update();
-                return;
-            }
-
-            if (HasAnyBackgroundForwardVisible(now))
-            {
-                EnsureDisplayedBackgroundForwardKind(now);
-                _backgroundForwardTimer.Start();
-                Invalidate();
-                Update();
-                return;
-            }
-
-            _updateTimer.Stop();
-            _hideCheckTimer.Stop();
-
-            Visible = false;
-            Invalidate();
+            RestoreNextActiveOverlayAfterForeground(now);
         }
 
         private float GetDpiScale()
@@ -1571,7 +1885,33 @@ namespace TGramFS.UI
 
         private void HideCheckTimer_Tick(object? sender, EventArgs e)
         {
-            if (!Visible) return;
+            var now = DateTime.UtcNow;
+
+            // Защита от зависания окна при обрыве потока (включая скрытый режим при AutoShowOverlay=false или полноэкранном режиме):
+            // при передаче данных таймаут 4 сек, при финализации в Telegram - до 12 сек.
+            var secondsSinceProgress = (now - _lastProgressUpdateTime).TotalSeconds;
+            double maxAllowedInactivity = _isFinalizing ? 12.0 : 4.0;
+            if ((_isTransferring || _isFinalizing) && secondsSinceProgress >= maxAllowedInactivity)
+            {
+                if (!_completionTimer.Enabled)
+                {
+                    AppLogger.Info("TrayProgressOverlay", $"Таймаут неактивности передачи ({secondsSinceProgress:F1} сек). Сброс состояния оверлея.");
+                    _isTransferring = false;
+                    _isFinalizing = false;
+                    _isMetadata = false;
+                    RestoreNextActiveOverlayAfterForeground(now);
+                    return;
+                }
+            }
+
+            if (!Visible)
+            {
+                if (!_isTransferring && !_isFinalizing)
+                {
+                    _hideCheckTimer.Stop();
+                }
+                return;
+            }
 
             // Если прямо во время передачи пользователь включил полноэкранный режим (фильм) - скрываем оверлей
             if (IsFullScreenAppRunning())
@@ -1587,57 +1927,18 @@ namespace TGramFS.UI
 
             if (_isRateWaitActive && !_isTransferring && !_isCompleted && !_isFloodRecovered)
             {
-                if (DateTime.UtcNow <= _rateWaitUntilUtc.AddSeconds(10))
+                if (now <= _rateWaitUntilUtc.AddSeconds(10))
                 {
                     return;
                 }
                 _isRateWaitActive = false;
+                RestoreNextActiveOverlayAfterForeground(now);
+                return;
             }
 
             if (_isCaptionNoticeActive && !_isTransferring && !_isCompleted && !_isFloodRecovered)
             {
                 return;
-            }
-
-            // Защита от зависания окна при обрыве потока: при передаче данных таймаут 4 сек, при финализации в Telegram - до 12 сек
-            var secondsSinceProgress = (DateTime.UtcNow - _lastProgressUpdateTime).TotalSeconds;
-            double maxAllowedInactivity = _isFinalizing ? 12.0 : 4.0;
-            if ((_isTransferring || _isFinalizing) && secondsSinceProgress >= maxAllowedInactivity)
-            {
-                if (!_completionTimer.Enabled)
-                {
-                    AppLogger.Info("TrayProgressOverlay", $"Таймаут неактивности передачи ({secondsSinceProgress:F1} сек). Скрытие оверлея.");
-                    _isTransferring = false;
-                    _isFinalizing = false;
-
-                    var now = DateTime.UtcNow;
-                    if (PruneExpiredFloodSlots(now, out _, out _))
-                    {
-                        OnFloodCountdownExpired?.Invoke();
-                    }
-
-                    if (_activeFloods.Count > 0)
-                    {
-                        EnsureDisplayedFloodScope(now);
-                        _floodCountdownTimer.Start();
-                        Invalidate();
-                        Update();
-                        return;
-                    }
-
-                    if (HasAnyBackgroundForwardVisible(now))
-                    {
-                        EnsureDisplayedBackgroundForwardKind(now);
-                        _backgroundForwardTimer.Start();
-                        Invalidate();
-                        Update();
-                        return;
-                    }
-
-                    _updateTimer.Stop();
-                    _hideCheckTimer.Stop();
-                    Hide();
-                }
             }
         }
 
@@ -1863,7 +2164,7 @@ namespace TGramFS.UI
                         ? (_queueCount > 1
                             ? $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit} • в очереди: {_queueCount})"
                             : $"ОТПРАВКА • ЗАМЕДЛЕНИЕ ({_uploadRateWarning.RequestsInLastHour}/{_uploadRateWarning.HourlyLimit})")
-                        : "СОХРАНЕНИЕ В ОБЛАКЕ";
+                        : "ОТПРАВКА В TELEGRAM";
                 }
                 else if (_isTransferring)
                 {
@@ -2282,12 +2583,24 @@ namespace TGramFS.UI
                     string totalStr = FormatBytes(_totalBytes);
                     string speedStr = FormatDualSpeed(_bytesPerSecond);
                     string etaStr = FormatEta(_bytesPerSecond, _totalBytes - _currentBytes);
-                    stats = $"{currStr} из {totalStr} ({percent}%) • {speedStr} • {etaStr}";
+                    stats = $"{currStr} из {totalStr} ({percent}%)";
+                    if (!string.IsNullOrEmpty(speedStr))
+                    {
+                        stats += $" • {speedStr}";
+                    }
+                    if (!string.IsNullOrEmpty(etaStr))
+                    {
+                        stats += $" • {etaStr}";
+                    }
                 }
                 else if (_isTransferring)
                 {
                     string speedStr = FormatDualSpeed(_bytesPerSecond);
-                    stats = $"Передано: {FormatBytes(_currentBytes)} • {speedStr}";
+                    stats = $"Передано: {FormatBytes(_currentBytes)}";
+                    if (!string.IsNullOrEmpty(speedStr))
+                    {
+                        stats += $" • {speedStr}";
+                    }
                 }
                 else
                 {
@@ -2317,7 +2630,7 @@ namespace TGramFS.UI
 
         private static string FormatDualSpeed(double bytesPerSecond)
         {
-            if (bytesPerSecond < 1024) return "вычисление...";
+            if (bytesPerSecond < 1024) return string.Empty;
 
             // 1. Сетевая скорость в битах/с (Мбит/с, кбит/с)
             double bitsPerSec = bytesPerSecond * 8.0;
@@ -2365,6 +2678,7 @@ namespace TGramFS.UI
                 _floodCountdownTimer.Dispose();
                 _captionNoticeTimer.Dispose();
                 _backgroundForwardTimer.Dispose();
+                _restrictionWatchdogTimer.Dispose();
             }
             base.Dispose(disposing);
         }

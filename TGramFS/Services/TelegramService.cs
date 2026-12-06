@@ -156,6 +156,14 @@ namespace TGramFS.Services
         public List<ActiveTransferSnapshot> Downloads { get; init; } = new();
     }
 
+    public sealed class OverlayRestrictionSnapshot
+    {
+        public List<ActiveFloodBannerState> Floods { get; init; } = new();
+        public UploadRateLimitState? QuotaCapWait { get; init; }
+        public VirtualForwardProgressState? VirtualForward { get; init; }
+        public VirtualForwardProgressState? ChannelMigration { get; init; }
+    }
+
     public class TelegramUserInfo
     {
         public long Id { get; set; }
@@ -375,6 +383,7 @@ namespace TGramFS.Services
             private long _ramBytesDelivered;
             private int _completionLogged;
             private int _metadataCompletedLogged;
+            private int _streamingStarted;
 
             private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _receivedChunkIndexes = new();
             private readonly System.Collections.Concurrent.ConcurrentDictionary<int, long> _chunkBytesAccumulator = new();
@@ -493,6 +502,13 @@ namespace TGramFS.Services
             public void ResetCompletion()
             {
                 Interlocked.Exchange(ref _completionLogged, 0);
+            }
+
+            public bool HasStreamingStarted => Volatile.Read(ref _streamingStarted) != 0;
+
+            public void MarkStreamingStarted()
+            {
+                Interlocked.Exchange(ref _streamingStarted, 1);
             }
         }
 
@@ -4910,6 +4926,10 @@ namespace TGramFS.Services
         private static DateTime _lastLoggedForwardCapResetUtc = DateTime.MinValue;
         private static bool _wasUploadRateWarningActive = false;
         private static bool _wasCaptionRateWarningActive = false;
+        private static int _writeCapWaitCount = 0;
+        private static int _forwardCapWaitCount = 0;
+        private static UploadRateLimitState? _activeWriteCapWaitState;
+        private static UploadRateLimitState? _activeForwardCapWaitState;
 
         private sealed class FixedHourlyRateWindow
         {
@@ -5373,6 +5393,64 @@ namespace TGramFS.Services
             OnUploadRatePacingChanged?.Invoke(state);
         }
 
+        private void ClearWriteCapWait(bool entered)
+        {
+            if (!entered) return;
+            lock (_uploadPacingLock)
+            {
+                if (_writeCapWaitCount > 0) _writeCapWaitCount--;
+                if (_writeCapWaitCount == 0)
+                {
+                    _activeWriteCapWaitState = null;
+                }
+            }
+        }
+
+        private void ClearForwardCapWait(bool entered)
+        {
+            if (!entered) return;
+            lock (_uploadPacingLock)
+            {
+                if (_forwardCapWaitCount > 0) _forwardCapWaitCount--;
+                if (_forwardCapWaitCount == 0)
+                {
+                    _activeForwardCapWaitState = null;
+                }
+            }
+        }
+
+        public UploadRateLimitState? GetActiveQuotaCapWaitState()
+        {
+            var now = DateTime.UtcNow;
+            lock (_uploadPacingLock)
+            {
+                if (_writeCapWaitCount > 0 && _activeWriteCapWaitState != null &&
+                    _activeWriteCapWaitState.WaitUntilUtc.HasValue &&
+                    _activeWriteCapWaitState.WaitUntilUtc.Value > now)
+                {
+                    return _activeWriteCapWaitState;
+                }
+                if (_forwardCapWaitCount > 0 && _activeForwardCapWaitState != null &&
+                    _activeForwardCapWaitState.WaitUntilUtc.HasValue &&
+                    _activeForwardCapWaitState.WaitUntilUtc.Value > now)
+                {
+                    return _activeForwardCapWaitState;
+                }
+                return null;
+            }
+        }
+
+        public OverlayRestrictionSnapshot GetActiveOverlayRestrictionSnapshot()
+        {
+            return new OverlayRestrictionSnapshot
+            {
+                Floods = GetActiveFloodBannerStates(),
+                QuotaCapWait = GetActiveQuotaCapWaitState(),
+                VirtualForward = GetCurrentVirtualForwardProgress(),
+                ChannelMigration = GetCurrentChannelMigrationProgress()
+            };
+        }
+
         private async Task WaitForUploadPreventivePacingAsync(string fileName, CancellationToken cancellationToken, int sendMessageMultiplier = 1)
         {
             var now = DateTime.UtcNow;
@@ -5390,7 +5468,7 @@ namespace TGramFS.Services
                     AppLogger.Warn("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit достигло потолка {countInHour}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}, порог {UploadHourlyCapThreshold}): превентивная пауза отправки до сброса в {targetResetUtc.ToLocalTime():HH:mm:ss} ({waitSecondsCeil} сек).");
                 }
 
-                NotifyUploadRatePacing(new UploadRateLimitState
+                var capState = new UploadRateLimitState
                 {
                     RequestsInLastHour = countInHour,
                     HourlyLimit = HourlyRateReferenceLimit,
@@ -5405,7 +5483,16 @@ namespace TGramFS.Services
                     InitialWaitSeconds = waitSecondsCeil,
                     SecondsUntilWindowDecay = waitSecondsCeil,
                     IsForward = false
-                });
+                };
+
+                bool enteredWriteCapWait = false;
+                lock (_uploadPacingLock)
+                {
+                    _writeCapWaitCount++;
+                    enteredWriteCapWait = true;
+                    _activeWriteCapWaitState = capState;
+                }
+                NotifyUploadRatePacing(capState);
 
                 try
                 {
@@ -5413,8 +5500,18 @@ namespace TGramFS.Services
                 }
                 catch (OperationCanceledException)
                 {
-                    NotifyUploadRatePacing(null);
+                    ClearWriteCapWait(enteredWriteCapWait);
+                    enteredWriteCapWait = false;
+                    NotifyUploadRatePacing(GetActiveQuotaCapWaitState());
                     throw;
+                }
+                finally
+                {
+                    if (enteredWriteCapWait)
+                    {
+                        ClearWriteCapWait(true);
+                        enteredWriteCapWait = false;
+                    }
                 }
 
                 _lastLoggedUploadPreventiveDelayMs = 0;
@@ -5422,7 +5519,7 @@ namespace TGramFS.Services
                 _wasUploadRateWarningActive = false;
                 var (_, _, _, _, _, _) = GetWriteHourlyRateTierInfo(DateTime.UtcNow, out int afterResetCount);
                 AppLogger.Info("TelegramService", $"[Upload Rate Pacing] Окно Send+Edit сброшено ({afterResetCount}/{HourlyRateReferenceLimit}): превентивная пауза снята, продолжаем отправку.");
-                NotifyUploadRatePacing(null);
+                NotifyUploadRatePacing(GetActiveQuotaCapWaitState());
                 PersistRateStateIfNeeded(force: false);
                 return;
             }
@@ -5554,71 +5651,86 @@ namespace TGramFS.Services
             string? fileLabel = null)
         {
             bool waited = false;
-            while (!token.IsCancellationRequested)
+            bool enteredForwardCapWait = false;
+            try
             {
-                if (pauseGate != null)
+                while (!token.IsCancellationRequested)
                 {
-                    await pauseGate.WaitIfPausedAsync(token);
-                }
-
-                var now = DateTime.UtcNow;
-                int forwardCount = GetForwardHourlyStats(now, out DateTime? resetAtUtc);
-                if (forwardCount < ForwardHourlyCapThreshold || !resetAtUtc.HasValue || resetAtUtc.Value <= now)
-                {
-                    if (waited)
+                    if (pauseGate != null)
                     {
-                        _lastLoggedForwardCapResetUtc = DateTime.MinValue;
-                        AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Окно межканальной пересылки сброшено ({forwardCount}/{ForwardHourlyRateReferenceLimit}): пересылка возобновлена.");
-                        if (notifyUi)
+                        await pauseGate.WaitIfPausedAsync(token);
+                    }
+
+                    var now = DateTime.UtcNow;
+                    int forwardCount = GetForwardHourlyStats(now, out DateTime? resetAtUtc);
+                    if (forwardCount < ForwardHourlyCapThreshold || !resetAtUtc.HasValue || resetAtUtc.Value <= now)
+                    {
+                        if (waited)
                         {
-                            NotifyUploadRatePacing(null);
+                            _lastLoggedForwardCapResetUtc = DateTime.MinValue;
+                            AppLogger.Info("TelegramService", $"[Forward Rate Pacing] Окно межканальной пересылки сброшено ({forwardCount}/{ForwardHourlyRateReferenceLimit}): пересылка возобновлена.");
                         }
+                        PersistRateStateIfNeeded(force: false);
+                        return;
                     }
-                    PersistRateStateIfNeeded(force: false);
-                    return;
-                }
 
-                DateTime targetResetUtc = resetAtUtc.Value;
-                int waitSec = Math.Max(1, (int)Math.Ceiling((targetResetUtc - now).TotalSeconds));
-                if (_lastLoggedForwardCapResetUtc != targetResetUtc)
-                {
-                    _lastLoggedForwardCapResetUtc = targetResetUtc;
-                    AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Межканальная пересылка достигла потолка {forwardCount}/{ForwardHourlyRateReferenceLimit} (порог {ForwardHourlyCapThreshold}): превентивная пауза до сброса в {targetResetUtc.ToLocalTime():HH:mm:ss} ({waitSec} сек).");
-                }
-
-                waited = true;
-                onPauseChanged?.Invoke(targetResetUtc);
-                if (notifyUi)
-                {
-                    NotifyUploadRatePacing(new UploadRateLimitState
+                    DateTime targetResetUtc = resetAtUtc.Value;
+                    int waitSec = Math.Max(1, (int)Math.Ceiling((targetResetUtc - now).TotalSeconds));
+                    if (_lastLoggedForwardCapResetUtc != targetResetUtc)
                     {
-                        RequestsInLastHour = forwardCount,
-                        HourlyLimit = ForwardHourlyRateReferenceLimit,
-                        PreventiveThreshold = ForwardHourlyCapThreshold,
-                        CapThreshold = ForwardHourlyCapThreshold,
-                        DelayMs = 1,
-                        IsWaitingNow = true,
-                        IsCapWait = true,
-                        FileName = fileLabel ?? string.Empty,
-                        WaitUntilUtc = targetResetUtc,
-                        WindowResetAtUtc = targetResetUtc,
-                        InitialWaitSeconds = waitSec,
-                        SecondsUntilWindowDecay = waitSec,
-                        IsForward = true
-                    });
-                }
-
-                try
-                {
-                    await WaitUntilUtcWakeableAsync(() => GetForwardQuotaCapWaitUntilUtc(), null, token);
-                }
-                finally
-                {
-                    onPauseChanged?.Invoke(null);
-                    if (notifyUi && token.IsCancellationRequested)
-                    {
-                        NotifyUploadRatePacing(null);
+                        _lastLoggedForwardCapResetUtc = targetResetUtc;
+                        AppLogger.Warn("TelegramService", $"[Forward Rate Pacing] Межканальная пересылка достигла потолка {forwardCount}/{ForwardHourlyRateReferenceLimit} (порог {ForwardHourlyCapThreshold}): превентивная пауза до сброса в {targetResetUtc.ToLocalTime():HH:mm:ss} ({waitSec} сек).");
                     }
+
+                    waited = true;
+                    onPauseChanged?.Invoke(targetResetUtc);
+                    if (notifyUi)
+                    {
+                        var capState = new UploadRateLimitState
+                        {
+                            RequestsInLastHour = forwardCount,
+                            HourlyLimit = ForwardHourlyRateReferenceLimit,
+                            PreventiveThreshold = ForwardHourlyCapThreshold,
+                            CapThreshold = ForwardHourlyCapThreshold,
+                            DelayMs = 1,
+                            IsWaitingNow = true,
+                            IsCapWait = true,
+                            FileName = fileLabel ?? string.Empty,
+                            WaitUntilUtc = targetResetUtc,
+                            WindowResetAtUtc = targetResetUtc,
+                            InitialWaitSeconds = waitSec,
+                            SecondsUntilWindowDecay = waitSec,
+                            IsForward = true
+                        };
+
+                        lock (_uploadPacingLock)
+                        {
+                            if (!enteredForwardCapWait)
+                            {
+                                _forwardCapWaitCount++;
+                                enteredForwardCapWait = true;
+                            }
+                            _activeForwardCapWaitState = capState;
+                        }
+                        NotifyUploadRatePacing(capState);
+                    }
+
+                    try
+                    {
+                        await WaitUntilUtcWakeableAsync(() => GetForwardQuotaCapWaitUntilUtc(), null, token);
+                    }
+                    finally
+                    {
+                        onPauseChanged?.Invoke(null);
+                    }
+                }
+            }
+            finally
+            {
+                ClearForwardCapWait(enteredForwardCapWait);
+                if (notifyUi && waited)
+                {
+                    NotifyUploadRatePacing(GetActiveQuotaCapWaitState());
                 }
             }
         }
@@ -8453,10 +8565,8 @@ namespace TGramFS.Services
                 readSeq.LastChunkIndex = currentChunkIdx;
                 readSeq.LastReadTime = now;
 
-                bool isTailProbe = actualTotalSize > 1048576 && offset >= Math.Max(0, actualTotalSize - 524288);
-                bool isFirstMb = offset < 1048576 && length <= 1048576 && readSeq.AccumulatedSequentialBytes < 1048576;
-                bool isSinglePointProbe = length <= 262144 && readSeq.SequentialCount <= 1;
-                isMetadataProbe = isTailProbe || isFirstMb || isSinglePointProbe;
+                long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.SequentialCount, readSeq.AccumulatedSequentialBytes, audit, activationThresholdBytes);
 
                 readSeq.AccumulatedSequentialBytes += length;
                 readSeq.ChunkBytesRead.AddOrUpdate(currentChunkIdx, length, (_, old) => old + length);
@@ -8488,6 +8598,7 @@ namespace TGramFS.Services
 
             if (!isMetadataProbe)
             {
+                audit.MarkStreamingStarted();
                 TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, offset, audit, fullVirtualPath);
             }
 
@@ -8609,6 +8720,7 @@ namespace TGramFS.Services
 
             var readSeq = _fileReadSequences.GetOrAdd(fileKey, _ => new FileReadSequence());
             long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
+            bool isMetadataProbe;
             lock (readSeq)
             {
                 var now = DateTime.UtcNow;
@@ -8642,19 +8754,8 @@ namespace TGramFS.Services
 
                 readSeq.LastChunkIndex = currentChunkIdx;
                 readSeq.LastReadTime = now;
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.SequentialCount, readSeq.AccumulatedSequentialBytes, audit, activationThresholdBytes);
             }
-
-            // ПРОВЕРКА ЗОНДОВ МЕТАДАННЫХ И СТРИМИНГА:
-            // 1) Запрос в хвост файла (последние 512 КБ для ID3v1/тетрисов метаданных)
-            bool isTailProbe = actualTotalSize > 1048576 && offset >= Math.Max(0, actualTotalSize - 524288);
-
-            // 2) Зонд метаданных / эскиза обложки:
-            // - Хвостовой запрос (ID3v1)
-            // - Либо одиночный точечный запрос малого размера (length <= 262144) при единичном последовательном счетчике (SequentialCount <= 1)
-            // - Либо чтение самого первого 1 МБ файла (offset < 1048576) до того, как суммарно вычитан первый мегабайт (AccumulatedSequentialBytes < 1048576)
-            bool isFirstMb = offset < 1048576 && length <= 1048576 && readSeq.AccumulatedSequentialBytes < 1048576;
-            bool isSinglePointProbe = length <= 262144 && readSeq.SequentialCount <= 1;
-            bool isMetadataProbe = isTailProbe || isFirstMb || isSinglePointProbe;
 
             if (offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
             {
@@ -8751,6 +8852,7 @@ namespace TGramFS.Services
                         // Запускаем непрерывный фоновый конвейер скачивания оставшихся чанков файла только при реальном воспроизведении/скачивании
                         if (!isMetadataProbe)
                         {
+                            audit.MarkStreamingStarted();
                             TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, offset, audit, fullVirtualPath);
                         }
                         return;
@@ -8824,6 +8926,7 @@ namespace TGramFS.Services
                     // Если мы в режиме стриминга, проверяем необходимость запуска префетча
                     if (!enableDiskCache && !isSmallFile && (!isMetadataProbe || readSeq.AccumulatedSequentialBytes >= 1048576) && remainingBytes > 0)
                     {
+                        audit.MarkStreamingStarted();
                         TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, currentPos, audit, fullVirtualPath);
                     }
 
@@ -8920,6 +9023,7 @@ namespace TGramFS.Services
 
                         if (!isCurrentChunkProbe)
                         {
+                            audit.MarkStreamingStarted();
                             OnDownloadProgress?.Invoke(fileName, currentPos, actualTotalSize);
                         }
                         else
@@ -8965,9 +9069,39 @@ namespace TGramFS.Services
             }
             else if (!enableDiskCache && !isSmallFile)
             {
+                audit.MarkStreamingStarted();
                 // Запускаем непрерывный фоновый конвейер воркеров MTProto строго ПОСЛЕ того, как текущий чанк скачан и готов в RAM
                 TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, currentPos, audit, fullVirtualPath);
             }
+        }
+
+        private static bool EvaluateIsMetadataProbe(
+            long offset,
+            long length,
+            long actualTotalSize,
+            int sequentialCount,
+            long accumulatedSequentialBytes,
+            NetworkTransferAudit audit,
+            long activationThresholdBytes)
+        {
+            // ПРОВЕРКА ЗОНДОВ МЕТАДАННЫХ И СТРИМИНГА:
+            // 1) Хвостовой запрос — последний чанк сетки 1 МБ (монолитный остаток до конца файла или полный последний 1 МБ)
+            bool isTailProbe = false;
+            if (actualTotalSize > 1048576)
+            {
+                long lastChunkOffset = ((actualTotalSize - 1) / 1048576L) * 1048576L;
+                isTailProbe = offset >= lastChunkOffset;
+            }
+
+            // 2) Зонд первого мегабайта (offset < 1 МБ, пока суммарно по этому чтению не вычитан 1 МБ)
+            bool isFirstMb = offset < 1048576L && length <= 1048576L && accumulatedSequentialBytes < 1048576L;
+
+            // 3) Одиночный точечный запрос малого размера (например, кадр для миниатюры видео в середине файла) —
+            // считается зондом ТОЛЬКО до начала реального стриминга/чтения файла (иначе перемотка в плеере ложно считается зондом).
+            bool hasActiveStreaming = audit.HasStreamingStarted || audit.RamBytes >= activationThresholdBytes;
+            bool isSinglePointProbe = !hasActiveStreaming && length <= 262144L && sequentialCount <= 1;
+
+            return isTailProbe || isFirstMb || isSinglePointProbe;
         }
 
         /// <summary>
@@ -8991,6 +9125,8 @@ namespace TGramFS.Services
                     }
                 }
             }
+
+            audit.MarkStreamingStarted();
 
             if (_workerPool == null)
             {

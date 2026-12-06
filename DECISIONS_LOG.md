@@ -5354,3 +5354,60 @@ _telegramService.UpdateSettings(_settings);
 
 ### Принятое решение:
 - В `AboutForm.CheckUpdatesAsync` убрана смена `_btnCheckNow.Text` на `"Проверка..."` и обратное присвоение `"Проверить сейчас"` в `finally`. На время проверки кнопка просто переводится в неактивное состояние (`_btnCheckNow.Enabled = false`), а состояние процесса по-прежнему отображается в `_lblStatus` справа без скачков верстки.
+
+---
+
+## 191. Автовосстановление плашек `FLOOD_WAIT` и `ПОТОЛОК КВОТЫ` после сторонних операций и фоновая сверка с `TelegramService` (`TelegramService.cs`, `TrayProgressOverlay.cs`, `TrayContext.cs`)
+
+### Контекст и первопричина:
+1. **Потеря активного ожидания `ПОТОЛОК КВОТЫ` после скачивания или другой передачи**:
+   - В `TrayProgressOverlay.cs` методы `UpdateProgress`, `CompleteTransfer` и `CancelTransfer` безусловно сбрасывали `_isRateWaitActive = false` и `_rateWaitUntilUtc = DateTime.MinValue`, а `_completionTimer.Tick` проверял только `_activeFloods` и `_backgroundForwardSlots`. Поскольку `TelegramService` отправляет `OnUploadRatePacingChanged` однократно перед сном в `WaitUntilUtcWakeableAsync`, после завершения скачивания плашка `ПОТОЛОК КВОТЫ` больше не возвращалась.
+2. **Блокировка и застревание флага `_isCompleted` в `UpdateMetadataProgress` / `CompleteMetadata` и отсутствие `TryShowOverlay()`**:
+   - `UpdateMetadataProgress` не проверяла `HasActiveUploadHardStop` и запускала `_isTransferring = true` без `_hideCheckTimer`; `CompleteMetadata` при `!Visible && !AutoShowOverlay` выходила без сброса `_isCompleted = false`, блокируя показ флудов и лимитов.
+   - В `_completionTimer.Tick` и `CancelTransfer` при восстановлении `_activeFloods` не вызывался `TryShowOverlay()`, если окно ранее скрылось (например, в полноэкранном режиме или при отключённом `AutoShowProgressOverlay`).
+3. **Отсутствие обратной сверки с `TelegramService`**:
+   - Оверлей зависел только от разовых push-событий и не сверял активные ограничения после выхода из полноэкранного режима или окончания сторонних плашек.
+
+### Принятое решение:
+1. **Источник истины в `TelegramService.cs`**:
+   - Добавлен потокобезопасный учёт активных ожиданий потолка квоты (`_writeCapWaitCount`, `_forwardCapWaitCount`, `_activeWriteCapWaitState`, `_activeForwardCapWaitState`, `GetActiveQuotaCapWaitState`) в `WaitForUploadPreventivePacingAsync` и `WaitForForwardQuotaCapIfNeededAsync` (`notifyUi: true`), а также метод `GetActiveOverlayRestrictionSnapshot()`.
+2. **Восстановление и 5-секундная сверка в `TrayProgressOverlay.cs` и `TrayContext.cs`**:
+   - В `TrayProgressOverlay` добавлено отдельное поле `_activeCapWaitState`, единый метод `RestoreNextActiveOverlayAfterForeground` (приоритеты: `FLOOD_WAIT` -> `ПОТОЛОК КВОТЫ` -> `Фоновое копирование/перемещение`, с принудительным показом `FLOOD_WAIT` и `ПОТОЛОК КВОТЫ` даже при выключенном `AutoShowProgressOverlay`, если не активен полноэкранный режим), `_suppressedFloodUntilUtc` (чтобы не воскрешать уже снятые локальным прогрессом не-жёсткие флуды) и таймер `_restrictionWatchdogTimer` (`5` сек), вызывающий `SyncRestrictionsFromProvider`.
+   - Исправлены `UpdateMetadataProgress`, `CompleteMetadata`, `UpdateProgress`, `CompleteTransfer`, `CancelTransfer`, `BackgroundForwardTimer_Tick`, `_captionNoticeTimer.Tick` и `HideCheckTimer_Tick` (включая таймаут неактивности при скрытом оверлее). Мягкое замедление без паузы (`1 851–1 919`) в простое принудительно не возвращается.
+   - В `TrayContext.cs` подключён `RestrictionStateProvider = _telegramService.GetActiveOverlayRestrictionSnapshot`.
+
+---
+
+## 192. Устранение ложного всплытия плашки «МЕТАДАННЫЕ ПОЛУЧЕНЫ» при перемотке видео (`TelegramService.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD`):
+1. **Срабатывание `isSinglePointProbe` при каждом `Seek` в середине видео (`TelegramService.cs`)**:
+   - При любой перемотке на некэшированный участок в `DownloadSingleDocumentSliceAsync` (и в `TryReadFromMemoryCacheFast`) сбрасывался счётчик `readSeq.SequentialCount = 1`.
+   - Так как WinFsp читает данные блоками по `65 536` байт (`<= 262 144`), первый же чанк после перемотки (например, чанки `#96`, `#175`, `#534`) подпадал под `isSinglePointProbe = length <= 262144 && SequentialCount <= 1` и выставлял `isMetadataProbe = true`.
+   - Завершающий вызов `OnMetadataCompleted` при этом не логировался повторно благодаря `audit.LogMetadataCompletedOnce()`, но `OnMetadataProgress` продолжал вызываться без ограничений на первом чанке после каждой перемотки.
+2. **Перерисовка открытой плашки в `TrayProgressOverlay.UpdateMetadataProgress`**:
+   - Пока окно оверлея уже было открыто (`Visible == true`) в режиме скачивания, `UpdateMetadataProgress` не проверял ни `_lastMetadataCompletedFile`, ни активное скачивание этого файла, переключал `_isMetadata = true` и отрисовывал единый заголовок `"МЕТАДАННЫЕ ПОЛУЧЕНЫ"` до прихода следующего `OnDownloadProgress` (~0,2–1 сек спустя).
+3. **Расхождение порога `isTailProbe` и дублирование логики**:
+   - Условие `isMetadataProbe` дублировалось в `TryReadFromMemoryCacheFast` и `DownloadSingleDocumentSliceAsync`, а `isTailProbe` использовал фиксированные `524 288` байт (`512 КБ`) вместо границы последнего `1 МБ` чанка.
+
+### Принятое решение:
+1. **Единый `EvaluateIsMetadataProbe` и трекинг старта стриминга (`TelegramService.cs`)**:
+   - В `NetworkTransferAudit` добавлены поле `_streamingStarted`, свойство `HasStreamingStarted` и метод `MarkStreamingStarted()`, выставляемый при первом не-зондовом чтении и запуске `TriggerContinuousPrefetch`.
+   - Вычисление зонда в `TryReadFromMemoryCacheFast` и `DownloadSingleDocumentSliceAsync` объединено в `EvaluateIsMetadataProbe`:
+     - `isSinglePointProbe` работает **только пока не начался реальный стриминг** (`!audit.HasStreamingStarted && audit.RamBytes < activationThresholdBytes`), сохраняя изоляцию генерации миниатюр в Проводнике на холодном файле и исключая ложные метаданные при перемотке уже воспроизводящегося видео;
+     - `isTailProbe` выровнен по началу последнего чанка сетки `1 МБ`: `lastChunkOffset = ((actualTotalSize - 1) / 1048576L) * 1048576L` (`offset >= lastChunkOffset`), что совпадает с монолитным остатком последнего чанка в RAM-кэше.
+2. **Барьер в `TrayProgressOverlay.UpdateMetadataProgress`**:
+   - Добавлена проверка: если для этого же файла уже сработал `CompleteMetadata` (`_lastMetadataCompletedFile == fileName`) или по нему уже идёт активное скачивание (`_currentFileName == fileName && _isTransferring && !_isMetadata`), `UpdateMetadataProgress` игнорируется и не перебивает плашку `"СКАЧИВАНИЕ ИЗ TELEGRAM"`. Единый заголовок `"МЕТАДАННЫЕ ПОЛУЧЕНЫ"` сохранён без разделения на две плашки.
+
+---
+
+## 193. Единый заголовок `ОТПРАВКА В TELEGRAM` на этапе финализации и чистый вывод скорости без `вычисление...` (`TrayProgressOverlay.cs`)
+
+### Контекст и первопричина:
+1. На финальном этапе отправки файла (`_isFinalizing == true` при `current >= total`) заголовок оверлея менялся с `"ОТПРАВКА В TELEGRAM"` на `"СОХРАНЕНИЕ В ОБЛАКЕ"`, из-за чего на быстрых/небольших файлах плашка визуально дёргалась сменой заголовка.
+2. При скорости `< 1 024` байт/с метод `FormatDualSpeed` возвращал строку `"вычисление..."`, а в `OnPaint` строка статистики собиралась по шаблону `$"{currStr} из {totalStr} ({percent}%) • {speedStr} • {etaStr}"` — из-за жёсткого разделителя `•` перед пустым `etaStr` в конце оставалась висячая точка (`"3,50 МБ из 5,40 МБ (64%) • вычисление... •"`).
+
+### Принятое решение (`TrayProgressOverlay.cs`):
+1. В ветке `_isFinalizing` метода `OnPaint` заголовок `"СОХРАНЕНИЕ В ОБЛАКЕ"` заменён на `"ОТПРАВКА В TELEGRAM"` (при сохранении строки `"Финализация сообщения в канале... ⏳"`, `12`-секундного таймаута `HideCheckTimer_Tick` и заголовков очереди/замедления).
+2. `FormatDualSpeed` при скорости `< 1 024` байт/с возвращает `string.Empty` (пока скорость не посчитана, она не выводится).
+3. В `OnPaint` (обе ветки `_isTransferring`) разделитель `•` добавляется условно только перед непустыми `speedStr` и `etaStr`, исключая висячие точки в конце строки.

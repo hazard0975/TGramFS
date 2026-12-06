@@ -52,7 +52,8 @@ namespace TGramFS.UI
             _settings = _configManager.Load();
             _progressOverlay = new TrayProgressOverlay
             {
-                AutoShowOverlay = _settings.Server.AutoShowProgressOverlay
+                AutoShowOverlay = _settings.Server.AutoShowProgressOverlay,
+                RestrictionStateProvider = _telegramService.GetActiveOverlayRestrictionSnapshot
             };
 
             Icon? appIcon = AppIconHelper.GetAppIcon();
@@ -222,6 +223,12 @@ namespace TGramFS.UI
             if (initialChannelMigration != null)
             {
                 _progressOverlay.UpdateChannelMigrationProgress(initialChannelMigration);
+            }
+
+            var initialQuotaCapWait = _telegramService.GetActiveQuotaCapWaitState();
+            if (initialQuotaCapWait != null)
+            {
+                _progressOverlay.UpdateUploadRatePacing(initialQuotaCapWait);
             }
         }
 
