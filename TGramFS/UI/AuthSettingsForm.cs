@@ -750,7 +750,7 @@ namespace TGramFS.UI
 
             _chkBackupOnExit = UIFactory.CreateCheckBox("Создавать резервную копию при выходе из программы", _settings.Database.Backup.BackupOnExit, registerScaler: RegisterDpiScaler);
 
-            _chkEnableAutoBackup = UIFactory.CreateCheckBox("Включить автоматическую выгрузку бэкапа в Telegram", _settings.Database.Backup.EnableAutoBackup, registerScaler: RegisterDpiScaler);
+            _chkEnableAutoBackup = UIFactory.CreateCheckBox("Включить автоматическую отправку бэкапа в Telegram", _settings.Database.Backup.EnableAutoBackup, registerScaler: RegisterDpiScaler);
 
             _numDebounceMinutes = UIFactory.CreateNumericInput(1, 120, _settings.Database.Backup.DebounceMinutes > 0 ? _settings.Database.Backup.DebounceMinutes : 15, 80, registerScaler: RegisterDpiScaler);
             var rowDebounce = UIFactory.CreateSettingRow("Таймер тишины после записи (мин):", _numDebounceMinutes, 240, registerScaler: RegisterDpiScaler);

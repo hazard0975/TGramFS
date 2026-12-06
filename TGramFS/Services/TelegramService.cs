@@ -323,6 +323,13 @@ namespace TGramFS.Services
         /// </summary>
         public int PendingUploadsCount => _pendingUploadsCount;
 
+        /// <summary>
+        /// Признак наличия активной или ожидающей (не поставленной на паузу) отправки файлов в Telegram.
+        /// </summary>
+        public bool HasActiveUploads =>
+            Volatile.Read(ref _activeUploadPipelineCount) > 0 ||
+            (!_uploadsPauseGate.IsPaused && Volatile.Read(ref _pendingUploadsCount) > 0);
+
         // Кэш дескрипторов документов Telegram (TL.Document) по составному ключу (channelId, messageId) для исключения межканальных коллизий
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), (TL.Document? document, DateTime expiresAt)> _documentCache = new();
 
@@ -980,7 +987,7 @@ namespace TGramFS.Services
                         }
                         else if (activeUploads > 0)
                         {
-                            RegisterUploadFloodWait(waitSeconds, "WTelegram", _activeUploadFileName);
+                            RegisterUploadChunkFloodWait(waitSeconds, "WTelegram", _activeUploadFileName);
                         }
                         else if (IsAuthorized)
                         {
@@ -3580,6 +3587,7 @@ namespace TGramFS.Services
                     default: return null;
                 }
             });
+            _client.ParallelTransfers = 2;
             _client.TcpHandler = SafeTcpHandlerAsync;
             _client.OnOther += HandleClientOtherAsync;
         }
@@ -3951,6 +3959,7 @@ namespace TGramFS.Services
                 if (_client?.User != null)
                 {
                     var u = _client.User;
+                    bool isPremium = u.flags.HasFlag(TL.User.Flags.premium);
                     CurrentUser = new TelegramUserInfo
                     {
                         Id = u.ID,
@@ -3958,10 +3967,19 @@ namespace TGramFS.Services
                         FirstName = u.first_name,
                         LastName = u.last_name,
                         Phone = u.phone,
-                        IsPremium = u.flags.HasFlag(TL.User.Flags.premium),
+                        IsPremium = isPremium,
                         DcId = 0
                     };
-                    AppLogger.Info("TelegramService", $"Успешная авторизация пользователя: {u.first_name} (ID: {u.ID})");
+
+                    int targetParallelTransfers = isPremium ? 4 : 2;
+                    if (_client.ParallelTransfers != targetParallelTransfers &&
+                        Volatile.Read(ref _activeUploadPipelineCount) == 0 &&
+                        Volatile.Read(ref _activeBackgroundRequestCount) == 0)
+                    {
+                        _client.ParallelTransfers = targetParallelTransfers;
+                    }
+
+                    AppLogger.Info("TelegramService", $"Успешная авторизация пользователя: {u.first_name} (ID: {u.ID}, Premium: {(isPremium ? "да" : "нет")}, ParallelTransfers: {_client.ParallelTransfers})");
 
                     if (!string.IsNullOrEmpty(u.phone) && _repository != null)
                     {
@@ -4832,6 +4850,7 @@ namespace TGramFS.Services
         private static int _uploadCleanSendsSinceLastChange = 0;
         private static int _uploadDecayIntervalSeconds = UploadPacingBaseDecayIntervalSeconds;
         private static DateTime _lastUploadFloodDetectedUtc = DateTime.MinValue;
+        private static DateTime _lastUploadChunkFloodLoggedUtc = DateTime.MinValue;
         private static DateTime _uploadActiveFloodUntilUtc = DateTime.MinValue;
         private static DateTime _uploadHardStopUntilUtc = DateTime.MinValue;
         private static DateTime _lastForwardFloodDetectedUtc = DateTime.MinValue;
@@ -6430,6 +6449,45 @@ namespace TGramFS.Services
             string? effectiveBannerFile = fileName ?? _activeUploadFileName;
             RecordFloodStateAndPersist(waitSeconds, effectiveUploadStopped, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
             NotifyFloodWaitBanner(waitSeconds, isUploadStopped: effectiveUploadStopped, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
+        }
+
+        private static void RegisterUploadChunkFloodWait(int waitSeconds, string source, string? fileName = null)
+        {
+            if (waitSeconds <= 0) return;
+
+            bool shouldLog;
+            int currentPacingDelay;
+            DateTime floodUntilLocal;
+
+            lock (_uploadPacingLock)
+            {
+                var now = DateTime.UtcNow;
+                var candidateFloodUntil = now.AddSeconds(waitSeconds);
+                bool isSameActiveFlood = now < _uploadActiveFloodUntilUtc &&
+                                         candidateFloodUntil <= _uploadActiveFloodUntilUtc.AddSeconds(2);
+
+                if (candidateFloodUntil > _uploadActiveFloodUntilUtc)
+                {
+                    _uploadActiveFloodUntilUtc = candidateFloodUntil;
+                }
+                floodUntilLocal = _uploadActiveFloodUntilUtc.ToLocalTime();
+
+                shouldLog = !isSameActiveFlood && (now - _lastUploadChunkFloodLoggedUtc).TotalMilliseconds >= UploadFloodDedupWindowMs;
+                if (shouldLog)
+                {
+                    _lastUploadChunkFloodLoggedUtc = now;
+                }
+                currentPacingDelay = _uploadPacingDelayMs;
+            }
+
+            if (shouldLog)
+            {
+                AppLogger.Warn("TelegramService", $"[Upload Chunk FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}) при передаче частей файла (WTelegramClient ждёт автоматически до {floodUntilLocal:HH:mm:ss}); адаптивная пауза SendMessageAsync ({currentPacingDelay} мс) не изменена.");
+            }
+
+            string? effectiveBannerFile = fileName ?? _activeUploadFileName;
+            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
+            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
         }
 
         private static void RegisterForwardFloodWait(int waitSeconds, string source, string? fileName = null, bool allowHardStop = true)

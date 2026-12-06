@@ -5308,3 +5308,27 @@ _telegramService.UpdateSettings(_settings);
    - В `BackgroundTasksSnapshot` добавлено поле `IsCaptionsYieldingToUploads`; в `BackgroundTasksForm` для очереди подписей при активной выгрузке сначала были заданы статусы `Ждёт выгрузку` / `Ожидает выгрузку` / `Ожидает завершения активной выгрузки файлов`.
    - **Уточнение терминологии UI (`Отправка`)**: чтобы не смешивать выгрузку в Telegram со скачиванием на ПК (`Загрузка`), в `BackgroundTasksForm.cs` и `TelegramService.GetBackgroundTasksSnapshot` везде в интерфейсе и статусах унифицировано слово `Отправка`: заголовок задачи `Загрузка` -> `Отправка`, статус активного файла `Загрузка` -> `Отправка`, а статусы ожидания очереди подписей — `Ждёт отправку`, `Ожидает отправку` и `Состояние: Ожидает завершения активной отправки файлов`.
 
+---
+
+## 188. Обновление `WTelegramClient 4.1.6 -> 4.4.12` (`ParallelTransfers` `2`/`4` на медиа-DC), изоляция чанкового `FLOOD_WAIT`, перенос автобэкапа во время отправки и правка текста в настройках (`TGramFS.csproj`, `TelegramService.cs`, `DatabaseBackupService.cs`, `AuthSettingsForm.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD` от `2026-12-06 03:24:48–03:31:00`):
+1. **`10` параллельных чанков `upload.saveBigFilePart` в `WTelegramClient 4.1.6` на аккаунте без Premium**:
+   - При отключённой очереди подписей (`Captions`) в логе зафиксированы `9` серий `FLOOD_PREMIUM_WAIT_3..6` в середине отправки крупных видео (`54–538` МБ), до вызова `SendMessageAsync`, причём в каждой серии за `400–800` мс падали ровно `10` параллельных RPC.
+   - Причина: в `WTelegramClient 4.1.6` в `Client` был жёстко зашит `SemaphoreSlim _parallelTransfers = new(10)` на основном DC (`Client.Helpers.cs`), что на аккаунте без Telegram Premium упиралось в антифлуд медиа-чанков (`~100+` Мбит/с пиками с откатами на `FLOOD_PREMIUM_WAIT`).
+2. **Ложное раздувание адаптивной паузы `SendMessageAsync` из-за чанковых `FLOOD_WAIT`**:
+   - Ветка `else if (activeUploads > 0)` в `HandleWTelegramLog` вызывала `RegisterUploadFloodWait` даже при `activeUploadMsgs == 0`: короткие автоожидания `upload.saveBigFilePart` разгоняли `_uploadPacingDelayMs` (`0 -> 180 -> 200 -> 625 мс`), беспричинно замедляя последующие мелкие файлы `.ts`/`.sfk`, хотя на `upload.saveBigFilePart` этот таймер не влияет.
+3. **Наложение автобэкапа базы на активную отправку видео (`03:28:19`)**:
+   - Пока `flashX.tv` (`538` МБ) заливался (`03:27:28–03:28:58`), сработал `1`-минутный дебаунс-таймер `DatabaseBackupService` и запустил параллельный `UploadFileAsync` (`10.36` МБ), через `1.03` сек прилетела новая серия `FLOOD_PREMIUM_WAIT_5`.
+
+### Принятое решение:
+1. **Обновление `WTelegramClient` до `4.4.12` и настройка `ParallelTransfers` (`TGramFS.csproj`, `TelegramService.cs`)**:
+   - В `TGramFS.csproj` версия `WTelegramClient` повышена с `4.1.6` до `4.4.12` (в этой ветке `UploadFileAsync` отправляет части через выделенный медиа-DC `GetClientForDC(-_dcSession.DcID, true)` и по умолчанию ограничивает параллелизм значением `2` вместо `10`).
+   - В `InitClient` выставляется безопасный дефолт `_client.ParallelTransfers = 2`, а в `HandleWTelegramResult` после получения `User` (при отсутствии активных передач `_activeUploadPipelineCount == 0 && _activeBackgroundRequestCount == 0`, так как сеттер `ParallelTransfers` нельзя вызывать во время идущей передачи) задаётся `4` для Premium и `2` для обычных аккаунтов; на скорость стриминга/скачивания файлов через `MtprotoDownloadWorkerPool` это не влияет, так как `DownloadFileAsync` используется только для скачивания резервной копии БД.
+2. **Изоляция байтового `FLOOD_WAIT <= 60` сек (`RegisterUploadChunkFloodWait` в `TelegramService.cs`)**:
+   - Добавлен отдельный метод `RegisterUploadChunkFloodWait`: для `activeUploadMsgs == 0 && activeUploads > 0` обновляет `_uploadActiveFloodUntilUtc`, `RecordFloodStateAndPersist` и плашку `FloodWaitScope.Upload` (`isUploadStopped: false`), логируя серию не чаще одного раза за `UploadFloodDedupWindowMs` без изменения `_uploadPacingDelayMs` и без влияния на откат `SendMessageAsync`.
+3. **Отложенный запуск автобэкапа при активной отправке файлов (`TelegramService.cs`, `DatabaseBackupService.cs`)**:
+   - Добавлено свойство `TelegramService.HasActiveUploads` (`_activeUploadPipelineCount > 0 || (!_uploadsPauseGate.IsPaused && _pendingUploadsCount > 0)`).
+   - В `PerformBackupAsync` добавлен параметр `bool isAutoBackup = false` (передаётся из `HandleDatabaseModified` и `ScheduleDelayedAutoBackup`, не затрагивая ручной запуск и выход `isGracefulExit: true`): при активной отправке файлов автобэкап не создаёт снимок, не дёргает Telegram и не вызывает `OnBackupFailed`, а переносится через `ScheduleDelayedAutoBackup(30, triggerReason, "из-за активной отправки файлов в Telegram")`.
+4. **Правка текста чекбокса (`AuthSettingsForm.cs`)**:
+   - Подпись `_chkEnableAutoBackup` заменена с `Включить автоматическую выгрузку бэкапа в Telegram` на `Включить автоматическую отправку бэкапа в Telegram`.

@@ -191,7 +191,7 @@ namespace TGramFS.Services
                     try
                     {
                         AppLogger.Info("DatabaseBackup", $"Сработал Debounce-таймер резервного копирования ({debounceMinutes} мин тишины).");
-                        await PerformBackupAsync($"Автоматический бэкап ({debounceMinutes} мин тишины)");
+                        await PerformBackupAsync($"Автоматический бэкап ({debounceMinutes} мин тишины)", isAutoBackup: true);
                     }
                     catch (Exception ex)
                     {
@@ -205,7 +205,7 @@ namespace TGramFS.Services
         /// Выполняет процедуру создания консистентного снимка и выгрузки в Telegram-канал.
         /// Если обнаружен неразрешенный конфликт с удаленной базой, операция блокируется (если force == false).
         /// </summary>
-        public async Task<bool> PerformBackupAsync(string triggerReason = "Ручной бэкап", bool isGracefulExit = false, bool force = false)
+        public async Task<bool> PerformBackupAsync(string triggerReason = "Ручной бэкап", bool isGracefulExit = false, bool force = false, bool isAutoBackup = false)
         {
             int timeoutMs = isGracefulExit ? 15000 : 3000;
             bool lockAcquired = await _backupLock.WaitAsync(timeoutMs);
@@ -234,7 +234,17 @@ namespace TGramFS.Services
                     OnBackupFailed?.Invoke(LastBackupError);
                     if (!isGracefulExit && _hasUnsavedChanges)
                     {
-                        ScheduleDelayedAutoBackup(hardStopRemainingSec + 5, triggerReason);
+                        ScheduleDelayedAutoBackup(hardStopRemainingSec + 5, triggerReason, "из-за FLOOD_WAIT");
+                    }
+                    return false;
+                }
+
+                if (isAutoBackup && !isGracefulExit && !force && _telegramService.HasActiveUploads)
+                {
+                    AppLogger.Info("DatabaseBackup", "Автоматический бэкап отложен: выполняется активная отправка файлов в Telegram.");
+                    if (_hasUnsavedChanges)
+                    {
+                        ScheduleDelayedAutoBackup(30, triggerReason, "из-за активной отправки файлов в Telegram");
                     }
                     return false;
                 }
@@ -374,7 +384,7 @@ namespace TGramFS.Services
             }
         }
 
-        private void ScheduleDelayedAutoBackup(int delaySeconds, string triggerReason)
+        private void ScheduleDelayedAutoBackup(int delaySeconds, string triggerReason, string delayReason = "из-за FLOOD_WAIT")
         {
             if (_isDisposed) return;
             var settings = _configManager.CurrentSettings?.Database?.Backup;
@@ -390,8 +400,8 @@ namespace TGramFS.Services
                     try
                     {
                         if (_isDisposed || !_hasUnsavedChanges) return;
-                        AppLogger.Info("DatabaseBackup", $"Запуск отложенного автоматического бэкапа после окончания FLOOD_WAIT ({triggerReason}).");
-                        await PerformBackupAsync(triggerReason);
+                        AppLogger.Info("DatabaseBackup", $"Запуск отложенного автоматического бэкапа ({triggerReason}).");
+                        await PerformBackupAsync(triggerReason, isAutoBackup: true);
                     }
                     catch (Exception ex)
                     {
@@ -399,7 +409,7 @@ namespace TGramFS.Services
                     }
                 }, null, TimeSpan.FromSeconds(safeDelaySec), Timeout.InfiniteTimeSpan);
             }
-            AppLogger.Info("DatabaseBackup", $"Автоматический бэкап перенесён на {safeDelaySec} сек (до {DateTime.Now.AddSeconds(safeDelaySec):HH:mm:ss}) из-за FLOOD_WAIT.");
+            AppLogger.Info("DatabaseBackup", $"Автоматический бэкап перенесён на {safeDelaySec} сек (до {DateTime.Now.AddSeconds(safeDelaySec):HH:mm:ss}) {delayReason}.");
         }
 
         private void RotateLocalBackups(string backupDir, int keepCount)
