@@ -88,7 +88,7 @@ namespace TGramFS.UI
             new() { Kind = BackgroundTaskKind.VirtualForwards, Title = "Копирование файлов" },
             new() { Kind = BackgroundTaskKind.Deletions, Title = "Удаление" },
             new() { Kind = BackgroundTaskKind.ChannelMigrations, Title = "Миграция каналов" },
-            new() { Kind = BackgroundTaskKind.Uploads, Title = "Загрузка" },
+            new() { Kind = BackgroundTaskKind.Uploads, Title = "Отправка" },
             new() { Kind = BackgroundTaskKind.Downloads, Title = "Скачивание" },
             new() { Kind = BackgroundTaskKind.Limits, Title = "Ограничения и лимиты" }
         };
@@ -917,7 +917,9 @@ namespace TGramFS.UI
                                     ? (snap.WriteWindowResetUtc.HasValue
                                         ? $"Резерв квоты до {snap.WriteWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
                                         : "Резерв квоты")
-                                    : (i == 0 ? "В работе" : "Ожидает")));
+                                    : (snap.IsCaptionsYieldingToUploads
+                                        ? "Ожидает отправку"
+                                        : (i == 0 ? "В работе" : "Ожидает"))));
                         rows.Add(new DetailRowModel
                         {
                             Key = f.GroupKey,
@@ -926,7 +928,7 @@ namespace TGramFS.UI
                             Col3 = status,
                             ForeColor = isPaused
                                 ? Color.FromArgb(180, 110, 10)
-                                : ((flood != null || snap.IsCaptionCapPaused) ? Color.FromArgb(190, 115, 0) : UITheme.TextMain)
+                                : ((flood != null || snap.IsCaptionCapPaused || snap.IsCaptionsYieldingToUploads) ? Color.FromArgb(190, 115, 0) : UITheme.TextMain)
                         });
                     }
                     break;
@@ -1345,6 +1347,10 @@ namespace TGramFS.UI
                     {
                         stateLine = $"Состояние: Резерв квоты (1 600){FormatHeaderResetSuffix(snap.WriteWindowResetUtc)}";
                     }
+                    else if (snap.IsCaptionsYieldingToUploads)
+                    {
+                        stateLine = "Состояние: Ожидает завершения активной отправки файлов";
+                    }
                     else if (snap.WriteDelayMs > 0)
                     {
                         stateLine += $" • задержка лимита {snap.WriteDelayMs / 1000.0:F1} сек/запрос";
@@ -1394,6 +1400,7 @@ namespace TGramFS.UI
                     if (snap.CaptionsCount > 0)
                     {
                         if (snap.IsCaptionCapPaused) return (snap.CaptionsCount, "Резерв квоты", Color.FromArgb(190, 115, 0));
+                        if (snap.IsCaptionsYieldingToUploads) return (snap.CaptionsCount, "Ждёт отправку", Color.FromArgb(190, 115, 0));
                         return (snap.CaptionsCount, snap.WriteDelayMs > 0 ? "Замедлено" : "Активно", snap.WriteDelayMs > 0 ? Color.FromArgb(190, 115, 0) : UITheme.TextMain);
                     }
                     return (0, "Пусто", UITheme.TextMuted);

@@ -5282,4 +5282,29 @@ _telegramService.UpdateSettings(_settings);
    - Шапка правой панели: `Состояние: Потолок квоты (1 920) • сброс в HH:mm:ss (через MM:SS)` (и аналогично `Резерв квоты (1 600)`), с живым обратным отсчётом каждую секунду.
    - Вкладка «Ограничения и лимиты»: заголовок `Активных пауз FLOOD_WAIT нет • действует превентивный потолок квоты` при активном потолке квоты, краткие названия строк (`Лимит отправки и подписей (Send + Edit)`, `Лимит межканальной пересылки (Forward)`) и статусы без двойных скобок (`Потолок 1 920 • сброс в HH:mm:ss (через MM:SS)`, `Резерв 1 600 • ...`, `Норма • ...`).
 
+---
+
+## 187. Полная уступка очереди подписей выгрузкам (`3` сек охлаждения), фикс `HandleWTelegramLog`, пост-RPC интервал `SendMessageAsync` `275` мс и рампа `0 -> 180 -> 200` мс (`TelegramService.cs`, `BackgroundTasksForm.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD` от `2026-12-06 02:36:02–28`):
+1. **Холодный старт мелких файлов с `0` мс (`02:36:02.933–04.939`)**:
+   - Сегменты `.m4s` (~`80–90` КБ) загружались за `55–100` мс; при адаптивной паузе `0` мс (включая автосброс после `>= 5` мин простоя) `10` подряд идущих `SendMessageAsync` разогнались до `~5.3–5.4` сообщ./сек (`~185–190` мс на цикл) и получили стартовый `FLOOD_WAIT_3` (`#3321` на `fragment-164`).
+2. **Наложение `ProcessCaptionQueueAsync` и пропуск `FLOOD_WAIT` в `HandleWTelegramLog` (`02:36:05–18`)**:
+   - Прежняя уступка `priorityYieldDelayMs = 2500` мс в `EnsureCaptionPacingDelayAsync` лишь замедляла, но не останавливала `Messages_EditMessage`: фоновая очередь подписей продолжала бить в тот же канал и часовое/короткое окно записи (`#3572..#3576`) поверх активной отправки файлов на `150` мс (`~2.9–3.0` файл./с -> суммарно с подписями `~3.3–3.4+` write-RPC/с), что вызвало `FLOOD_WAIT_5` (`#1C55`, `150 -> 200` мс) и `FLOOD_WAIT_4` (`#A59A`).
+   - Из-за приоритета ветки `else if (activeUploadMsgs > 0)` в `HandleWTelegramLog` короткие `FLOOD_WAIT <= 60` сек от `Messages_EditMessage` во время активной отправки (`#C961`, `#A59A`) ошибочно уходили в дедупликацию `RegisterUploadFloodWait`, а `TriggerCaptionFloodWait` не вызывался вообще (`_captionAdaptiveFloorDelayMs` оставался `0`).
+   - Кроме того, в `WinFspServer.Cleanup` между последовательными мелкими файлами есть зазор `~10–15` мс, когда `_activeUploadPipelineCount == 0` и `_pendingUploadsCount == 0`, куда подписи могли проскочить без окна охлаждения.
+
+### Принятое решение:
+1. **Полная приостановка `ProcessCaptionQueueAsync` при активной выгрузке (`TelegramService.cs`)**:
+   - Добавлены `IsUploadBusyForCaptionYield` и `WaitForCaptionUploadYieldAsync`: при наличии активных или не поставленных на паузу ожидающих выгрузок, во время `3`-секундного окна охлаждения `UploadCaptionYieldCooldownMs = 3000` после `_lastUploadActivityFinishedUtc` (закрывающего `10–15` мс зазоры между файлами), а также при коротком `Upload FLOOD_WAIT <= 60` сек очередь подписей полностью ждёт (не блокируясь при длинном `UploadHardStop > 60` сек, когда новые выгрузки уже отвергаются).
+   - Добавлена повторная проверка `IsUploadBusyForCaptionYield` непосредственно перед вызовом `UpdateMessageCaptionAsync` после ожидания квоты/пейсинга. Старая частичная задержка `priorityYieldDelayMs` удалена из `EnsureCaptionPacingDelayAsync`.
+2. **Фикс `HandleWTelegramLog` при конкурентных RPC (`TelegramService.cs`)**:
+   - В ветке `waitSeconds <= UploadHardStopThresholdSeconds` при совпадении `activeCaptions > 0` с `activeUploadMsgs > 0`, `activeForwards > 0` или `activeDownloads > 0` теперь дополнительно вызывается `TriggerCaptionFloodWait`, чтобы не терять адаптивный порог очереди подписей.
+3. **Пост-RPC интервал `SendMessageAsync` (`275` мс) и адаптивная ступень `0 -> 180 -> 200` мс (`TelegramService.cs`)**:
+   - В `SendUploadMediaMessageWithRetryAsync` добавлен вызов `MarkUploadSendMessageCompleted()` (`_lastUploadSendMessageCompletedUtc`).
+   - В `EnsureUploadMessagePacingAsync` обеспечен базовый пост-RPC интервал `UploadBaselinePostRpcIntervalMs = 275` мс от завершения предыдущего `SendMessageAsync` до старта следующего: на мелких файлах (~`95` мс выгрузка байтов) это даёт мягкую `~180`-мс паузу с самого старта без холодного `FLOOD_WAIT_3`, на превью галереи защищает двойную отправку, а крупные файлы (`>= 275` мс выгрузки байтов) идут с `0` мс дополнительного ожидания.
+   - `UploadPacingInitialFloodDelayMs` повышен с `150` до `180` мс с добавлением `UploadPacingSecondFloodDelayMs = 200` мс в `RegisterUploadFloodWait`: при срабатывании `FLOOD_WAIT` адаптивная добавка идёт по схеме `0 -> 180 -> 200 -> 250...` мс (без лишнего промежуточного шага на `150` мс).
+4. **Отображение ожидания в UI (`TelegramService.cs`, `BackgroundTasksForm.cs`)**:
+   - В `BackgroundTasksSnapshot` добавлено поле `IsCaptionsYieldingToUploads`; в `BackgroundTasksForm` для очереди подписей при активной выгрузке сначала были заданы статусы `Ждёт выгрузку` / `Ожидает выгрузку` / `Ожидает завершения активной выгрузки файлов`.
+   - **Уточнение терминологии UI (`Отправка`)**: чтобы не смешивать выгрузку в Telegram со скачиванием на ПК (`Загрузка`), в `BackgroundTasksForm.cs` и `TelegramService.GetBackgroundTasksSnapshot` везде в интерфейсе и статусах унифицировано слово `Отправка`: заголовок задачи `Загрузка` -> `Отправка`, статус активного файла `Загрузка` -> `Отправка`, а статусы ожидания очереди подписей — `Ждёт отправку`, `Ожидает отправку` и `Состояние: Ожидает завершения активной отправки файлов`.
 

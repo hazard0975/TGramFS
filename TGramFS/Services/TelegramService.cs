@@ -141,6 +141,7 @@ namespace TGramFS.Services
         public DateTime? WriteWindowResetUtc { get; init; }
         public bool IsWriteCapPaused { get; init; }
         public bool IsCaptionCapPaused { get; init; }
+        public bool IsCaptionsYieldingToUploads { get; init; }
 
         public int ForwardHourlyCount { get; init; }
         public int ForwardHourlyLimit { get; init; }
@@ -947,15 +948,27 @@ namespace TGramFS.Services
                         else if (activeUploadMsgs > 0)
                         {
                             RegisterUploadFloodWait(waitSeconds, "WTelegram", _activeUploadFileName);
+                            if (activeCaptions > 0)
+                            {
+                                TriggerCaptionFloodWait(waitSeconds, "WTelegram (совместно с отправкой)");
+                            }
                         }
                         else if (activeForwards > 0)
                         {
                             RegisterForwardFloodWait(waitSeconds, "WTelegram", _activeForwardFileName, allowHardStop: _activeForwardAllowHardStop);
+                            if (activeCaptions > 0)
+                            {
+                                TriggerCaptionFloodWait(waitSeconds, "WTelegram (совместно с пересылкой)");
+                            }
                         }
                         else if (activeDownloads > 0)
                         {
                             RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
                             NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
+                            if (activeCaptions > 0)
+                            {
+                                TriggerCaptionFloodWait(waitSeconds, "WTelegram (совместно со скачиванием)");
+                            }
                         }
                         else if (activeCaptions > 0)
                         {
@@ -1050,6 +1063,8 @@ namespace TGramFS.Services
         private VirtualForwardProgressState? _latestVirtualForwardProgress;
         private readonly object _virtualForwardProgressLock = new();
         private readonly SemaphoreSlim _captionSignal = new SemaphoreSlim(0, int.MaxValue);
+        private const int UploadCaptionYieldCooldownMs = 3000;
+        private volatile bool _isCaptionYieldedToUploads = false;
 
         /// <summary>
         /// Помечает канал как ожидающий полного уничтожения, чтобы воркер очереди удаления не удалял его сообщения поштучно.
@@ -2782,6 +2797,94 @@ namespace TGramFS.Services
             Task.Run(() => ProcessCaptionQueueAsync(_queueCts.Token));
         }
 
+        private bool IsUploadBusyForCaptionYield(DateTime nowUtc, out int waitMs)
+        {
+            int activePipelines = Volatile.Read(ref _activeUploadPipelineCount);
+            int pendingUploads = Volatile.Read(ref _pendingUploadsCount);
+            bool uploadsPausedByUser = _uploadsPauseGate.IsPaused;
+
+            if (activePipelines > 0 || (!uploadsPausedByUser && pendingUploads > 0))
+            {
+                waitMs = 500;
+                return true;
+            }
+
+            DateTime lastFinishedUtc;
+            DateTime activeFloodUntilUtc;
+            DateTime hardStopUntilUtc;
+            lock (_uploadPacingLock)
+            {
+                lastFinishedUtc = _lastUploadActivityFinishedUtc;
+                activeFloodUntilUtc = _uploadActiveFloodUntilUtc;
+                hardStopUntilUtc = _uploadHardStopUntilUtc;
+            }
+
+            int remainingMs = 0;
+            if (lastFinishedUtc != DateTime.MinValue)
+            {
+                double cooldownLeftMs = UploadCaptionYieldCooldownMs - (nowUtc - lastFinishedUtc).TotalMilliseconds;
+                if (cooldownLeftMs > remainingMs)
+                {
+                    remainingMs = (int)Math.Ceiling(cooldownLeftMs);
+                }
+            }
+
+            // При коротком FLOOD_WAIT отправки (<= 60 сек) не даём подписям сразу бить в тот же канал/лимит.
+            // При длинном UploadHardStop (> 60 сек) отправки остановлены, поэтому после 3-сек охлаждения подписи могут продолжить работу.
+            if (activeFloodUntilUtc > nowUtc && hardStopUntilUtc <= nowUtc)
+            {
+                double floodLeftMs = (activeFloodUntilUtc - nowUtc).TotalMilliseconds;
+                if (floodLeftMs > remainingMs)
+                {
+                    remainingMs = (int)Math.Ceiling(floodLeftMs);
+                }
+            }
+
+            if (remainingMs > 0)
+            {
+                waitMs = Math.Min(1000, Math.Max(50, remainingMs));
+                return true;
+            }
+
+            waitMs = 0;
+            return false;
+        }
+
+        private async Task WaitForCaptionUploadYieldAsync(CancellationToken token)
+        {
+            bool loggedYieldStart = false;
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    await _captionsPauseGate.WaitIfPausedAsync(token);
+
+                    if (!IsUploadBusyForCaptionYield(DateTime.UtcNow, out int waitMs))
+                    {
+                        break;
+                    }
+
+                    _isCaptionYieldedToUploads = true;
+                    if (!loggedYieldStart)
+                    {
+                        loggedYieldStart = true;
+                        AppLogger.Info("TelegramService", $"[Caption Queue] Обнаружена активная отправка файлов: фоновое обновление подписей приостановлено до завершения отправки и {UploadCaptionYieldCooldownMs / 1000}-сек охлаждения.");
+                    }
+
+                    await Task.Delay(waitMs, token);
+                }
+            }
+            finally
+            {
+                _isCaptionYieldedToUploads = false;
+            }
+
+            if (loggedYieldStart)
+            {
+                AppLogger.Info("TelegramService", "[Caption Queue] Отправка файлов завершена (окно охлаждения пройдено): возобновляем фоновое обновление подписей.");
+            }
+        }
+
         private async Task ProcessCaptionQueueAsync(System.Threading.CancellationToken token)
         {
             while (!token.IsCancellationRequested)
@@ -2796,6 +2899,7 @@ namespace TGramFS.Services
                         currentItem = _repository.GetNextPendingCaptionUpdate();
                         if (currentItem != null)
                         {
+                            await WaitForCaptionUploadYieldAsync(token);
                             await WaitForCaptionQuotaCapIfNeededAsync(token);
                             await EnsureCaptionFloodWaitDelayAsync(token);
                             int captionTierDelayMs = await EnsureCaptionPacingDelayAsync(token);
@@ -2819,11 +2923,22 @@ namespace TGramFS.Services
                                 _lastNotifiedCaptionTierDelayMs = captionTierDelayMs;
                             }
 
+                            // Контрольная проверка перед самым RPC: если загрузка стартовала пока мы ждали пейсинг/квоту — сразу уступаем.
+                            if (IsUploadBusyForCaptionYield(DateTime.UtcNow, out _))
+                            {
+                                currentItem = null;
+                                continue;
+                            }
+
                             long? targetChannelId = currentItem.ChannelId ?? _repository.GetChannelIdByTgMessageId(currentItem.TgMessageId);
                             await UpdateMessageCaptionAsync(currentItem.TgMessageId, currentItem.NewCaption, targetChannelId);
                             _repository.RemovePendingCaptionUpdate(currentItem.Id);
                             currentItem = null;
                             continue;
+                        }
+                        else
+                        {
+                            _isCaptionYieldedToUploads = false;
                         }
                     }
                 }
@@ -4384,21 +4499,11 @@ namespace TGramFS.Services
                 int writeHourCount = GetWriteHourlyStats(now, out _, out int sendCount, out int captionCount, out _);
                 hourlyPreventiveMs = ComputeHourlyPreventiveDelayMs(writeHourCount);
                 _wasCaptionRateWarningActive = writeHourCount >= CaptionHourlyCapThreshold;
-                var activeInstance = _activeInstance;
-                bool hasActiveUploads = activeInstance != null &&
-                    (Volatile.Read(ref activeInstance._activeUploadPipelineCount) > 0 ||
-                     Volatile.Read(ref activeInstance._pendingUploadsCount) > 0);
-                int priorityYieldDelayMs = hasActiveUploads
-                    ? (hourlyPreventiveMs > 0
-                        ? Math.Min(10000, Math.Max(5000, hourlyPreventiveMs * 2))
-                        : 2500)
-                    : 0;
-                int effectiveDelayMs = Math.Max(Math.Max(tierDelayMs, _captionAdaptiveFloorDelayMs), Math.Max(hourlyPreventiveMs, priorityYieldDelayMs));
+                int effectiveDelayMs = Math.Max(Math.Max(tierDelayMs, _captionAdaptiveFloorDelayMs), hourlyPreventiveMs);
                 if (hourlyPreventiveMs > 0 && hourlyPreventiveMs != _lastLoggedCaptionPreventiveDelayMs)
                 {
                     _lastLoggedCaptionPreventiveDelayMs = hourlyPreventiveMs;
-                    string yieldTag = priorityYieldDelayMs > hourlyPreventiveMs ? $" (уступка приоритета активной выгрузке: {priorityYieldDelayMs} мс)" : string.Empty;
-                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit ({writeHourCount}/{HourlyRateReferenceLimit}, Send={sendCount}, Edit={captionCount}): активировано замедление {hourlyPreventiveMs / 1000.0:F1} сек{yieldTag}.");
+                    AppLogger.Info("TelegramService", $"[Caption Pacing] Общее окно Send+Edit ({writeHourCount}/{HourlyRateReferenceLimit}, Send={sendCount}, Edit={captionCount}): активировано замедление {hourlyPreventiveMs / 1000.0:F1} сек.");
                 }
                 else if (hourlyPreventiveMs == 0 && _lastLoggedCaptionPreventiveDelayMs > 0)
                 {
@@ -4716,7 +4821,8 @@ namespace TGramFS.Services
         }
 
         // Изолированный адаптивный пейсинг исходящих сообщений при загрузке файлов в Telegram.
-        // Стартует с 0 мс; при первом FLOOD_WAIT выставляется 150 мс, далее +50 мс за каждый новый эпизод (потолок 2000 мс).
+        // Базовый пост-RPC интервал между завершением предыдущего SendMessageAsync и стартом следующего — 275 мс (для мелких файлов без холодного старта; крупные файлы >= 275 мс идут с 0 мс ожидания).
+        // Адаптивная добавка стартует с 0 мс; при первом FLOOD_WAIT выставляется 180 мс, затем 200 мс, далее +50 мс за каждый новый эпизод (потолок 2000 мс).
         // При FLOOD_WAIT > 60 сек выставляется жёсткая блокировка новых отправок (_uploadHardStopUntilUtc) до истечения таймера Telegram.
         // Откат: -25 мс через 90 сек чистой работы; при касании границы интервал удваивается (90 -> 180 -> 300 сек).
         // При простое >= 5 мин между отправками задержка и интервал сбрасываются к 0 мс / 90 сек.
@@ -4733,8 +4839,11 @@ namespace TGramFS.Services
         private static DateTime _uploadLastPacingChangeUtc = DateTime.MinValue;
         private static DateTime _uploadLastDecayAttemptUtc = DateTime.MinValue;
         private static DateTime _lastUploadActivityFinishedUtc = DateTime.MinValue;
+        private static DateTime _lastUploadSendMessageCompletedUtc = DateTime.MinValue;
         private static readonly Dictionary<FloodWaitScope, DateTime> _lastFloodBannerNotifyByScopeUtc = new();
-        private const int UploadPacingInitialFloodDelayMs = 150;
+        private const int UploadBaselinePostRpcIntervalMs = 275;
+        private const int UploadPacingInitialFloodDelayMs = 180;
+        private const int UploadPacingSecondFloodDelayMs = 200;
         private const int UploadPacingStepMs = 50;
         private const int UploadPacingMaxDelayMs = 2000;
         private const int UploadPacingDecayStepMs = 25;
@@ -6197,17 +6306,38 @@ namespace TGramFS.Services
             }
         }
 
+        private static void MarkUploadSendMessageCompleted()
+        {
+            lock (_uploadPacingLock)
+            {
+                _lastUploadSendMessageCompletedUtc = DateTime.UtcNow;
+            }
+        }
+
         private static async Task EnsureUploadMessagePacingAsync(CancellationToken cancellationToken = default)
         {
             int delayMs;
+            DateTime lastCompletedUtc;
             lock (_uploadPacingLock)
             {
                 delayMs = _uploadPacingDelayMs;
+                lastCompletedUtc = _lastUploadSendMessageCompletedUtc;
             }
 
-            if (delayMs > 0)
+            int baselineRemainingMs = 0;
+            if (lastCompletedUtc != DateTime.MinValue)
             {
-                await Task.Delay(delayMs, cancellationToken);
+                double elapsedMs = (DateTime.UtcNow - lastCompletedUtc).TotalMilliseconds;
+                if (elapsedMs < UploadBaselinePostRpcIntervalMs)
+                {
+                    baselineRemainingMs = Math.Max(0, UploadBaselinePostRpcIntervalMs - (int)Math.Floor(elapsedMs));
+                }
+            }
+
+            int totalDelayMs = baselineRemainingMs + delayMs;
+            if (totalDelayMs > 0)
+            {
+                await Task.Delay(totalDelayMs, cancellationToken);
             }
         }
 
@@ -6262,7 +6392,9 @@ namespace TGramFS.Services
                     previousDelay = _uploadPacingDelayMs;
                     updatedDelay = previousDelay == 0
                         ? UploadPacingInitialFloodDelayMs
-                        : Math.Min(UploadPacingMaxDelayMs, previousDelay + UploadPacingStepMs);
+                        : (previousDelay < UploadPacingSecondFloodDelayMs
+                            ? UploadPacingSecondFloodDelayMs
+                            : Math.Min(UploadPacingMaxDelayMs, previousDelay + UploadPacingStepMs));
                     _uploadPacingDelayMs = updatedDelay;
 
                     // Анти-пила: если флуд вернулся в пределах окна после недавнего снижения — удваиваем интервал отката (90 -> 180 -> 300 сек)
@@ -6922,6 +7054,7 @@ namespace TGramFS.Services
                     }
                     finally
                     {
+                        MarkUploadSendMessageCompleted();
                         EndUploadMessageRpc();
                     }
                 }
@@ -9318,7 +9451,7 @@ namespace TGramFS.Services
                     long tx = Volatile.Read(ref u.TransferredBytes);
                     string status = _uploadsPauseGate.IsPaused && !u.IsActive
                         ? "На паузе"
-                        : (u.IsActive ? "Загрузка" : "Ожидает в очереди");
+                        : (u.IsActive ? "Отправка" : "Ожидает в очереди");
                     return new ActiveTransferSnapshot
                     {
                         FileName = u.FileName,
@@ -9400,6 +9533,7 @@ namespace TGramFS.Services
                 WriteWindowResetUtc = writeResetUtc,
                 IsWriteCapPaused = writeHourlyCount >= UploadHourlyCapThreshold && writeResetUtc.HasValue && writeResetUtc.Value > now,
                 IsCaptionCapPaused = writeHourlyCount >= CaptionHourlyCapThreshold && writeResetUtc.HasValue && writeResetUtc.Value > now,
+                IsCaptionsYieldingToUploads = dbCounts.CaptionsCount > 0 && !_captionsPauseGate.IsPaused && (_isCaptionYieldedToUploads || IsUploadBusyForCaptionYield(now, out _)),
 
                 ForwardHourlyCount = forwardHourlyCount,
                 ForwardHourlyLimit = ForwardHourlyRateReferenceLimit,
