@@ -1651,4 +1651,7 @@
   - В `TelegramService.cs` (`InitClient`, `HandleWTelegramResult`) добавлена безопасная настройка `_client.ParallelTransfers` (`2` для обычных аккаунтов и `4` для Telegram Premium при отсутствии активных передач) с логированием статуса Premium и `ParallelTransfers`.
   - В `HandleWTelegramLog` ветка коротких `FLOOD_WAIT <= 60` сек при передаче частей файла (`activeUploadMsgs == 0 && activeUploads > 0`) переведена на `RegisterUploadChunkFloodWait`: обновляется баннер, `_uploadActiveFloodUntilUtc` и дедуплицированный лог без ложного разгона адаптивной паузы `SendMessageAsync`.
   - В `TelegramService.HasActiveUploads` и `DatabaseBackupService.cs` (`HandleDatabaseModified`, `PerformBackupAsync`, `ScheduleDelayedAutoBackup`) добавлен перенос автоматических бэкапов на `30` сек при активной отправке файлов без запуска параллельного `UploadFileAsync` и без ложного срабатывания `OnBackupFailed`; в `AuthSettingsForm.cs` текст чекбокса автобэкапа обновлён на `Включить автоматическую отправку бэкапа в Telegram`.
+- [x] **8.181. Унификация терминологии UI и уведомлений бэкапа/обновлений (`Выгрузка` / `Загрузка` в Telegram -> `Отправка`) (`DECISIONS_LOG #189`, `AuthSettingsForm.cs`, `TrayContext.cs`, `AboutForm.cs`, `DatabaseBackupService.cs`)**:
+  - В `AuthSettingsForm.cs`, `TrayContext.cs`, `AboutForm.cs` и пользовательских сообщениях/логах `DatabaseBackupService.cs` слово «Выгрузка» (и «загрузка» применительно к отправке файлов в Telegram при предупреждении перед перезапуском обновления в `AboutForm`) заменено на «Отправка».
+
 

@@ -222,15 +222,15 @@ namespace TGramFS.Services
                 if (!_telegramService.IsAuthorized)
                 {
                     LastBackupError = "Telegram не авторизован";
-                    AppLogger.Warn("DatabaseBackup", "Клиент Telegram не авторизован. Выгрузка резервной копии отменена.");
+                    AppLogger.Warn("DatabaseBackup", "Клиент Telegram не авторизован. Отправка резервной копии отменена.");
                     OnBackupFailed?.Invoke(LastBackupError);
                     return false;
                 }
 
                 if (_telegramService.TryGetUploadHardStop(out int hardStopRemainingSec, out DateTime hardStopUntilUtc, notifyBanner: false))
                 {
-                    LastBackupError = $"Выгрузка отложена из-за FLOOD_WAIT Telegram (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss})";
-                    AppLogger.Warn("DatabaseBackup", $"Выгрузка резервной копии отложена без создания снимка и обращения к Telegram: активен FLOOD_WAIT отправки (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
+                    LastBackupError = $"Отправка отложена из-за FLOOD_WAIT Telegram (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss})";
+                    AppLogger.Warn("DatabaseBackup", $"Отправка резервной копии отложена без создания снимка и обращения к Telegram: активен FLOOD_WAIT отправки (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
                     OnBackupFailed?.Invoke(LastBackupError);
                     if (!isGracefulExit && _hasUnsavedChanges)
                     {
@@ -255,9 +255,9 @@ namespace TGramFS.Services
                     if (_hasConflict)
                     {
                         string conflictMsg = _conflictDetails ?? "Обнаружен конфликт версий: в Telegram есть более свежая копия базы от другого устройства.";
-                        AppLogger.Warn("DatabaseBackup", $"Выгрузка бэкапа заблокирована из-за неразрешенного конфликта: {conflictMsg}");
+                        AppLogger.Warn("DatabaseBackup", $"Отправка бэкапа заблокирована из-за неразрешенного конфликта: {conflictMsg}");
                         OnCloudSyncConflict?.Invoke(conflictMsg);
-                        OnBackupFailed?.Invoke("Выгрузка заблокирована: конфликт версий базы данных");
+                        OnBackupFailed?.Invoke("Отправка заблокирована: конфликт версий базы данных");
                         return false;
                     }
 
@@ -280,9 +280,9 @@ namespace TGramFS.Services
                                     string senderMachine = ExtractMachineName(captionCheck);
                                     _hasConflict = true;
                                     _conflictDetails = $"В Telegram найдена более свежая копия базы от {senderMachine} (сообщение #{remoteMsgId}), которая еще не была синхронизирована.";
-                                    AppLogger.Warn("DatabaseBackup", $"Выгрузка бэкапа заблокирована: {_conflictDetails}");
-                                    OnCloudSyncConflict?.Invoke($"Выгрузка отменена: в Telegram доступна более свежая база от {senderMachine}. Синхронизируйте базу перед выгрузкой.");
-                                    OnBackupFailed?.Invoke("Выгрузка заблокирована: в облаке есть более свежая копия от другого ПК");
+                                    AppLogger.Warn("DatabaseBackup", $"Отправка бэкапа заблокирована: {_conflictDetails}");
+                                    OnCloudSyncConflict?.Invoke($"Отправка отменена: в Telegram доступна более свежая база от {senderMachine}. Синхронизируйте базу перед отправкой.");
+                                    OnBackupFailed?.Invoke("Отправка заблокирована: в облаке есть более свежая копия от другого ПК");
                                     return false;
                                 }
                             }
@@ -290,7 +290,7 @@ namespace TGramFS.Services
                     }
                     catch (Exception exCheck)
                     {
-                        AppLogger.Debug("DatabaseBackup", $"Не удалось проверить удаленный бэкап перед выгрузкой: {exCheck.Message}");
+                        AppLogger.Debug("DatabaseBackup", $"Не удалось проверить удаленный бэкап перед отправкой: {exCheck.Message}");
                     }
                 }
 
@@ -363,7 +363,7 @@ namespace TGramFS.Services
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
             {
                 LastBackupError = $"Ограничение Telegram FLOOD_WAIT ({rpcEx.X} сек)";
-                AppLogger.Warn("DatabaseBackup", $"Выгрузка резервной копии приостановлена из-за FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек).");
+                AppLogger.Warn("DatabaseBackup", $"Отправка резервной копии приостановлена из-за FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек).");
                 OnBackupFailed?.Invoke(LastBackupError);
                 if (!isGracefulExit && _hasUnsavedChanges)
                 {
@@ -570,7 +570,7 @@ namespace TGramFS.Services
             catch (Exception ex)
             {
                 _hasConflict = true;
-                _conflictDetails = $"Сбой восстановления базы из Telegram: {ex.Message}. Выгрузка локальной базы заблокирована.";
+                _conflictDetails = $"Сбой восстановления базы из Telegram: {ex.Message}. Отправка локальной базы заблокирована.";
                 AppLogger.Error("DatabaseBackup", $"Ошибка восстановления базы данных из Telegram: {ex.Message}", ex);
                 statusCallback?.Invoke($"Ошибка: {ex.Message}");
                 OnCloudSyncConflict?.Invoke(_conflictDetails);
@@ -659,7 +659,7 @@ namespace TGramFS.Services
                     _hasConflict = true;
                     _conflictDetails = $"В Telegram доступна более свежая база от {senderMachine} (сообщение #{latestMsgId}), но на локальном ПК есть несохраненные изменения.";
                     AppLogger.Warn("DatabaseBackup", $"[Синхронизация] Обнаружен конфликт: {_conflictDetails}");
-                    string conflictNotice = $"В Telegram доступна свежая база от {senderMachine}, но на этом ПК есть несохраненные изменения. Выгрузка базы заблокирована.";
+                    string conflictNotice = $"В Telegram доступна свежая база от {senderMachine}, но на этом ПК есть несохраненные изменения. Отправка базы заблокирована.";
                     _pendingConflictNotification = conflictNotice;
                     OnCloudSyncConflict?.Invoke(conflictNotice);
                     return false;
@@ -709,7 +709,7 @@ namespace TGramFS.Services
             catch (Exception ex)
             {
                 _hasConflict = true;
-                _conflictDetails = $"Сбой фоновой синхронизации базы из Telegram: {ex.Message}. Выгрузка локальной базы заблокирована.";
+                _conflictDetails = $"Сбой фоновой синхронизации базы из Telegram: {ex.Message}. Отправка локальной базы заблокирована.";
                 AppLogger.Error("DatabaseBackup", $"Ошибка при фоновой синхронизации базы из Telegram: {ex.Message}", ex);
                 _pendingConflictNotification = _conflictDetails;
                 OnCloudSyncConflict?.Invoke(_conflictDetails);

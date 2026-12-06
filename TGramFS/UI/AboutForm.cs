@@ -641,13 +641,13 @@ namespace TGramFS.UI
                 return;
             }
 
-            // Проверяем, идут ли активные выгрузки в Telegram
+            // Проверяем, идёт ли активная отправка файлов в Telegram
             if (_telegramService.PendingUploadsCount > 0)
             {
                 var askActive = MessageBox.Show(
-                    $"В данный момент в Telegram загружаются файлы ({_telegramService.PendingUploadsCount} в очереди).\n" +
-                    "Перезапуск приложения для обновления прервет текущие выгрузки.\n\nПродолжить обновление?",
-                    "Внимание: идут активные загрузки",
+                    $"В данный момент в Telegram отправляются файлы ({_telegramService.PendingUploadsCount} в очереди).\n" +
+                    "Перезапуск приложения для обновления прервет текущую отправку.\n\nПродолжить обновление?",
+                    "Внимание: идёт отправка файлов",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning);
 

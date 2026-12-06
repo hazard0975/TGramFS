@@ -868,7 +868,7 @@ namespace TGramFS.UI
                     {
                         if (_backupService.HasConflict)
                         {
-                            MessageBox.Show($"Выгрузка заблокирована из-за конфликта версий:\n{_backupService.ConflictDetails}", "Конфликт синхронизации", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show($"Отправка заблокирована из-за конфликта версий:\n{_backupService.ConflictDetails}", "Конфликт синхронизации", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         }
                         else if (!string.IsNullOrWhiteSpace(_backupService.LastBackupError))
                         {
