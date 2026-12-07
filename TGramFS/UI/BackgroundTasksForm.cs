@@ -758,7 +758,7 @@ namespace TGramFS.UI
                         break;
                     case BackgroundTaskKind.Limits:
                         _lvDetails.Columns.Add("Контур / Ограничение", 250);
-                        _lvDetails.Columns.Add("Значение", 105, HorizontalAlignment.Right);
+                        _lvDetails.Columns.Add("Значение", 115, HorizontalAlignment.Right);
                         _lvDetails.Columns.Add("Статус", 265);
                         break;
                     default:
@@ -802,8 +802,8 @@ namespace TGramFS.UI
                 switch (layoutKind)
                 {
                     case DetailColumnLayoutKind.Limits:
-                        col2W = Math.Clamp((int)(totalW * 0.16), UITheme.Scale(95, _currentDpiScale), UITheme.Scale(120, _currentDpiScale));
-                        col3W = Math.Clamp((int)(totalW * 0.45), UITheme.Scale(275, _currentDpiScale), UITheme.Scale(325, _currentDpiScale));
+                        col2W = Math.Clamp((int)(totalW * 0.17), UITheme.Scale(100, _currentDpiScale), UITheme.Scale(132, _currentDpiScale));
+                        col3W = Math.Clamp((int)(totalW * 0.44), UITheme.Scale(275, _currentDpiScale), UITheme.Scale(325, _currentDpiScale));
                         break;
                     case DetailColumnLayoutKind.Transfers:
                         col2W = Math.Clamp((int)(totalW * 0.26), UITheme.Scale(135, _currentDpiScale), UITheme.Scale(185, _currentDpiScale));
@@ -1133,6 +1133,33 @@ namespace TGramFS.UI
                         ForeColor = writeColor
                     });
 
+                    int writeTotal = snap.WriteHourlyCount;
+                    int sendPct = writeTotal > 0
+                        ? (int)Math.Round(snap.WriteSendCount * 100.0 / writeTotal)
+                        : 0;
+                    int editPct = writeTotal > 0
+                        ? Math.Max(0, 100 - sendPct)
+                        : 0;
+
+                    rows.Add(new DetailRowModel
+                    {
+                        Key = "rate:write:send",
+                        Col1 = "  ├─ Отправка файлов (Send)",
+                        Col2 = snap.WriteSendCount.ToString("N0", RuCulture),
+                        Col3 = writeTotal > 0 ? $"файлы и бэкапы ({sendPct}% от расхода)" : "файлы и бэкапы",
+                        ForeColor = UITheme.TextMuted
+                    });
+
+                    string editNote = snap.IsCaptionCapPaused ? "резерв с 1 600 • пауза" : "резерв с 1 600";
+                    rows.Add(new DetailRowModel
+                    {
+                        Key = "rate:write:edit",
+                        Col1 = "  └─ Обновление подписей (Edit)",
+                        Col2 = snap.WriteCaptionCount.ToString("N0", RuCulture),
+                        Col3 = writeTotal > 0 ? $"{editNote} ({editPct}% от расхода)" : editNote,
+                        ForeColor = snap.IsCaptionCapPaused ? Color.FromArgb(190, 115, 0) : UITheme.TextMuted
+                    });
+
                     string fwdResetHint = FormatFixedWindowReset(snap.ForwardWindowResetUtc);
                     string fwdStatus;
                     Color fwdColor;
@@ -1161,6 +1188,19 @@ namespace TGramFS.UI
                         Col2 = $"{snap.ForwardHourlyCount.ToString("N0", RuCulture)} / {snap.ForwardHourlyLimit.ToString("N0", RuCulture)}",
                         Col3 = fwdStatus,
                         ForeColor = fwdColor
+                    });
+
+                    string deleteStatus = snap.DeleteWindowResetUtc.HasValue
+                        ? $"без лимита • {FormatFixedWindowReset(snap.DeleteWindowResetUtc)}"
+                        : "без лимита (окно не запущено)";
+
+                    rows.Add(new DetailRowModel
+                    {
+                        Key = "rate:delete",
+                        Col1 = "Удаление сообщений (RPC / шт.)",
+                        Col2 = $"{snap.DeleteRpcCount.ToString("N0", RuCulture)} ({snap.DeleteMessageCount.ToString("N0", RuCulture)})",
+                        Col3 = deleteStatus,
+                        ForeColor = UITheme.TextMain
                     });
                     break;
                 }
