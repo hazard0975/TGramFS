@@ -5469,3 +5469,21 @@ _telegramService.UpdateSettings(_settings);
    - В `TrayProgressOverlay`: в заголовках плашек выводится точный код `FLOOD_PREMIUM_WAIT` или `FLOOD_WAIT` (также исправлен заголовок `FloodWaitScope.Upload` на `ПАУЗА ОТПРАВКИ • ...`), в нижней строке для `IsPremiumWait` отображается `"Лимит без Premium: ..."` вместо `"Ожидание Telegram: ..."`, а после завершения таймера (`_isFloodRecoveredIsPremium`) — `"Пауза FLOOD_PREMIUM_WAIT завершена ✔"` и `"Таймер FLOOD_PREMIUM_WAIT истёк ✔"`.
    - В `BackgroundTasksForm`: в детализации задач и таблице «Ограничения и лимиты» выводится точный код `FLOOD_PREMIUM_WAIT` / `FLOOD_WAIT`, в шапке `Limits` разделены `FLOOD_PREMIUM_WAIT`, `FLOOD_WAIT` и смешанный `FLOOD_WAIT / FLOOD_PREMIUM_WAIT`, а в узкой колонке статуса левой панели — компактные `PREMIUM <время>` / `FLOOD <время>` и `FLOOD_PREMIUM` / `FLOOD_WAIT`.
 
+---
+
+## 197. Разрешение автобэкапа БД во время паузы потолка квоты (`1 920`), мягкий порог `1 995` с тихим переносом и снятие блокировки с ручных/exit-бэкапов (`TelegramService.cs`, `DatabaseBackupService.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD` от `16:18–17:19`):
+1. Во время `826`-секундной паузы отправки файлов по потолку квоты (`ПОТОЛОК КВОТЫ`, `1 921 / 2 000`) первый файл в пайплайне удерживал `_uploadSemaphore` и спал в `WaitForUploadPreventivePacingAsync`, а `DatabaseBackupService.PerformBackupAsync` ориентировался только на `HasActiveUploads` (`_activeUploadPipelineCount > 0`) и `26` раз подряд каждые `30` сек откладывал автобэкап без реального сетевого трафика.
+2. Проверка квоты в `UploadBackupDocumentAsync` блокировала любую выгрузку бэкапа (включая ручной запуск и выход из программы) при `>= 1 980` через `InvalidOperationException`, хотя в квоте оставалось до `20` запросов, а автобэкапы при превышении мягкого порога не переносились напрямую ко времени сброса окна.
+
+### Принятое решение (`TelegramService.cs`, `DatabaseBackupService.cs`):
+1. **Единая оценка окна автобэкапа (`AutoBackupDeferralReason`, `TelegramService.EvaluateAutoBackupWindow`)**:
+   - При активной паузе потолка квоты (`activePipelines > 0 && activePipelines == _writeCapWaitCount` с `activeCapResetUtc > now`), когда `_client.UploadFileAsync` для файлов полностью простаивает, автобэкап разрешается к запуску, если до сброса квоты остаётся `>= 60` сек (`BackupQuotaCapResetMarginSeconds = 60`), а счётчик `Send + Edit` ниже `1 995`.
+   - Если до сброса потолка квоты остаётся `< 60` сек (`QuotaCapResetSoon`), автобэкап тихо переносится одним таймером на `remainingCapSec + 5` сек без 30-секундного поллинга и без `OnBackupFailed`.
+   - Если `Send + Edit >= 1 995` (`BackupHourlyCapThreshold = 1995`, статус `BackupQuotaCapReached`), автобэкап также тихо переносится до сброса окна (`secondsUntilReset + 5` сек) ещё до снятия локального снимка БД.
+   - При незаторможенной активной отправке файлов (`ActiveUploads`) сохраняется перенос на `30` сек; `HasActiveUploads` оставлен без изменений.
+2. **Неблокируемость ручных и exit-бэкапов (`UploadBackupDocumentAsync`, `DatabaseBackupService.PerformBackupAsync`)**:
+   - Из `UploadBackupDocumentAsync` удалена проверка `BackupHourlyCapThreshold` и выброс `InvalidOperationException`: ручные бэкапы (`!isAutoBackup` / `force`) и сохранение при выходе (`isGracefulExit`) больше не блокируются порогом `1 995` (при сохранении защиты от реального `FLOOD_WAIT` через `TryGetRemainingUploadHardStopSeconds`).
+   - В `PerformBackupAsync` для `isAutoBackup && !isGracefulExit && !force` используется `EvaluateAutoBackupWindow(...)` с информационным логированием при запуске внутри паузы потолка квоты.
+

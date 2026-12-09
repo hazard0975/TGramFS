@@ -42,6 +42,14 @@ namespace TGramFS.Services
         Forward = 5
     }
 
+    public enum AutoBackupDeferralReason
+    {
+        None = 0,
+        ActiveUploads = 1,
+        QuotaCapResetSoon = 2,
+        BackupQuotaCapReached = 3
+    }
+
     public sealed class UploadRateLimitState
     {
         public int RequestsInLastHour { get; init; }
@@ -4926,7 +4934,8 @@ namespace TGramFS.Services
 
         // Фиксированные часовые окна Telegram (T0 + 1 час + 20 сек запаса):
         // 1) Общее окно SendMessage + EditMessage (лимит ~2000/ч): подписи ставятся на паузу с 1600,
-        //    отправка мягко замедляется на 3 с в диапазоне 1851..1919 и ждёт сброса при >= 1920, бэкапы разрешены до 1980.
+        //    отправка мягко замедляется на 3 с в диапазоне 1851..1919 и ждёт сброса при >= 1920,
+        //    автобэкапы тихо откладываются при >= 1995 и разрешены во время паузы потолка при запасе >= 60 сек.
         // 2) Изолированное окно межканальной пересылки Messages_ForwardMessages (лимит ~2000/ч):
         //    внутриканальное копирование не учитывается, при >= 1920 очередь пересылки/миграции ждёт сброса окна.
         // Состояние окон хранится в rate_state.json.
@@ -4938,7 +4947,8 @@ namespace TGramFS.Services
         private const int UploadHourlySlowdownStartThreshold = 1850;
         private const int UploadHourlySlowdownDelayMs = 3000;
         private const int UploadHourlyCapThreshold = 1920;
-        private const int BackupHourlyCapThreshold = 1980;
+        private const int BackupHourlyCapThreshold = 1995;
+        private const int BackupQuotaCapResetMarginSeconds = 60;
         private const int ForwardHourlyRateReferenceLimit = 2000;
         private const int ForwardHourlyCapThreshold = 1920;
         private const int FloodSyncThresholdSeconds = 120;
@@ -5541,6 +5551,72 @@ namespace TGramFS.Services
                 }
                 return null;
             }
+        }
+
+        public AutoBackupDeferralReason EvaluateAutoBackupWindow(
+            out int delaySeconds,
+            out string deferralMessage,
+            out string deferralReasonTag,
+            out bool isDuringUploadQuotaPause,
+            out int writeCount,
+            out int? secondsUntilReset)
+        {
+            var now = DateTime.UtcNow;
+            writeCount = GetWriteHourlyStats(now, out secondsUntilReset, out _, out _, out DateTime? resetAtUtc);
+            isDuringUploadQuotaPause = false;
+
+            if (writeCount >= BackupHourlyCapThreshold && resetAtUtc.HasValue && resetAtUtc.Value > now)
+            {
+                delaySeconds = Math.Max(10, (secondsUntilReset ?? 30) + 5);
+                deferralMessage = $"Автоматический бэкап отложен до сброса часовой квоты {resetAtUtc.Value.ToLocalTime():HH:mm:ss}: лимит Send+Edit почти исчерпан ({writeCount}/{HourlyRateReferenceLimit}, порог автобэкапа {BackupHourlyCapThreshold}).";
+                deferralReasonTag = "до сброса часовой квоты";
+                return AutoBackupDeferralReason.BackupQuotaCapReached;
+            }
+
+            int activePipelines = Volatile.Read(ref _activeUploadPipelineCount);
+            int pendingUploads = Volatile.Read(ref _pendingUploadsCount);
+            bool uploadsPausedManually = _uploadsPauseGate.IsPaused;
+
+            int capWaitCount;
+            DateTime? activeCapResetUtc;
+            lock (_uploadPacingLock)
+            {
+                capWaitCount = _writeCapWaitCount;
+                activeCapResetUtc = _activeWriteCapWaitState?.WaitUntilUtc;
+            }
+
+            if (activePipelines > 0 && activePipelines == capWaitCount && activeCapResetUtc.HasValue && activeCapResetUtc.Value > now)
+            {
+                int remainingCapSec = Math.Max(1, (int)Math.Ceiling((activeCapResetUtc.Value - now).TotalSeconds));
+                isDuringUploadQuotaPause = true;
+                secondsUntilReset = remainingCapSec;
+
+                if (remainingCapSec < BackupQuotaCapResetMarginSeconds)
+                {
+                    delaySeconds = remainingCapSec + 5;
+                    deferralMessage = $"Автоматический бэкап отложен до сброса потолка квоты {activeCapResetUtc.Value.ToLocalTime():HH:mm:ss}: до возобновления отправки файлов осталось {remainingCapSec} сек.";
+                    deferralReasonTag = "до сброса часовой квоты";
+                    return AutoBackupDeferralReason.QuotaCapResetSoon;
+                }
+
+                delaySeconds = 0;
+                deferralMessage = string.Empty;
+                deferralReasonTag = string.Empty;
+                return AutoBackupDeferralReason.None;
+            }
+
+            if (activePipelines > 0 || (!uploadsPausedManually && pendingUploads > 0))
+            {
+                delaySeconds = 30;
+                deferralMessage = "Автоматический бэкап отложен: выполняется активная отправка файлов в Telegram.";
+                deferralReasonTag = "из-за активной отправки файлов в Telegram";
+                return AutoBackupDeferralReason.ActiveUploads;
+            }
+
+            delaySeconds = 0;
+            deferralMessage = string.Empty;
+            deferralReasonTag = string.Empty;
+            return AutoBackupDeferralReason.None;
         }
 
         public OverlayRestrictionSnapshot GetActiveOverlayRestrictionSnapshot()
@@ -7791,13 +7867,6 @@ namespace TGramFS.Services
             {
                 AppLogger.Warn("TelegramService", $"[Backup] Выгрузка резервной копии '{fileName}' отложена без обращения к Telegram: активен FLOOD_WAIT отправки (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
                 throw new InvalidOperationException($"Выгрузка бэкапа отложена из-за FLOOD_WAIT Telegram (осталось {hardStopRemainingSec} сек, до {hardStopUntilUtc.ToLocalTime():HH:mm:ss}).");
-            }
-
-            int backupWriteCount = GetWriteHourlyStats(DateTime.UtcNow, out _, out _, out _, out DateTime? backupResetUtc);
-            if (backupWriteCount >= BackupHourlyCapThreshold && backupResetUtc.HasValue && backupResetUtc.Value > DateTime.UtcNow)
-            {
-                AppLogger.Warn("TelegramService", $"[Backup] Выгрузка резервной копии '{fileName}' отложена до сброса окна {backupResetUtc.Value.ToLocalTime():HH:mm:ss}: квота Send+Edit близка к потолку ({backupWriteCount}/{HourlyRateReferenceLimit}).");
-                throw new InvalidOperationException($"Выгрузка бэкапа отложена до сброса часовой квоты ({backupResetUtc.Value.ToLocalTime():HH:mm:ss}).");
             }
 
             await EnsureBackgroundFloodWaitDelayAsync();

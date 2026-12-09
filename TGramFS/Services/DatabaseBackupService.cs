@@ -239,14 +239,30 @@ namespace TGramFS.Services
                     return false;
                 }
 
-                if (isAutoBackup && !isGracefulExit && !force && _telegramService.HasActiveUploads)
+                if (isAutoBackup && !isGracefulExit && !force)
                 {
-                    AppLogger.Info("DatabaseBackup", "Автоматический бэкап отложен: выполняется активная отправка файлов в Telegram.");
-                    if (_hasUnsavedChanges)
+                    var deferralReason = _telegramService.EvaluateAutoBackupWindow(
+                        out int delaySec,
+                        out string deferralMsg,
+                        out string deferralTag,
+                        out bool isDuringUploadQuotaPause,
+                        out int writeCount,
+                        out int? resetSec);
+
+                    if (deferralReason != AutoBackupDeferralReason.None)
                     {
-                        ScheduleDelayedAutoBackup(30, triggerReason, "из-за активной отправки файлов в Telegram");
+                        AppLogger.Info("DatabaseBackup", deferralMsg);
+                        if (_hasUnsavedChanges)
+                        {
+                            ScheduleDelayedAutoBackup(delaySec, triggerReason, deferralTag);
+                        }
+                        return false;
                     }
-                    return false;
+
+                    if (isDuringUploadQuotaPause)
+                    {
+                        AppLogger.Info("DatabaseBackup", $"Отправка файлов приостановлена по потолку квоты ({writeCount}/2000, до сброса ~{resetSec ?? 0} сек): запускаем автоматический бэкап.");
+                    }
                 }
 
                 // Защита от потери данных: проверка неразрешенного конфликта версий
