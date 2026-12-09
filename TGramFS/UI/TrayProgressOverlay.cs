@@ -146,6 +146,7 @@ namespace TGramFS.UI
             public FloodWaitScope Scope { get; set; }
             public bool IsUploadStopped { get; set; }
             public bool IsDownload { get; set; }
+            public bool IsPremiumWait { get; set; }
             public DateTime WaitUntilUtc { get; set; }
             public DateTime ShownAtUtc { get; set; }
             public int InitialSeconds { get; set; }
@@ -168,6 +169,7 @@ namespace TGramFS.UI
         private bool _isCompleted = false;
         private bool _isMetadata = false;
         private bool _isFloodRecovered = false;
+        private bool _isFloodRecoveredIsPremium = false;
         private DateTime _lastSpeedCalcTime = DateTime.UtcNow;
         private long _lastSpeedBytes = 0;
         private double _bytesPerSecond = 0;
@@ -261,7 +263,7 @@ namespace TGramFS.UI
                 AppLogger.Info("TrayProgressOverlay", $"_completionTimer Tick! _isTransferring={_isTransferring}, _isCompleted={_isCompleted}, Visible={Visible}");
                 _completionTimer.Stop();
                 var now = DateTime.UtcNow;
-                if (PruneExpiredFloodSlots(now, out _, out _))
+                if (PruneExpiredFloodSlots(now, out _, out _, out _))
                 {
                     OnFloodCountdownExpired?.Invoke();
                 }
@@ -272,6 +274,7 @@ namespace TGramFS.UI
                     _isFinalizing = false;
                     _isMetadata = false;
                     _isFloodRecovered = false;
+                    _isFloodRecoveredIsPremium = false;
                     _currentFileName = string.Empty;
 
                     RestoreNextActiveOverlayAfterForeground(now);
@@ -428,10 +431,11 @@ namespace TGramFS.UI
             };
         }
 
-        private bool PruneExpiredFloodSlots(DateTime nowUtc, out FloodWaitScope lastFinishedScope, out bool lastFinishedWasStopped)
+        private bool PruneExpiredFloodSlots(DateTime nowUtc, out FloodWaitScope lastFinishedScope, out bool lastFinishedWasStopped, out bool lastFinishedIsPremium)
         {
             lastFinishedScope = FloodWaitScope.General;
             lastFinishedWasStopped = false;
+            lastFinishedIsPremium = false;
             if (_activeFloods.Count == 0) return false;
 
             var expired = _activeFloods.Values
@@ -443,6 +447,7 @@ namespace TGramFS.UI
 
             lastFinishedScope = expired[0].Scope;
             lastFinishedWasStopped = expired[0].IsUploadStopped;
+            lastFinishedIsPremium = expired[0].IsPremiumWait;
             foreach (var item in expired)
             {
                 _activeFloods.Remove(item.Scope);
@@ -578,12 +583,30 @@ namespace TGramFS.UI
 
                 if (_activeFloods.TryGetValue(b.Scope, out var existing))
                 {
-                    if (b.FloodWaitUntilUtc > existing.WaitUntilUtc)
+                    bool upgradedFromPremiumToStandard = !b.IsPremiumWait && existing.IsPremiumWait;
+                    if (upgradedFromPremiumToStandard)
                     {
                         existing.WaitUntilUtc = b.FloodWaitUntilUtc;
+                        existing.InitialSeconds = Math.Max(1, b.InitialSeconds);
+                        existing.IsPremiumWait = false;
                     }
-                    existing.InitialSeconds = Math.Max(existing.InitialSeconds, Math.Max(1, b.InitialSeconds));
-                    existing.IsUploadStopped = existing.IsUploadStopped || b.IsUploadStopped;
+                    else if (!b.IsPremiumWait || existing.IsPremiumWait)
+                    {
+                        if (b.FloodWaitUntilUtc > existing.WaitUntilUtc)
+                        {
+                            existing.WaitUntilUtc = b.FloodWaitUntilUtc;
+                        }
+                        existing.InitialSeconds = Math.Max(existing.InitialSeconds, Math.Max(1, b.InitialSeconds));
+                    }
+
+                    if (!b.IsPremiumWait)
+                    {
+                        existing.IsUploadStopped = existing.IsUploadStopped || b.IsUploadStopped;
+                    }
+                    else
+                    {
+                        existing.IsUploadStopped = existing.IsUploadStopped || (!existing.IsUploadStopped && b.IsUploadStopped);
+                    }
                     existing.IsDownload = b.IsDownload && !existing.IsUploadStopped;
                     if (string.IsNullOrWhiteSpace(existing.FileName) && !string.IsNullOrWhiteSpace(b.FileName))
                     {
@@ -597,6 +620,7 @@ namespace TGramFS.UI
                         Scope = b.Scope,
                         IsUploadStopped = b.IsUploadStopped,
                         IsDownload = b.IsDownload && !b.IsUploadStopped,
+                        IsPremiumWait = b.IsPremiumWait,
                         WaitUntilUtc = b.FloodWaitUntilUtc,
                         ShownAtUtc = nowUtc,
                         InitialSeconds = Math.Max(1, b.InitialSeconds),
@@ -658,7 +682,7 @@ namespace TGramFS.UI
                 SyncRestrictionsFromProvider(nowUtc);
             }
 
-            if (PruneExpiredFloodSlots(nowUtc, out _, out _))
+            if (PruneExpiredFloodSlots(nowUtc, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -748,7 +772,7 @@ namespace TGramFS.UI
             var now = DateTime.UtcNow;
             SyncRestrictionsFromProvider(now);
 
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -776,11 +800,11 @@ namespace TGramFS.UI
             }
         }
 
-        public void ShowFloodWait(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope floodScope = FloodWaitScope.General, int? initialSeconds = null)
+        public void ShowFloodWait(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope floodScope = FloodWaitScope.General, int? initialSeconds = null, bool isPremiumWait = false)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => ShowFloodWait(waitSeconds, isUploadStopped, fileName, isDownload, floodScope, initialSeconds), null);
+                _syncContext.Post(_ => ShowFloodWait(waitSeconds, isUploadStopped, fileName, isDownload, floodScope, initialSeconds, isPremiumWait), null);
                 return;
             }
 
@@ -788,7 +812,7 @@ namespace TGramFS.UI
 
             var now = DateTime.UtcNow;
             _suppressedFloodUntilUtc.Remove(floodScope);
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -824,6 +848,7 @@ namespace TGramFS.UI
                     Scope = floodScope,
                     IsUploadStopped = isUploadStopped,
                     IsDownload = effectiveDownload,
+                    IsPremiumWait = isPremiumWait,
                     WaitUntilUtc = candidateUntil,
                     ShownAtUtc = now,
                     InitialSeconds = Math.Max(waitSeconds, initialSeconds ?? waitSeconds),
@@ -836,18 +861,28 @@ namespace TGramFS.UI
             else
             {
                 bool upgradedToStop = isUploadStopped && !existingSlot.IsUploadStopped;
-                bool extendsSignificantly = upgradedToStop || candidateUntil > existingSlot.WaitUntilUtc.AddSeconds(2);
-                if (upgradedToStop || candidateUntil > existingSlot.WaitUntilUtc.AddSeconds(1))
+                bool upgradedFromPremium = !isPremiumWait && existingSlot.IsPremiumWait;
+                bool extendsSignificantly = upgradedToStop || upgradedFromPremium || candidateUntil > existingSlot.WaitUntilUtc.AddSeconds(2);
+                if (upgradedFromPremium)
                 {
-                    if (candidateUntil > existingSlot.WaitUntilUtc)
-                    {
-                        existingSlot.WaitUntilUtc = candidateUntil;
-                    }
-                    existingSlot.InitialSeconds = Math.Max(existingSlot.InitialSeconds, Math.Max(waitSeconds, initialSeconds ?? waitSeconds));
+                    existingSlot.WaitUntilUtc = candidateUntil;
+                    existingSlot.InitialSeconds = Math.Max(waitSeconds, initialSeconds ?? waitSeconds);
+                    existingSlot.IsPremiumWait = false;
                 }
-                else if (initialSeconds.HasValue && initialSeconds.Value > existingSlot.InitialSeconds)
+                else if (!isPremiumWait || existingSlot.IsPremiumWait)
                 {
-                    existingSlot.InitialSeconds = initialSeconds.Value;
+                    if (upgradedToStop || candidateUntil > existingSlot.WaitUntilUtc.AddSeconds(1))
+                    {
+                        if (candidateUntil > existingSlot.WaitUntilUtc)
+                        {
+                            existingSlot.WaitUntilUtc = candidateUntil;
+                        }
+                        existingSlot.InitialSeconds = Math.Max(existingSlot.InitialSeconds, Math.Max(waitSeconds, initialSeconds ?? waitSeconds));
+                    }
+                    else if (initialSeconds.HasValue && initialSeconds.Value > existingSlot.InitialSeconds)
+                    {
+                        existingSlot.InitialSeconds = initialSeconds.Value;
+                    }
                 }
 
                 existingSlot.IsUploadStopped = existingSlot.IsUploadStopped || isUploadStopped;
@@ -874,6 +909,7 @@ namespace TGramFS.UI
             }
 
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isCompleted = false;
             _isCaptionNoticeActive = false;
             _captionRateNotice = null;
@@ -975,6 +1011,7 @@ namespace TGramFS.UI
                 _isCompleted = false;
                 _isMetadata = false;
                 _isFloodRecovered = false;
+                _isFloodRecoveredIsPremium = false;
                 _isCaptionNoticeActive = false;
                 _captionRateNotice = null;
                 _captionNoticeTimer.Stop();
@@ -1015,7 +1052,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1201,7 +1238,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1308,7 +1345,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            bool anyExpired = PruneExpiredFloodSlots(now, out FloodWaitScope finishedScope, out bool wasStopped);
+            bool anyExpired = PruneExpiredFloodSlots(now, out FloodWaitScope finishedScope, out bool wasStopped, out bool wasPremium);
             if (anyExpired)
             {
                 OnFloodCountdownExpired?.Invoke();
@@ -1319,19 +1356,22 @@ namespace TGramFS.UI
                     if (!_isTransferring)
                     {
                         _isFloodRecovered = true;
+                        _isFloodRecoveredIsPremium = wasPremium;
                         _isCompleted = true;
                         _isMetadata = false;
                         _isFinalizing = false;
                         _currentFileName = wasStopped
                             ? (finishedScope == FloodWaitScope.Forward ? "Копирование снова доступно ✔" : "Отправка снова доступна ✔")
-                            : finishedScope switch
-                            {
-                                FloodWaitScope.Caption => "Обновление подписей возобновлено ✔",
-                                FloodWaitScope.Background => "Фоновые операции возобновлены ✔",
-                                FloodWaitScope.Forward => "Пересылка снова доступна ✔",
-                                FloodWaitScope.Download => "Скачивание снова доступно ✔",
-                                _ => "Пауза FLOOD_WAIT завершена ✔"
-                            };
+                            : (wasPremium
+                                ? "Пауза FLOOD_PREMIUM_WAIT завершена ✔"
+                                : finishedScope switch
+                                {
+                                    FloodWaitScope.Caption => "Обновление подписей возобновлено ✔",
+                                    FloodWaitScope.Background => "Фоновые операции возобновлены ✔",
+                                    FloodWaitScope.Forward => "Пересылка снова доступна ✔",
+                                    FloodWaitScope.Download => "Скачивание снова доступно ✔",
+                                    _ => "Пауза FLOOD_WAIT завершена ✔"
+                                });
                         Invalidate();
                         Update();
                         _completionTimer.Stop();
@@ -1388,7 +1428,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1457,6 +1497,7 @@ namespace TGramFS.UI
                 }
             }
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isRateWaitActive = false;
             _rateWaitUntilUtc = DateTime.MinValue;
             _isCaptionNoticeActive = false;
@@ -1562,7 +1603,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1602,6 +1643,7 @@ namespace TGramFS.UI
             _direction = TransferDirection.Download;
             _isMetadata = true;
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isRateWaitActive = false;
             _rateWaitUntilUtc = DateTime.MinValue;
             _isCaptionNoticeActive = false;
@@ -1633,7 +1675,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1656,6 +1698,7 @@ namespace TGramFS.UI
             _isFinalizing = false;
             _isMetadata = true;
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isRateWaitActive = false;
             _rateWaitUntilUtc = DateTime.MinValue;
             _isCompleted = true;
@@ -1692,7 +1735,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1733,6 +1776,7 @@ namespace TGramFS.UI
                 }
             }
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isRateWaitActive = false;
             _rateWaitUntilUtc = DateTime.MinValue;
             _isCaptionNoticeActive = false;
@@ -1784,7 +1828,7 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            if (PruneExpiredFloodSlots(now, out _, out _))
+            if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
             }
@@ -1804,6 +1848,7 @@ namespace TGramFS.UI
             _isFinalizing = false;
             _isMetadata = false;
             _isFloodRecovered = false;
+            _isFloodRecoveredIsPremium = false;
             _isRateWaitActive = false;
             _rateWaitUntilUtc = DateTime.MinValue;
             _isCaptionNoticeActive = false;
@@ -2049,21 +2094,23 @@ namespace TGramFS.UI
                 string header;
                 if (isFloodBannerVisible && activeFloodSlot != null)
                 {
+                    string floodCode = activeFloodSlot.IsPremiumWait ? "FLOOD_PREMIUM_WAIT" : "FLOOD_WAIT";
                     if (activeFloodSlot.IsUploadStopped)
                     {
                         header = activeFloodSlot.Scope == FloodWaitScope.Forward
-                            ? "КОПИРОВАНИЕ ОСТАНОВЛЕНО • FLOOD_WAIT"
-                            : "ОТПРАВКА ОСТАНОВЛЕНА • FLOOD_WAIT";
+                            ? $"КОПИРОВАНИЕ ОСТАНОВЛЕНО • {floodCode}"
+                            : $"ОТПРАВКА ОСТАНОВЛЕНА • {floodCode}";
                     }
                     else
                     {
                         header = activeFloodSlot.Scope switch
                         {
-                            FloodWaitScope.Caption => "ПАУЗА ПОДПИСЕЙ • FLOOD_WAIT",
-                            FloodWaitScope.Background => "ПАУЗА ФОНОВЫХ ОПЕРАЦИЙ • FLOOD_WAIT",
-                            FloodWaitScope.Forward => "ПАУЗА ПЕРЕСЫЛКИ • FLOOD_WAIT",
-                            FloodWaitScope.Download => "ПАУЗА СКАЧИВАНИЯ • FLOOD_WAIT",
-                            _ => activeFloodSlot.IsDownload ? "ПАУЗА СКАЧИВАНИЯ • FLOOD_WAIT" : "ПАУЗА ПЕРЕДАЧИ • FLOOD_WAIT"
+                            FloodWaitScope.Caption => $"ПАУЗА ПОДПИСЕЙ • {floodCode}",
+                            FloodWaitScope.Background => $"ПАУЗА ФОНОВЫХ ОПЕРАЦИЙ • {floodCode}",
+                            FloodWaitScope.Forward => $"ПАУЗА ПЕРЕСЫЛКИ • {floodCode}",
+                            FloodWaitScope.Download => $"ПАУЗА СКАЧИВАНИЯ • {floodCode}",
+                            FloodWaitScope.Upload => $"ПАУЗА ОТПРАВКИ • {floodCode}",
+                            _ => activeFloodSlot.IsDownload ? $"ПАУЗА СКАЧИВАНИЯ • {floodCode}" : $"ПАУЗА ПЕРЕДАЧИ • {floodCode}"
                         };
                     }
 
@@ -2458,15 +2505,31 @@ namespace TGramFS.UI
                         ? $"{secLeft / 60:D2}:{secLeft % 60:D2} ({secLeft} сек)"
                         : $"{secLeft} сек";
                     DateTime untilLocal = activeFloodSlot.WaitUntilUtc.ToLocalTime();
-                    stats = activeFloodSlot.IsUploadStopped
-                        ? $"Лимит Telegram: {timerText} • Стоп до {untilLocal:HH:mm:ss}"
-                        : activeFloodSlot.Scope switch
+                    if (activeFloodSlot.IsUploadStopped)
+                    {
+                        stats = activeFloodSlot.IsPremiumWait
+                            ? $"Лимит без Premium: {timerText} • Стоп до {untilLocal:HH:mm:ss}"
+                            : $"Лимит Telegram: {timerText} • Стоп до {untilLocal:HH:mm:ss}";
+                    }
+                    else if (activeFloodSlot.IsPremiumWait)
+                    {
+                        stats = activeFloodSlot.Scope switch
+                        {
+                            FloodWaitScope.Caption or FloodWaitScope.Background or FloodWaitScope.Forward =>
+                                $"Лимит без Premium: {timerText} • До {untilLocal:HH:mm:ss}",
+                            _ => $"Лимит без Premium: {timerText} • Продолжится само"
+                        };
+                    }
+                    else
+                    {
+                        stats = activeFloodSlot.Scope switch
                         {
                             FloodWaitScope.Caption => $"Пауза: {timerText} • До {untilLocal:HH:mm:ss} • Диск активен",
                             FloodWaitScope.Background => $"Пауза: {timerText} • До {untilLocal:HH:mm:ss} • Диск активен",
                             FloodWaitScope.Forward => $"Пауза: {timerText} • До {untilLocal:HH:mm:ss} • Диск активен",
                             _ => $"Ожидание Telegram: {timerText} • Продолжится само"
                         };
+                    }
                 }
                 else if (isRateWaitVisible && _uploadRateWarning != null)
                 {
@@ -2549,7 +2612,7 @@ namespace TGramFS.UI
                 }
                 else if (_isFloodRecovered)
                 {
-                    stats = "Таймер FLOOD_WAIT истёк ✔";
+                    stats = _isFloodRecoveredIsPremium ? "Таймер FLOOD_PREMIUM_WAIT истёк ✔" : "Таймер FLOOD_WAIT истёк ✔";
                 }
                 else if (_isCompleted)
                 {

@@ -247,6 +247,7 @@ namespace TGramFS.Services
         public int InitialSeconds { get; set; }
         public bool IsUploadStopped { get; set; }
         public bool IsDownload { get; set; }
+        public bool IsPremiumWait { get; set; }
         public string? FileName { get; set; }
         public int RemainingSeconds => Math.Max(0, (int)Math.Ceiling((FloodWaitUntilUtc - DateTime.UtcNow).TotalSeconds));
     }
@@ -817,9 +818,9 @@ namespace TGramFS.Services
         public event Action<string>? OnDownloadCompleted;
 
         /// <summary>
-        /// Событие фиксации FLOOD_WAIT (осталось секунд, остановлена ли отправка, имя файла/операции, операция скачивания, контур очереди).
+        /// Событие фиксации FLOOD_WAIT / FLOOD_PREMIUM_WAIT (осталось секунд, остановлена ли отправка, имя файла/операции, операция скачивания, контур очереди, признак FLOOD_PREMIUM_WAIT).
         /// </summary>
-        public event Action<int, bool, string?, bool, FloodWaitScope>? OnFloodWaitDetected;
+        public event Action<int, bool, string?, bool, FloodWaitScope, bool>? OnFloodWaitDetected;
 
         /// <summary>
         /// Событие превентивного замедления исходящих отправок при приближении к часовому лимиту (~2000 запросов/час).
@@ -926,6 +927,7 @@ namespace TGramFS.Services
                 var match = FloodWaitLogRegex.Match(str);
                 if (match.Success && int.TryParse(match.Groups[1].Value, out int waitSeconds) && waitSeconds > 0)
                 {
+                    bool isPremiumWait = str.Contains("FLOOD_PREMIUM_WAIT_", StringComparison.Ordinal);
                     int activeUploads = Volatile.Read(ref _activeUploadPipelineCount);
                     int activeUploadMsgs = Volatile.Read(ref _activeUploadMessageRpcCount);
                     int activeDownloads = Volatile.Read(ref _activeDownloadRequestCount);
@@ -933,9 +935,27 @@ namespace TGramFS.Services
                     int activeBackground = Volatile.Read(ref _activeBackgroundRequestCount);
                     int activeForwards = Volatile.Read(ref _activeForwardRequestCount);
 
-                    // Для длительных FLOOD_WAIT (> 60 сек) WTelegramClient сам выбрасывает RpcException в вызывающий метод,
+                    // FLOOD_PREMIUM_WAIT — ограничитель скорости передачи медиа-чанков для аккаунтов без Premium.
+                    // Не учитываем его в адаптивных паузах, HardStop и часовых квотах — только выводим точный код в плашке и логе.
+                    if (isPremiumWait)
+                    {
+                        if (activeUploads > 0)
+                        {
+                            RegisterUploadChunkFloodWait(waitSeconds, "WTelegram", _activeUploadFileName, isPremiumWait: true);
+                        }
+                        else if (activeDownloads > 0)
+                        {
+                            RegisterDownloadChunkFloodWait(waitSeconds, "WTelegram", fileName: null, isPremiumWait: true);
+                        }
+                        else if (IsAuthorized)
+                        {
+                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: true);
+                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: true);
+                        }
+                    }
+                    // Для длительных обычных FLOOD_WAIT (> 60 сек) WTelegramClient сам выбрасывает RpcException в вызывающий метод,
                     // где точный catch (420) выставит правильный контур очереди без риска ложной атрибуции.
-                    if (waitSeconds > UploadHardStopThresholdSeconds)
+                    else if (waitSeconds > UploadHardStopThresholdSeconds)
                     {
                         if ((activeUploadMsgs > 0 || activeUploads > 0) && activeDownloads == 0 && activeCaptions == 0 && activeBackground == 0 && activeForwards == 0)
                         {
@@ -947,8 +967,8 @@ namespace TGramFS.Services
                         }
                         else if (activeUploads == 0 && activeUploadMsgs == 0 && activeDownloads == 0 && activeCaptions == 0 && activeBackground == 0 && activeForwards == 0 && IsAuthorized)
                         {
-                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General);
-                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General);
+                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: false);
+                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: false);
                         }
                     }
                     else
@@ -963,8 +983,8 @@ namespace TGramFS.Services
                         }
                         else if (activeDownloads > 0 && activeUploadMsgs == 0 && activeCaptions == 0 && activeBackground == 0 && activeForwards == 0)
                         {
-                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
-                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
+                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: false);
+                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: false);
                         }
                         else if (activeCaptions > 0 && activeUploadMsgs == 0 && activeDownloads == 0 && activeBackground == 0 && activeForwards == 0)
                         {
@@ -992,8 +1012,8 @@ namespace TGramFS.Services
                         }
                         else if (activeDownloads > 0)
                         {
-                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
-                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download);
+                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: false);
+                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: false);
                             if (activeCaptions > 0)
                             {
                                 TriggerCaptionFloodWait(waitSeconds, "WTelegram (совместно со скачиванием)");
@@ -1009,12 +1029,12 @@ namespace TGramFS.Services
                         }
                         else if (activeUploads > 0)
                         {
-                            RegisterUploadChunkFloodWait(waitSeconds, "WTelegram", _activeUploadFileName);
+                            RegisterUploadChunkFloodWait(waitSeconds, "WTelegram", _activeUploadFileName, isPremiumWait: false);
                         }
                         else if (IsAuthorized)
                         {
-                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General);
-                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General);
+                            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: false);
+                            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: null, isDownload: false, scope: FloodWaitScope.General, isPremiumWait: false);
                         }
                     }
                 }
@@ -4867,12 +4887,17 @@ namespace TGramFS.Services
         // Откат: -25 мс через 90 сек чистой работы; при касании границы интервал удваивается (90 -> 180 -> 300 сек).
         // При простое >= 5 мин между отправками задержка и интервал сбрасываются к 0 мс / 90 сек.
         private static readonly Regex FloodWaitLogRegex = new(@"FLOOD_(?:PREMIUM_)?WAIT_(\d+)", RegexOptions.Compiled);
+        private static bool IsPremiumFloodException(TL.RpcException? rpcEx) =>
+            rpcEx != null && rpcEx.Message.Contains("FLOOD_PREMIUM_WAIT", StringComparison.Ordinal);
         private static readonly object _uploadPacingLock = new();
         private static int _uploadPacingDelayMs = 0;
         private static int _uploadCleanSendsSinceLastChange = 0;
         private static int _uploadDecayIntervalSeconds = UploadPacingBaseDecayIntervalSeconds;
         private static DateTime _lastUploadFloodDetectedUtc = DateTime.MinValue;
         private static DateTime _lastUploadChunkFloodLoggedUtc = DateTime.MinValue;
+        private static DateTime _lastUploadChunkFloodUntilUtc = DateTime.MinValue;
+        private static DateTime _lastDownloadChunkFloodLoggedUtc = DateTime.MinValue;
+        private static DateTime _lastDownloadChunkFloodUntilUtc = DateTime.MinValue;
         private static DateTime _uploadActiveFloodUntilUtc = DateTime.MinValue;
         private static DateTime _uploadHardStopUntilUtc = DateTime.MinValue;
         private static DateTime _lastForwardFloodDetectedUtc = DateTime.MinValue;
@@ -5819,6 +5844,7 @@ namespace TGramFS.Services
             public int InitialSeconds { get; set; }
             public bool IsUploadStopped { get; set; }
             public bool IsDownload { get; set; }
+            public bool IsPremiumWait { get; set; }
             public string? FileName { get; set; }
             public FloodWaitScope? Scope { get; set; }
         }
@@ -5835,6 +5861,8 @@ namespace TGramFS.Services
             public bool IsUploadStopped { get; set; }
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
             public bool IsDownload { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+            public bool IsPremiumWait { get; set; }
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
             public string? FileName { get; set; }
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -5868,6 +5896,7 @@ namespace TGramFS.Services
                     InitialSeconds = Math.Max(1, b.InitialSeconds),
                     IsUploadStopped = b.IsUploadStopped,
                     IsDownload = b.IsDownload,
+                    IsPremiumWait = b.IsPremiumWait,
                     FileName = b.FileName,
                     Scope = b.Scope
                 })
@@ -5952,6 +5981,7 @@ namespace TGramFS.Services
                                 InitialSeconds = fileModel.InitialSeconds,
                                 IsUploadStopped = fileModel.IsUploadStopped,
                                 IsDownload = fileModel.IsDownload,
+                                IsPremiumWait = fileModel.IsPremiumWait,
                                 FileName = fileModel.FileName,
                                 Scope = fileModel.Scope
                             }
@@ -5991,7 +6021,9 @@ namespace TGramFS.Services
 
                         int remainingSec = Math.Max(1, (int)Math.Ceiling((untilUtc - now).TotalSeconds));
                         int initialSec = Math.Max(remainingSec, state.InitialSeconds);
-                        bool effectiveDownload = resolvedScope == FloodWaitScope.Download && !state.IsUploadStopped;
+                        bool isPremiumWait = state.IsPremiumWait;
+                        bool effectiveUploadStopped = !isPremiumWait && state.IsUploadStopped;
+                        bool effectiveDownload = resolvedScope == FloodWaitScope.Download && !effectiveUploadStopped;
 
                         lock (_uploadPacingLock)
                         {
@@ -6002,120 +6034,125 @@ namespace TGramFS.Services
                                     Scope = resolvedScope,
                                     FloodWaitUntilUtc = untilUtc,
                                     InitialSeconds = existing != null ? Math.Max(existing.InitialSeconds, initialSec) : initialSec,
-                                    IsUploadStopped = (existing?.IsUploadStopped == true) || state.IsUploadStopped,
+                                    IsUploadStopped = (existing?.IsUploadStopped == true) || effectiveUploadStopped,
                                     IsDownload = effectiveDownload,
+                                    IsPremiumWait = (existing != null && !existing.IsPremiumWait) ? false : isPremiumWait,
                                     FileName = !string.IsNullOrWhiteSpace(state.FileName) ? state.FileName : existing?.FileName
                                 };
                             }
 
-                            if (resolvedScope == FloodWaitScope.Upload)
+                            if (!isPremiumWait && resolvedScope == FloodWaitScope.Upload)
                             {
                                 if (untilUtc > _uploadActiveFloodUntilUtc)
                                 {
                                     _uploadActiveFloodUntilUtc = untilUtc;
                                 }
-                                if (state.IsUploadStopped && untilUtc > _uploadHardStopUntilUtc)
+                                if (effectiveUploadStopped && untilUtc > _uploadHardStopUntilUtc)
                                 {
                                     _uploadHardStopUntilUtc = untilUtc;
                                 }
                             }
-                            else if (resolvedScope == FloodWaitScope.Forward)
+                            else if (!isPremiumWait && resolvedScope == FloodWaitScope.Forward)
                             {
-                                if (state.IsUploadStopped && untilUtc > _forwardHardStopUntilUtc)
+                                if (effectiveUploadStopped && untilUtc > _forwardHardStopUntilUtc)
                                 {
                                     _forwardHardStopUntilUtc = untilUtc;
                                 }
                             }
                         }
 
-                        switch (resolvedScope)
+                        if (!isPremiumWait)
                         {
-                            case FloodWaitScope.Download:
-                                if (untilUtc > _downloadFloodWaitUntilUtc)
-                                {
-                                    _downloadFloodWaitUntilUtc = untilUtc;
-                                }
-                                _globalPacingLock.Wait();
-                                try
-                                {
-                                    if (untilUtc > _nextAllowedSendUtc)
+                            switch (resolvedScope)
+                            {
+                                case FloodWaitScope.Download:
+                                    if (untilUtc > _downloadFloodWaitUntilUtc)
                                     {
-                                        _nextAllowedSendUtc = untilUtc;
+                                        _downloadFloodWaitUntilUtc = untilUtc;
                                     }
-                                }
-                                finally
-                                {
-                                    _globalPacingLock.Release();
-                                }
-                                break;
-
-                            case FloodWaitScope.Caption:
-                                if (untilUtc > _captionFloodWaitUntilUtc)
-                                {
-                                    _captionFloodWaitUntilUtc = untilUtc;
-                                }
-                                _captionPacingLock.Wait();
-                                try
-                                {
-                                    if (untilUtc > _nextCaptionAllowedSendUtc)
+                                    _globalPacingLock.Wait();
+                                    try
                                     {
-                                        _nextCaptionAllowedSendUtc = untilUtc;
+                                        if (untilUtc > _nextAllowedSendUtc)
+                                        {
+                                            _nextAllowedSendUtc = untilUtc;
+                                        }
                                     }
-                                }
-                                finally
-                                {
-                                    _captionPacingLock.Release();
-                                }
-                                break;
-
-                            case FloodWaitScope.Background:
-                                if (untilUtc > _backgroundFloodWaitUntilUtc)
-                                {
-                                    _backgroundFloodWaitUntilUtc = untilUtc;
-                                }
-                                _backgroundPacingLock.Wait();
-                                try
-                                {
-                                    if (untilUtc > _nextBackgroundAllowedSendUtc)
+                                    finally
                                     {
-                                        _nextBackgroundAllowedSendUtc = untilUtc;
+                                        _globalPacingLock.Release();
                                     }
-                                }
-                                finally
-                                {
-                                    _backgroundPacingLock.Release();
-                                }
-                                break;
+                                    break;
 
-                            case FloodWaitScope.Forward:
-                                if (untilUtc > _forwardFloodWaitUntilUtc)
-                                {
-                                    _forwardFloodWaitUntilUtc = untilUtc;
-                                }
-                                _forwardPacingLock.Wait();
-                                try
-                                {
-                                    if (untilUtc > _nextForwardAllowedSendUtc)
+                                case FloodWaitScope.Caption:
+                                    if (untilUtc > _captionFloodWaitUntilUtc)
                                     {
-                                        _nextForwardAllowedSendUtc = untilUtc;
+                                        _captionFloodWaitUntilUtc = untilUtc;
                                     }
-                                }
-                                finally
-                                {
-                                    _forwardPacingLock.Release();
-                                }
-                                break;
+                                    _captionPacingLock.Wait();
+                                    try
+                                    {
+                                        if (untilUtc > _nextCaptionAllowedSendUtc)
+                                        {
+                                            _nextCaptionAllowedSendUtc = untilUtc;
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        _captionPacingLock.Release();
+                                    }
+                                    break;
 
-                            case FloodWaitScope.General:
-                                if (untilUtc > _sessionFloodWaitUntilUtc)
-                                {
-                                    _sessionFloodWaitUntilUtc = untilUtc;
-                                }
-                                break;
+                                case FloodWaitScope.Background:
+                                    if (untilUtc > _backgroundFloodWaitUntilUtc)
+                                    {
+                                        _backgroundFloodWaitUntilUtc = untilUtc;
+                                    }
+                                    _backgroundPacingLock.Wait();
+                                    try
+                                    {
+                                        if (untilUtc > _nextBackgroundAllowedSendUtc)
+                                        {
+                                            _nextBackgroundAllowedSendUtc = untilUtc;
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        _backgroundPacingLock.Release();
+                                    }
+                                    break;
+
+                                case FloodWaitScope.Forward:
+                                    if (untilUtc > _forwardFloodWaitUntilUtc)
+                                    {
+                                        _forwardFloodWaitUntilUtc = untilUtc;
+                                    }
+                                    _forwardPacingLock.Wait();
+                                    try
+                                    {
+                                        if (untilUtc > _nextForwardAllowedSendUtc)
+                                        {
+                                            _nextForwardAllowedSendUtc = untilUtc;
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        _forwardPacingLock.Release();
+                                    }
+                                    break;
+
+                                case FloodWaitScope.General:
+                                    if (untilUtc > _sessionFloodWaitUntilUtc)
+                                    {
+                                        _sessionFloodWaitUntilUtc = untilUtc;
+                                    }
+                                    break;
+                            }
                         }
 
                         restoredCount++;
-                        AppLogger.Warn("TelegramService", $"[Flood Persist] Восстановлен активный FLOOD_WAIT ({resolvedScope}) из {FloodStateFileName}: осталось {remainingSec} из {initialSec} сек (до {untilUtc.ToLocalTime():HH:mm:ss}, stop={state.IsUploadStopped}, download={effectiveDownload}).");
+                        string floodName = isPremiumWait ? "FLOOD_PREMIUM_WAIT" : "FLOOD_WAIT";
+                        AppLogger.Warn("TelegramService", $"[Flood Persist] Восстановлен активный {floodName} ({resolvedScope}) из {FloodStateFileName}: осталось {remainingSec} из {initialSec} сек (до {untilUtc.ToLocalTime():HH:mm:ss}, stop={effectiveUploadStopped}, download={effectiveDownload}).");
                     }
 
                     if (restoredCount == 0)
@@ -6150,7 +6187,7 @@ namespace TGramFS.Services
             }
         }
 
-        private static void RecordFloodStateAndPersist(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope scope = FloodWaitScope.General)
+        private static void RecordFloodStateAndPersist(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope scope = FloodWaitScope.General, bool isPremiumWait = false)
         {
             if (waitSeconds <= 0) return;
 
@@ -6176,6 +6213,7 @@ namespace TGramFS.Services
                         InitialSeconds = waitSeconds,
                         IsUploadStopped = isUploadStopped,
                         IsDownload = effectiveIsDownload,
+                        IsPremiumWait = isPremiumWait,
                         FileName = !string.IsNullOrWhiteSpace(fileName) ? fileName : null
                     };
                     _activeFloodBanners[scope] = created;
@@ -6187,34 +6225,50 @@ namespace TGramFS.Services
                 else
                 {
                     bool upgradedToStop = isUploadStopped && !existing.IsUploadStopped;
-                    bool extendsSignificantly = upgradedToStop || candidateUntil > existing.FloodWaitUntilUtc.AddSeconds(2);
-                    if (extendsSignificantly)
+                    bool upgradedFromPremiumToFlood = !isPremiumWait && existing.IsPremiumWait;
+                    if (isPremiumWait && !existing.IsPremiumWait)
                     {
-                        if (candidateUntil > existing.FloodWaitUntilUtc)
-                        {
-                            existing.FloodWaitUntilUtc = candidateUntil;
-                        }
-                        if (waitSeconds > existing.InitialSeconds)
-                        {
-                            existing.InitialSeconds = waitSeconds;
-                        }
-                        existing.IsUploadStopped = existing.IsUploadStopped || isUploadStopped;
-                        existing.IsDownload = effectiveIsDownload && !existing.IsUploadStopped;
-                        if (!string.IsNullOrWhiteSpace(fileName))
+                        // Не перебиваем активный обычный FLOOD_WAIT уведомлением FLOOD_PREMIUM_WAIT
+                        if (string.IsNullOrWhiteSpace(existing.FileName) && !string.IsNullOrWhiteSpace(fileName))
                         {
                             existing.FileName = fileName;
-                        }
-                        if (existing.InitialSeconds > FloodPersistThresholdSeconds)
-                        {
-                            shouldWriteFile = true;
+                            if (existing.InitialSeconds > FloodPersistThresholdSeconds)
+                            {
+                                shouldWriteFile = true;
+                            }
                         }
                     }
-                    else if (string.IsNullOrWhiteSpace(existing.FileName) && !string.IsNullOrWhiteSpace(fileName))
+                    else
                     {
-                        existing.FileName = fileName;
-                        if (existing.InitialSeconds > FloodPersistThresholdSeconds)
+                        bool extendsSignificantly = upgradedToStop || upgradedFromPremiumToFlood || candidateUntil > existing.FloodWaitUntilUtc.AddSeconds(2);
+                        if (extendsSignificantly)
                         {
-                            shouldWriteFile = true;
+                            if (upgradedFromPremiumToFlood || candidateUntil > existing.FloodWaitUntilUtc)
+                            {
+                                existing.FloodWaitUntilUtc = candidateUntil;
+                            }
+                            existing.InitialSeconds = upgradedFromPremiumToFlood
+                                ? waitSeconds
+                                : Math.Max(waitSeconds, existing.InitialSeconds);
+                            existing.IsUploadStopped = existing.IsUploadStopped || isUploadStopped;
+                            existing.IsDownload = effectiveIsDownload && !existing.IsUploadStopped;
+                            existing.IsPremiumWait = isPremiumWait;
+                            if (!string.IsNullOrWhiteSpace(fileName))
+                            {
+                                existing.FileName = fileName;
+                            }
+                            if (existing.InitialSeconds > FloodPersistThresholdSeconds)
+                            {
+                                shouldWriteFile = true;
+                            }
+                        }
+                        else if (string.IsNullOrWhiteSpace(existing.FileName) && !string.IsNullOrWhiteSpace(fileName))
+                        {
+                            existing.FileName = fileName;
+                            if (existing.InitialSeconds > FloodPersistThresholdSeconds)
+                            {
+                                shouldWriteFile = true;
+                            }
                         }
                     }
                 }
@@ -6300,6 +6354,7 @@ namespace TGramFS.Services
                             InitialSeconds = Math.Max(1, entry.InitialSeconds),
                             IsUploadStopped = entry.IsUploadStopped,
                             IsDownload = entry.IsDownload,
+                            IsPremiumWait = entry.IsPremiumWait,
                             FileName = entry.FileName
                         });
                     }
@@ -6329,6 +6384,25 @@ namespace TGramFS.Services
             out bool isDownload,
             out FloodWaitScope scope)
         {
+            return TryGetActiveFloodBannerState(
+                out remainingSeconds,
+                out initialSeconds,
+                out isUploadStopped,
+                out fileName,
+                out isDownload,
+                out scope,
+                out _);
+        }
+
+        public bool TryGetActiveFloodBannerState(
+            out int remainingSeconds,
+            out int initialSeconds,
+            out bool isUploadStopped,
+            out string? fileName,
+            out bool isDownload,
+            out FloodWaitScope scope,
+            out bool isPremiumWait)
+        {
             var active = GetActiveFloodBannerStates();
             if (active.Count > 0)
             {
@@ -6339,6 +6413,7 @@ namespace TGramFS.Services
                 fileName = top.FileName;
                 isDownload = top.IsDownload;
                 scope = top.Scope;
+                isPremiumWait = top.IsPremiumWait;
                 return true;
             }
 
@@ -6348,10 +6423,11 @@ namespace TGramFS.Services
             fileName = null;
             isDownload = false;
             scope = FloodWaitScope.General;
+            isPremiumWait = false;
             return false;
         }
 
-        private static void NotifyFloodWaitBanner(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope scope = FloodWaitScope.General)
+        private static void NotifyFloodWaitBanner(int waitSeconds, bool isUploadStopped, string? fileName, bool isDownload, FloodWaitScope scope = FloodWaitScope.General, bool isPremiumWait = false)
         {
             var instance = _activeInstance;
             if (instance == null || waitSeconds <= 0) return;
@@ -6368,7 +6444,7 @@ namespace TGramFS.Services
                 _lastFloodBannerNotifyByScopeUtc[scope] = now;
             }
 
-            instance.OnFloodWaitDetected?.Invoke(waitSeconds, isUploadStopped, fileName, isDownload, scope);
+            instance.OnFloodWaitDetected?.Invoke(waitSeconds, isUploadStopped, fileName, isDownload, scope, isPremiumWait);
         }
 
         private static bool TryGetRemainingUploadHardStopSeconds(out int remainingSeconds, out DateTime hardStopUntilUtc)
@@ -6652,7 +6728,7 @@ namespace TGramFS.Services
             NotifyFloodWaitBanner(waitSeconds, isUploadStopped: effectiveUploadStopped, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
         }
 
-        private static void RegisterUploadChunkFloodWait(int waitSeconds, string source, string? fileName = null)
+        private static void RegisterUploadChunkFloodWait(int waitSeconds, string source, string? fileName = null, bool isPremiumWait = false)
         {
             if (waitSeconds <= 0) return;
 
@@ -6664,14 +6740,21 @@ namespace TGramFS.Services
             {
                 var now = DateTime.UtcNow;
                 var candidateFloodUntil = now.AddSeconds(waitSeconds);
-                bool isSameActiveFlood = now < _uploadActiveFloodUntilUtc &&
-                                         candidateFloodUntil <= _uploadActiveFloodUntilUtc.AddSeconds(2);
+                bool isSameActiveFlood = now < _lastUploadChunkFloodUntilUtc &&
+                                         candidateFloodUntil <= _lastUploadChunkFloodUntilUtc.AddSeconds(2);
 
-                if (candidateFloodUntil > _uploadActiveFloodUntilUtc)
+                if (candidateFloodUntil > _lastUploadChunkFloodUntilUtc)
+                {
+                    _lastUploadChunkFloodUntilUtc = candidateFloodUntil;
+                }
+
+                // Обычный чанковый FLOOD_WAIT удерживает очередь подписей; FLOOD_PREMIUM_WAIT полностью изолирован от лимитов/пауз.
+                if (!isPremiumWait && candidateFloodUntil > _uploadActiveFloodUntilUtc)
                 {
                     _uploadActiveFloodUntilUtc = candidateFloodUntil;
                 }
-                floodUntilLocal = _uploadActiveFloodUntilUtc.ToLocalTime();
+
+                floodUntilLocal = candidateFloodUntil.ToLocalTime();
 
                 shouldLog = !isSameActiveFlood && (now - _lastUploadChunkFloodLoggedUtc).TotalMilliseconds >= UploadFloodDedupWindowMs;
                 if (shouldLog)
@@ -6683,12 +6766,53 @@ namespace TGramFS.Services
 
             if (shouldLog)
             {
-                AppLogger.Warn("TelegramService", $"[Upload Chunk FloodWait] Зафиксирован FLOOD_WAIT_{waitSeconds} ({waitSeconds} сек, источник: {source}) при передаче частей файла (WTelegramClient ждёт автоматически до {floodUntilLocal:HH:mm:ss}); адаптивная пауза SendMessageAsync ({currentPacingDelay} мс) не изменена.");
+                string floodName = isPremiumWait ? $"FLOOD_PREMIUM_WAIT_{waitSeconds}" : $"FLOOD_WAIT_{waitSeconds}";
+                AppLogger.Warn("TelegramService", $"[Upload Chunk FloodWait] Зафиксирован {floodName} ({waitSeconds} сек, источник: {source}) при передаче частей файла (WTelegramClient ждёт автоматически до {floodUntilLocal:HH:mm:ss}); адаптивная пауза SendMessageAsync ({currentPacingDelay} мс) не изменена.");
             }
 
             string? effectiveBannerFile = fileName ?? _activeUploadFileName;
-            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
-            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload);
+            RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload, isPremiumWait: isPremiumWait);
+            NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, effectiveBannerFile, isDownload: false, scope: FloodWaitScope.Upload, isPremiumWait: isPremiumWait);
+        }
+
+        public static void RegisterDownloadChunkFloodWait(int waitSeconds, string source, string? fileName = null, bool isPremiumWait = false)
+        {
+            if (waitSeconds <= 0) return;
+
+            bool shouldLog;
+            DateTime floodUntilLocal;
+
+            lock (_uploadPacingLock)
+            {
+                var now = DateTime.UtcNow;
+                var candidateFloodUntil = now.AddSeconds(waitSeconds);
+                bool isSameActiveFlood = now < _lastDownloadChunkFloodUntilUtc &&
+                                         candidateFloodUntil <= _lastDownloadChunkFloodUntilUtc.AddSeconds(2);
+
+                if (candidateFloodUntil > _lastDownloadChunkFloodUntilUtc)
+                {
+                    _lastDownloadChunkFloodUntilUtc = candidateFloodUntil;
+                }
+                floodUntilLocal = _lastDownloadChunkFloodUntilUtc.ToLocalTime();
+
+                shouldLog = !isSameActiveFlood && (now - _lastDownloadChunkFloodLoggedUtc).TotalMilliseconds >= UploadFloodDedupWindowMs;
+                if (shouldLog)
+                {
+                    _lastDownloadChunkFloodLoggedUtc = now;
+                }
+            }
+
+            if (shouldLog)
+            {
+                string floodName = isPremiumWait ? $"FLOOD_PREMIUM_WAIT_{waitSeconds}" : $"FLOOD_WAIT_{waitSeconds}";
+                AppLogger.Warn("TelegramService", $"[Download Chunk FloodWait] Зафиксирован {floodName} ({waitSeconds} сек, источник: {source}) при скачивании частей файла (ожидание до {floodUntilLocal:HH:mm:ss}; глобальный пейсинг не изменён).");
+            }
+
+            if (_activeInstance?.IsAuthorized == true)
+            {
+                RecordFloodStateAndPersist(waitSeconds, isUploadStopped: false, fileName: fileName, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: isPremiumWait);
+                NotifyFloodWaitBanner(waitSeconds, isUploadStopped: false, fileName: fileName, isDownload: true, scope: FloodWaitScope.Download, isPremiumWait: isPremiumWait);
+            }
         }
 
         private static void RegisterForwardFloodWait(int waitSeconds, string source, string? fileName = null, bool allowHardStop = true)
@@ -7235,8 +7359,16 @@ namespace TGramFS.Services
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
             {
-                RegisterUploadFloodWait(rpcEx.X, $"отправка '{effectiveFileName}'", effectiveFileName);
-                AppLogger.Error("TelegramService", $"Получен FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке файла '{effectiveFileName}' в Telegram.", rpcEx);
+                if (IsPremiumFloodException(rpcEx))
+                {
+                    RegisterUploadChunkFloodWait(rpcEx.X, $"отправка '{effectiveFileName}'", effectiveFileName, isPremiumWait: true);
+                    AppLogger.Error("TelegramService", $"Получен FLOOD_PREMIUM_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке файла '{effectiveFileName}' в Telegram.", rpcEx);
+                }
+                else
+                {
+                    RegisterUploadFloodWait(rpcEx.X, $"отправка '{effectiveFileName}'", effectiveFileName);
+                    AppLogger.Error("TelegramService", $"Получен FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке файла '{effectiveFileName}' в Telegram.", rpcEx);
+                }
                 throw;
             }
             catch (Exception ex) when (ex is OperationCanceledException || ex is ObjectDisposedException || cancellationToken.IsCancellationRequested || (ex is IOException ioEx && ioEx.Message.Contains("отменен")))
@@ -7508,12 +7640,20 @@ namespace TGramFS.Services
                 }
                 else if (ex is TL.RpcException rpcEx && rpcEx.Code == 420)
                 {
-                    RegisterUploadFloodWait(rpcEx.X, $"отправка многотомного файла '{effectiveFileName}'", effectiveFileName);
-                    if (rpcEx.X > UploadHardStopThresholdSeconds)
+                    if (IsPremiumFloodException(rpcEx))
                     {
-                        floodDelayForCleanupSeconds = rpcEx.X + 1;
+                        RegisterUploadChunkFloodWait(rpcEx.X, $"отправка многотомного файла '{effectiveFileName}'", effectiveFileName, isPremiumWait: true);
+                        AppLogger.Error("TelegramService", $"[BigFile Chunking] Получен FLOOD_PREMIUM_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке части файла '{effectiveFileName}'. Очистка загруженных частей...", ex);
                     }
-                    AppLogger.Error("TelegramService", $"[BigFile Chunking] Получен FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке части файла '{effectiveFileName}'. Очистка загруженных частей...", ex);
+                    else
+                    {
+                        RegisterUploadFloodWait(rpcEx.X, $"отправка многотомного файла '{effectiveFileName}'", effectiveFileName);
+                        if (rpcEx.X > UploadHardStopThresholdSeconds)
+                        {
+                            floodDelayForCleanupSeconds = rpcEx.X + 1;
+                        }
+                        AppLogger.Error("TelegramService", $"[BigFile Chunking] Получен FLOOD_WAIT_{rpcEx.X} ({rpcEx.X} сек) при отправке части файла '{effectiveFileName}'. Очистка загруженных частей...", ex);
+                    }
                 }
                 else
                 {
@@ -8421,7 +8561,14 @@ namespace TGramFS.Services
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
             {
-                TriggerDownloadFloodWait(rpcEx.X);
+                if (IsPremiumFloodException(rpcEx))
+                {
+                    RegisterDownloadChunkFloodWait(rpcEx.X, "GetDocumentFromMessageAsync", fileName: null, isPremiumWait: true);
+                }
+                else
+                {
+                    TriggerDownloadFloodWait(rpcEx.X);
+                }
                 throw;
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 400 && (rpcEx.Message.Contains("CHANNEL_INVALID") || rpcEx.Message.Contains("CHANNEL_PRIVATE")))

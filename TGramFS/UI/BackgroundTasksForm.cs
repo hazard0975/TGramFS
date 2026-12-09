@@ -912,7 +912,7 @@ namespace TGramFS.UI
                         string status = isPaused
                             ? "На паузе"
                             : (flood != null
-                                ? $"FLOOD_WAIT ({FormatDuration(flood.RemainingSeconds)})"
+                                ? $"{FormatFloodCode(flood)} ({FormatDuration(flood.RemainingSeconds)})"
                                 : (snap.IsCaptionCapPaused
                                     ? (snap.WriteWindowResetUtc.HasValue
                                         ? $"Резерв квоты до {snap.WriteWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
@@ -943,7 +943,7 @@ namespace TGramFS.UI
                         string status = isPaused
                             ? "На паузе"
                             : (flood != null
-                                ? (flood.IsUploadStopped ? $"Остановлено ({FormatDuration(flood.RemainingSeconds)})" : $"FLOOD_WAIT ({FormatDuration(flood.RemainingSeconds)})")
+                                ? (flood.IsUploadStopped ? $"Остановлено ({FormatDuration(flood.RemainingSeconds)})" : $"{FormatFloodCode(flood)} ({FormatDuration(flood.RemainingSeconds)})")
                                 : (snap.IsForwardCapPaused
                                     ? (snap.ForwardWindowResetUtc.HasValue
                                         ? $"Потолок 1 920 до {snap.ForwardWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
@@ -974,7 +974,7 @@ namespace TGramFS.UI
                         string status = isPaused
                             ? "На паузе"
                             : (flood != null
-                                ? $"FLOOD_WAIT ({FormatDuration(flood.RemainingSeconds)})"
+                                ? $"{FormatFloodCode(flood)} ({FormatDuration(flood.RemainingSeconds)})"
                                 : (i == 0 ? "В работе" : "Ожидает"));
                         rows.Add(new DetailRowModel
                         {
@@ -999,7 +999,7 @@ namespace TGramFS.UI
                         string status = isPaused
                             ? "На паузе"
                             : (flood != null
-                                ? $"FLOOD_WAIT ({FormatDuration(flood.RemainingSeconds)})"
+                                ? $"{FormatFloodCode(flood)} ({FormatDuration(flood.RemainingSeconds)})"
                                 : (snap.IsForwardCapPaused
                                     ? (snap.ForwardWindowResetUtc.HasValue
                                         ? $"Потолок 1 920 до {snap.ForwardWindowResetUtc.Value.ToLocalTime():HH:mm:ss}"
@@ -1066,14 +1066,15 @@ namespace TGramFS.UI
                 {
                     foreach (var flood in snap.ActiveFloods)
                     {
+                        string floodCode = FormatFloodCode(flood);
                         string scopeName = flood.Scope switch
                         {
-                            FloodWaitScope.Upload => flood.IsUploadStopped ? "FLOOD_WAIT (Остановка отправки)" : "FLOOD_WAIT (Отправка)",
-                            FloodWaitScope.Download => "FLOOD_WAIT (Скачивание)",
-                            FloodWaitScope.Caption => "FLOOD_WAIT (Подписи)",
-                            FloodWaitScope.Forward => flood.IsUploadStopped ? "FLOOD_WAIT (Остановка пересылки)" : "FLOOD_WAIT (Пересылка)",
-                            FloodWaitScope.Background => "FLOOD_WAIT (Фон / Удаление)",
-                            _ => "FLOOD_WAIT (Общий)"
+                            FloodWaitScope.Upload => flood.IsUploadStopped ? $"{floodCode} (Остановка отправки)" : $"{floodCode} (Отправка)",
+                            FloodWaitScope.Download => $"{floodCode} (Скачивание)",
+                            FloodWaitScope.Caption => $"{floodCode} (Подписи)",
+                            FloodWaitScope.Forward => flood.IsUploadStopped ? $"{floodCode} (Остановка пересылки)" : $"{floodCode} (Пересылка)",
+                            FloodWaitScope.Background => $"{floodCode} (Фон / Удаление)",
+                            _ => $"{floodCode} (Общий)"
                         };
                         if (!string.IsNullOrWhiteSpace(flood.FileName))
                         {
@@ -1353,7 +1354,12 @@ namespace TGramFS.UI
                 _btnTaskPause.Visible = false;
                 if (snap.ActiveFloodsCount > 0)
                 {
-                    _lblTaskState.Text = $"Активных ограничений FLOOD_WAIT: {snap.ActiveFloodsCount}";
+                    bool allPremium = snap.ActiveFloods.All(f => f.IsPremiumWait);
+                    bool anyPremium = snap.ActiveFloods.Any(f => f.IsPremiumWait);
+                    string floodLabel = allPremium
+                        ? "FLOOD_PREMIUM_WAIT"
+                        : (anyPremium ? "FLOOD_WAIT / FLOOD_PREMIUM_WAIT" : "FLOOD_WAIT");
+                    _lblTaskState.Text = $"Активных ограничений {floodLabel}: {snap.ActiveFloodsCount}";
                     _lblTaskState.ForeColor = Color.FromArgb(190, 115, 0);
                 }
                 else if (snap.IsWriteCapPaused || snap.IsForwardCapPaused)
@@ -1436,7 +1442,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Caption);
                     if (snap.IsCaptionsPaused) return (snap.CaptionsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null) return (snap.CaptionsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.CaptionsCount, FormatCompactFloodStatus(flood), Color.FromArgb(190, 115, 0));
                     if (snap.CaptionsCount > 0)
                     {
                         if (snap.IsCaptionCapPaused) return (snap.CaptionsCount, "Резерв квоты", Color.FromArgb(190, 115, 0));
@@ -1449,7 +1455,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Forward);
                     if (snap.IsVirtualForwardsPaused) return (snap.VirtualForwardsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null) return (snap.VirtualForwardsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.VirtualForwardsCount, FormatCompactFloodStatus(flood), flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
                     if (snap.VirtualForwardsCount > 0)
                     {
                         if (snap.IsForwardCapPaused) return (snap.VirtualForwardsCount, "Потолок квоты", Color.FromArgb(190, 115, 0));
@@ -1461,7 +1467,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Background);
                     if (snap.IsDeletionsPaused) return (snap.DeletionsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null && snap.DeletionsCount > 0) return (snap.DeletionsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", Color.FromArgb(190, 115, 0));
+                    if (flood != null && snap.DeletionsCount > 0) return (snap.DeletionsCount, FormatCompactFloodStatus(flood), Color.FromArgb(190, 115, 0));
                     if (snap.DeletionsCount > 0) return (snap.DeletionsCount, "Активно", UITheme.TextMain);
                     return (0, "Пусто", UITheme.TextMuted);
                 }
@@ -1469,7 +1475,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Forward);
                     if (snap.IsChannelMigrationsPaused) return (snap.ChannelMigrationsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null) return (snap.ChannelMigrationsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.ChannelMigrationsCount, FormatCompactFloodStatus(flood), flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
                     if (snap.ChannelMigrationsCount > 0)
                     {
                         if (snap.IsForwardCapPaused) return (snap.ChannelMigrationsCount, "Потолок квоты", Color.FromArgb(190, 115, 0));
@@ -1481,7 +1487,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Upload);
                     if (snap.IsUploadsPaused) return (snap.UploadsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null) return (snap.UploadsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.UploadsCount, FormatCompactFloodStatus(flood), flood.IsUploadStopped ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
                     if (snap.UploadsCount > 0)
                     {
                         if (snap.IsWriteCapPaused) return (snap.UploadsCount, "Потолок квоты", Color.FromArgb(190, 115, 0));
@@ -1493,7 +1499,7 @@ namespace TGramFS.UI
                 {
                     var flood = snap.ActiveFloods.FirstOrDefault(f => f.Scope == FloodWaitScope.Download);
                     if (snap.IsDownloadsPaused) return (snap.DownloadsCount, "На паузе", Color.FromArgb(180, 110, 10));
-                    if (flood != null) return (snap.DownloadsCount, $"FLOOD {FormatDuration(flood.RemainingSeconds)}", Color.FromArgb(190, 115, 0));
+                    if (flood != null) return (snap.DownloadsCount, FormatCompactFloodStatus(flood), Color.FromArgb(190, 115, 0));
                     if (snap.DownloadsCount > 0) return (snap.DownloadsCount, "Передача", Color.FromArgb(20, 100, 185));
                     return (0, "Пусто", UITheme.TextMuted);
                 }
@@ -1503,7 +1509,8 @@ namespace TGramFS.UI
                     if (snap.ActiveFloodsCount > 0)
                     {
                         bool hasStop = snap.ActiveFloods.Any(f => f.IsUploadStopped);
-                        return (snap.ActiveFloodsCount, "FLOOD_WAIT", hasStop ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
+                        bool allPremium = snap.ActiveFloods.All(f => f.IsPremiumWait);
+                        return (snap.ActiveFloodsCount, allPremium ? "FLOOD_PREMIUM" : "FLOOD_WAIT", hasStop ? UITheme.TextDanger : Color.FromArgb(190, 115, 0));
                     }
                     if (snap.IsWriteCapPaused || snap.IsForwardCapPaused)
                     {
@@ -1517,6 +1524,12 @@ namespace TGramFS.UI
                 }
             }
         }
+
+        private static string FormatFloodCode(ActiveFloodBannerState flood) =>
+            flood.IsPremiumWait ? "FLOOD_PREMIUM_WAIT" : "FLOOD_WAIT";
+
+        private static string FormatCompactFloodStatus(ActiveFloodBannerState flood) =>
+            $"{(flood.IsPremiumWait ? "PREMIUM" : "FLOOD")} {FormatDuration(flood.RemainingSeconds)}";
 
         private static string FormatDuration(int totalSeconds)
         {

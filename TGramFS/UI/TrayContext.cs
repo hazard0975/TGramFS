@@ -176,9 +176,9 @@ namespace TGramFS.UI
                 ShowBackgroundTasksDialog(taskKind);
             };
 
-            _telegramService.OnFloodWaitDetected += (waitSeconds, isUploadStopped, fileName, isDownload, floodScope) =>
+            _telegramService.OnFloodWaitDetected += (waitSeconds, isUploadStopped, fileName, isDownload, floodScope, isPremiumWait) =>
             {
-                _progressOverlay.ShowFloodWait(waitSeconds, isUploadStopped, fileName, isDownload, floodScope);
+                _progressOverlay.ShowFloodWait(waitSeconds, isUploadStopped, fileName, isDownload, floodScope, isPremiumWait: isPremiumWait);
             };
 
             _telegramService.OnUploadRatePacingChanged += (rateState) =>
@@ -210,7 +210,8 @@ namespace TGramFS.UI
                     activeFlood.FileName,
                     activeFlood.IsDownload,
                     activeFlood.Scope,
-                    Math.Max(remainingSec, activeFlood.InitialSeconds));
+                    Math.Max(remainingSec, activeFlood.InitialSeconds),
+                    activeFlood.IsPremiumWait);
             }
 
             var initialVirtualForward = _telegramService.GetCurrentVirtualForwardProgress();

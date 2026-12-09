@@ -552,11 +552,20 @@ namespace TGramFS.Services
                     }
                     break;
                 }
-                catch (RpcException rpcEx) when (rpcEx.Code == 420) // FLOOD_WAIT_X
+                catch (RpcException rpcEx) when (rpcEx.Code == 420) // FLOOD_WAIT_X / FLOOD_PREMIUM_WAIT_X
                 {
                     int waitSec = rpcEx.X > 0 ? rpcEx.X : 3;
-                    TelegramService.TriggerDownloadFloodWait(waitSec, request.FileName);
-                    AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_WAIT {waitSec} сек! Пауза воркеров скачивания.");
+                    bool isPremium = rpcEx.Message.Contains("FLOOD_PREMIUM_WAIT", StringComparison.Ordinal);
+                    if (isPremium)
+                    {
+                        TelegramService.RegisterDownloadChunkFloodWait(waitSec, "MtprotoWorkerPool", request.FileName, isPremiumWait: true);
+                        AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_PREMIUM_WAIT {waitSec} сек! Пауза воркера скачивания (пейсинг не изменён).");
+                    }
+                    else
+                    {
+                        TelegramService.TriggerDownloadFloodWait(waitSec, request.FileName);
+                        AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_WAIT {waitSec} сек! Пауза воркеров скачивания.");
+                    }
                     await Task.Delay(waitSec * 1000, token);
                 }
                 catch (OperationCanceledException)
@@ -704,8 +713,17 @@ namespace TGramFS.Services
                             catch (RpcException rpcEx) when (rpcEx.Code == 420)
                             {
                                 int waitSec = rpcEx.X > 0 ? rpcEx.X : 3;
-                                TelegramService.TriggerDownloadFloodWait(waitSec);
-                                AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_WAIT {waitSec} сек! Пауза воркеров скачивания.");
+                                bool isPremium = rpcEx.Message.Contains("FLOOD_PREMIUM_WAIT", StringComparison.Ordinal);
+                                if (isPremium)
+                                {
+                                    TelegramService.RegisterDownloadChunkFloodWait(waitSec, "MtprotoWorkerPool", fileName: null, isPremiumWait: true);
+                                    AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_PREMIUM_WAIT {waitSec} сек! Пауза воркера скачивания (пейсинг не изменён).");
+                                }
+                                else
+                                {
+                                    TelegramService.TriggerDownloadFloodWait(waitSec);
+                                    AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] FLOOD_WAIT {waitSec} сек! Пауза воркеров скачивания.");
+                                }
                                 await Task.Delay(waitSec * 1000, cancellationToken);
                                 chunkQueue.Enqueue(chunkOffset);
                             }

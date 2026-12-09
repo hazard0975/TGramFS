@@ -5447,3 +5447,25 @@ _telegramService.UpdateSettings(_settings);
    - Вызов `RecordDeleteHourlyRequest` размещён строго после успешного ответа RPC в `DeleteBatchWithBisectAsync` и в очистке прерванной многотомной загрузки `UploadMultiPartFileAsync` (ошибки `420` и сбойные ветки биссекции не засчитываются).
    - В окне «Фоновые задачи» добавлена отдельная строка `Удаление сообщений (RPC / шт.)` в формате `N (M)` со статусом `без лимита`, а ширина колонки `Значение` в режиме `Limits` расширена до `100..132` px.
 
+---
+
+## 196. Полная изоляция `FLOOD_PREMIUM_WAIT` от лимитов/адаптивных задержек и раздельное отображение в UI (`TelegramService.cs`, `MtprotoDownloadWorkerPool.cs`, `TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`, `TrayContext.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD` на аккаунте без Premium):
+1. `FLOOD_PREMIUM_WAIT_<N>` возвращается Telegram только как троттлер скорости передачи медиа-чанков (`upload.saveBigFilePart` / `upload.getFile`) на аккаунтах без Telegram Premium и не относится к часовым квотам `Send + Edit` / `Forward`, жёсткой остановке отправки (`> 60` сек) или межзапросным паузам `SendMessageAsync` (`275 + 180` мс) / глобальному скачиванию.
+2. Ранее `HandleWTelegramLog`, `UploadFileAsync`, `UploadMultiPartFileAsync`, `GetDocumentFromMessageAsync` и `MtprotoDownloadWorkerPool` маршрутизировали `FLOOD_PREMIUM_WAIT` через общие обработчики `RegisterUploadFloodWait`, `TriggerDownloadFloodWait`, `RegisterForwardFloodWait`, `TriggerCaptionFloodWait` и `TriggerBackgroundFloodWait`, из-за чего:
+   - в логах и плашках `TrayProgressOverlay` / `BackgroundTasksForm` любой премиум-лимит отображался как `FLOOD_WAIT`;
+   - премиум-пауза способна была раздувать адаптивный пейсинг `SendMessageAsync`, глобальный `_globalPacingDelayMs` скачивания или активировать жёсткие блокировки;
+   - разделялось общее окно дедупликации `_uploadActiveFloodUntilUtc`, влияющее на `IsUploadBusyForCaptionYield`.
+
+### Принятое решение (Вариант 1 + Вариант A — точные коды в UI при полном игнорировании в лимитах):
+1. **Полная изоляция `FLOOD_PREMIUM_WAIT` в контурах лимитов и пейсинга (`TelegramService.cs`, `MtprotoDownloadWorkerPool.cs`)**:
+   - В `HandleWTelegramLog` выделен признак `isPremiumWait = str.Contains("FLOOD_PREMIUM_WAIT_", StringComparison.Ordinal)`: события `FLOOD_PREMIUM_WAIT` никогда не вызывают `RegisterUploadFloodWait`, `RegisterForwardFloodWait`, `TriggerCaptionFloodWait`, `TriggerBackgroundFloodWait` или `TriggerDownloadFloodWait` и перенаправляются в `RegisterUploadChunkFloodWait(..., isPremiumWait: true)` (при `activeUploads > 0`), новый `RegisterDownloadChunkFloodWait(..., isPremiumWait: true)` (при `activeDownloads > 0`) либо в общий баннер `FloodWaitScope.General` (без установки `_sessionFloodWaitUntilUtc`).
+   - Введены отдельные метки дедупликации чанковых флудов (`_lastUploadChunkFloodUntilUtc`, `_lastDownloadChunkFloodLoggedUtc`, `_lastDownloadChunkFloodUntilUtc`), не затрагивающие `_uploadActiveFloodUntilUtc`, `_uploadHardStopUntilUtc`, `_forwardHardStopUntilUtc`, `_downloadFloodWaitUntilUtc` и адаптивные задержки.
+   - В `UploadFileAsync`, `UploadMultiPartFileAsync`, `GetDocumentFromMessageAsync` и обоих `catch (RpcException 420)` в `MtprotoDownloadWorkerPool.cs` добавлена проверка `FLOOD_PREMIUM_WAIT` через `IsPremiumFloodException` с выводом точного имени ошибки в лог и вызовом чанковых/информационных хелперов без изменения `_globalPacingDelayMs` и `_uploadPacingDelayMs`.
+   - При загрузке `flood_state.json` записи с `IsPremiumWait == true` восстанавливаются только для показа плашки и статуса в окне задач, не блокируя отправку, пересылку, скачивание и сессионные очереди.
+2. **Раздельная визуализация `FLOOD_WAIT` vs `FLOOD_PREMIUM_WAIT` (`TrayProgressOverlay.cs`, `BackgroundTasksForm.cs`, `TrayContext.cs`, `ActiveFloodBannerState`, `PersistedFloodState`)**:
+   - В модели `ActiveFloodBannerState`, `PersistedFloodState`, событие `OnFloodWaitDetected` (6-й параметр `bool isPremiumWait`) и слот `ActiveFloodSlot` добавлен признак `IsPremiumWait` (с защитой активного обычного `FLOOD_WAIT` от перебивания `FLOOD_PREMIUM_WAIT` и обратным апгрейдом при получении обычного `FLOOD_WAIT`).
+   - В `TrayProgressOverlay`: в заголовках плашек выводится точный код `FLOOD_PREMIUM_WAIT` или `FLOOD_WAIT` (также исправлен заголовок `FloodWaitScope.Upload` на `ПАУЗА ОТПРАВКИ • ...`), в нижней строке для `IsPremiumWait` отображается `"Лимит без Premium: ..."` вместо `"Ожидание Telegram: ..."`, а после завершения таймера (`_isFloodRecoveredIsPremium`) — `"Пауза FLOOD_PREMIUM_WAIT завершена ✔"` и `"Таймер FLOOD_PREMIUM_WAIT истёк ✔"`.
+   - В `BackgroundTasksForm`: в детализации задач и таблице «Ограничения и лимиты» выводится точный код `FLOOD_PREMIUM_WAIT` / `FLOOD_WAIT`, в шапке `Limits` разделены `FLOOD_PREMIUM_WAIT`, `FLOOD_WAIT` и смешанный `FLOOD_WAIT / FLOOD_PREMIUM_WAIT`, а в узкой колонке статуса левой панели — компактные `PREMIUM <время>` / `FLOOD <время>` и `FLOOD_PREMIUM` / `FLOOD_WAIT`.
+
