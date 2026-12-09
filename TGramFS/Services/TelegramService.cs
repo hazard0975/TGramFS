@@ -3637,7 +3637,7 @@ namespace TGramFS.Services
                     default: return null;
                 }
             });
-            _client.ParallelTransfers = 2;
+            _client.ParallelTransfers = 1;
             _client.TcpHandler = SafeTcpHandlerAsync;
             _client.OnOther += HandleClientOtherAsync;
         }
@@ -4021,7 +4021,7 @@ namespace TGramFS.Services
                         DcId = 0
                     };
 
-                    int targetParallelTransfers = isPremium ? 4 : 2;
+                    int targetParallelTransfers = isPremium ? 4 : 1;
                     if (_client.ParallelTransfers != targetParallelTransfers &&
                         Volatile.Read(ref _activeUploadPipelineCount) == 0 &&
                         Volatile.Read(ref _activeBackgroundRequestCount) == 0)
@@ -6385,17 +6385,18 @@ namespace TGramFS.Services
 
                 if (_activeFloodBanners.Count > 0)
                 {
-                    var expiredScopes = _activeFloodBanners
+                    var expiredEntries = _activeFloodBanners
                         .Where(kv => now >= kv.Value.FloodWaitUntilUtc)
-                        .Select(kv => kv.Key)
+                        .Select(kv => (Scope: kv.Key, IsPremiumWait: kv.Value.IsPremiumWait))
                         .ToList();
 
-                    if (expiredScopes.Count > 0)
+                    if (expiredEntries.Count > 0)
                     {
-                        foreach (var expiredScope in expiredScopes)
+                        foreach (var expired in expiredEntries)
                         {
-                            _activeFloodBanners.Remove(expiredScope);
-                            AppLogger.Info("TelegramService", $"[FloodWait] Ограничение FLOOD_WAIT ({expiredScope}) истекло и снято.");
+                            _activeFloodBanners.Remove(expired.Scope);
+                            string expiredFloodCode = expired.IsPremiumWait ? "FLOOD_PREMIUM_WAIT" : "FLOOD_WAIT";
+                            AppLogger.Info("TelegramService", $"[FloodWait] Ограничение {expiredFloodCode} ({expired.Scope}) истекло и снято.");
                         }
                         changed = true;
                     }

@@ -1677,4 +1677,7 @@
 - [x] **8.189. Разрешение автобэкапа БД во время паузы потолка квоты (`1 920`), мягкий порог `1 995` и снятие блокировки с ручных/exit-бэкапов (`DECISIONS_LOG #197`, `TelegramService.cs`, `DatabaseBackupService.cs`)**:
   - В `TelegramService.cs` добавлен `EvaluateAutoBackupWindow` (`AutoBackupDeferralReason`): при активной паузе потолка квоты (`_writeCapWaitCount == _activeUploadPipelineCount`) с запасом `>= 60` сек до сброса и `Send + Edit < 1 995` автобэкап разрешается сразу без 30-секундного ожидания.
   - Порог автобэкапа поднят с `1 980` до `1 995` (`BackupHourlyCapThreshold`), переведён из исключения `UploadBackupDocumentAsync` в тихий перенос по таймеру до `сброс + 5` сек (как и при `< 60` сек до сброса потолка квоты), а ручные и exit-бэкапы больше не блокируются мягким порогом `1 995`.
+- [x] **8.190. Перевод `ParallelTransfers` на `1` поток для обычных аккаунтов и вывод точного кода `FLOOD_PREMIUM_WAIT` при снятии баннера (`DECISIONS_LOG #198`, `TelegramService.cs`)**:
+  - В `InitClient` и `HandleWTelegramResult` значение `_client.ParallelTransfers` для аккаунтов без Premium снижено с `2` до `1` (`isPremium ? 4 : 1`) для исключения синхронных двойных всплесков на крупных видео.
+  - В `ClearPersistedFloodStateIfExpired` при снятии истёкшего слота `_activeFloodBanners` в лог выводится точный код (`FLOOD_PREMIUM_WAIT` при `IsPremiumWait == true`, иначе `FLOOD_WAIT`).
 

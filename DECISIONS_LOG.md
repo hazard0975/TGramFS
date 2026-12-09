@@ -5487,3 +5487,15 @@ _telegramService.UpdateSettings(_settings);
    - Из `UploadBackupDocumentAsync` удалена проверка `BackupHourlyCapThreshold` и выброс `InvalidOperationException`: ручные бэкапы (`!isAutoBackup` / `force`) и сохранение при выходе (`isGracefulExit`) больше не блокируются порогом `1 995` (при сохранении защиты от реального `FLOOD_WAIT` через `TryGetRemainingUploadHardStopSeconds`).
    - В `PerformBackupAsync` для `isAutoBackup && !isGracefulExit && !force` используется `EvaluateAutoBackupWindow(...)` с информационным логированием при запуске внутри паузы потолка квоты.
 
+---
+
+## 198. Снижение `ParallelTransfers` до `1` для обычных аккаунтов и точный код `FLOOD_PREMIUM_WAIT` при снятии баннера (`TelegramService.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD` от `18:52–19:16`):
+1. На серии крупных видеофайлов (`71–213` МБ, `GH010105..GH010117`) два параллельных потока (`ParallelTransfers = 2`) синхронно попадали в `FLOOD_PREMIUM_WAIT_<3..11>` каждые `5–15` сек (общая средняя скорость опускалась до `~19–20` Мбит/с из-за пауз). Для экспериментального замера стабильности и скорости на аккаунте без Premium пользователь решил проверить `1` поток передачи чанков.
+2. В `ClearPersistedFloodStateIfExpired` при снятии истёкшего баннера из `_activeFloodBanners` в лог всегда выводилось `FLOOD_WAIT`, даже если у записи был выставлен флаг `IsPremiumWait == true`.
+
+### Принятое решение (`TelegramService.cs`):
+1. В `InitClient` и `HandleWTelegramResult` значение `ParallelTransfers` для аккаунтов без Premium снижено с `2` до `1` (`isPremium ? 4 : 1`).
+2. В `ClearPersistedFloodStateIfExpired` перед удалением истёкших записей из `_activeFloodBanners` сохраняется `IsPremiumWait`, а в лог выводится точный код: `FLOOD_PREMIUM_WAIT` или `FLOOD_WAIT`.
+
