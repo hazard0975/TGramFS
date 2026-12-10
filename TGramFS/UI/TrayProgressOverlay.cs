@@ -177,6 +177,9 @@ namespace TGramFS.UI
         private string? _lastMetadataCompletedFile;
         private DateTime _marqueeStartTime = DateTime.UtcNow;
         private string _marqueeLastFileName = string.Empty;
+        private long _transferCallbackSeq = 0;
+        private long _lastUploadTerminalSeq = 0;
+        private long _lastDownloadTerminalSeq = 0;
 
         private UploadRateLimitState? _uploadRateWarning;
         private UploadRateLimitState? _activeCapWaitState;
@@ -1410,9 +1413,21 @@ namespace TGramFS.UI
 
         public void UpdateProgress(string fileName, long current, long total, TransferDirection direction = TransferDirection.Upload, int queueCount = 0)
         {
+            long callSeq = Interlocked.Increment(ref _transferCallbackSeq);
+            UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq);
+        }
+
+        private void UpdateProgressInternal(string fileName, long current, long total, TransferDirection direction, int queueCount, long callSeq)
+        {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => UpdateProgress(fileName, current, total, direction, queueCount), null);
+                _syncContext.Post(_ => UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq), null);
+                return;
+            }
+
+            long terminalSeq = direction == TransferDirection.Download ? _lastDownloadTerminalSeq : _lastUploadTerminalSeq;
+            if (callSeq < terminalSeq)
+            {
                 return;
             }
 
@@ -1728,10 +1743,25 @@ namespace TGramFS.UI
 
         public void CompleteTransfer(string fileName, TransferDirection direction = TransferDirection.Upload)
         {
+            long callSeq = Interlocked.Increment(ref _transferCallbackSeq);
+            CompleteTransferInternal(fileName, direction, callSeq);
+        }
+
+        private void CompleteTransferInternal(string fileName, TransferDirection direction, long callSeq)
+        {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => CompleteTransfer(fileName, direction), null);
+                _syncContext.Post(_ => CompleteTransferInternal(fileName, direction, callSeq), null);
                 return;
+            }
+
+            if (direction == TransferDirection.Download)
+            {
+                if (callSeq > _lastDownloadTerminalSeq) _lastDownloadTerminalSeq = callSeq;
+            }
+            else
+            {
+                if (callSeq > _lastUploadTerminalSeq) _lastUploadTerminalSeq = callSeq;
             }
 
             var now = DateTime.UtcNow;
@@ -1821,10 +1851,47 @@ namespace TGramFS.UI
 
         public void CancelTransfer(string fileName, TransferDirection direction = TransferDirection.Upload)
         {
+            long callSeq = Interlocked.Increment(ref _transferCallbackSeq);
+            CancelTransferInternal(fileName, direction, callSeq);
+        }
+
+        private void CancelTransferInternal(string fileName, TransferDirection direction, long callSeq)
+        {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => CancelTransfer(fileName, direction), null);
+                _syncContext.Post(_ => CancelTransferInternal(fileName, direction, callSeq), null);
                 return;
+            }
+
+            if ((_isTransferring || _isCompleted) && _direction != direction)
+            {
+                if (direction == TransferDirection.Download)
+                {
+                    if (callSeq > _lastDownloadTerminalSeq) _lastDownloadTerminalSeq = callSeq;
+                }
+                else
+                {
+                    if (callSeq > _lastUploadTerminalSeq) _lastUploadTerminalSeq = callSeq;
+                }
+                return;
+            }
+
+            if (_isTransferring &&
+                _direction == direction &&
+                !string.IsNullOrEmpty(_currentFileName) &&
+                !string.IsNullOrEmpty(fileName) &&
+                !string.Equals(_currentFileName, fileName, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (direction == TransferDirection.Download)
+            {
+                if (callSeq > _lastDownloadTerminalSeq) _lastDownloadTerminalSeq = callSeq;
+            }
+            else
+            {
+                if (callSeq > _lastUploadTerminalSeq) _lastUploadTerminalSeq = callSeq;
             }
 
             var now = DateTime.UtcNow;

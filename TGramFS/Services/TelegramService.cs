@@ -333,6 +333,7 @@ namespace TGramFS.Services
             public long TotalBytes { get; init; }
             public long TransferredBytes;
             public bool IsActive;
+            public volatile bool IsStopped;
             public DateTime LastSpeedSampleUtc = DateTime.UtcNow;
             public long LastSpeedSampleBytes;
             public double BytesPerSecond;
@@ -3637,7 +3638,7 @@ namespace TGramFS.Services
                     default: return null;
                 }
             });
-            _client.ParallelTransfers = 1;
+            _client.ParallelTransfers = 2;
             _client.TcpHandler = SafeTcpHandlerAsync;
             _client.OnOther += HandleClientOtherAsync;
         }
@@ -4021,7 +4022,7 @@ namespace TGramFS.Services
                         DcId = 0
                     };
 
-                    int targetParallelTransfers = isPremium ? 4 : 1;
+                    int targetParallelTransfers = isPremium ? 4 : 2;
                     if (_client.ParallelTransfers != targetParallelTransfers &&
                         Volatile.Read(ref _activeUploadPipelineCount) == 0 &&
                         Volatile.Read(ref _activeBackgroundRequestCount) == 0)
@@ -7193,6 +7194,7 @@ namespace TGramFS.Services
                         videoMeta,
                         enableCaptions,
                         uploadTrackId,
+                        uploadEntry,
                         cancellationToken
                     );
                 }
@@ -7205,6 +7207,10 @@ namespace TGramFS.Services
                     effectiveFileName, 
                     progress: (pos, total) =>
                     {
+                        if (uploadEntry.IsStopped || cancellationToken.IsCancellationRequested)
+                        {
+                            return;
+                        }
                         UpdateActiveUploadProgress(uploadTrackId, pos, total);
                         OnUploadProgress?.Invoke(effectiveFileName, pos, total);
                     }
@@ -7436,6 +7442,7 @@ namespace TGramFS.Services
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
             {
+                uploadEntry.IsStopped = true;
                 if (IsPremiumFloodException(rpcEx))
                 {
                     RegisterUploadChunkFloodWait(rpcEx.X, $"отправка '{effectiveFileName}'", effectiveFileName, isPremiumWait: true);
@@ -7450,12 +7457,14 @@ namespace TGramFS.Services
             }
             catch (Exception ex) when (ex is OperationCanceledException || ex is ObjectDisposedException || cancellationToken.IsCancellationRequested || (ex is IOException ioEx && ioEx.Message.Contains("отменен")))
             {
+                uploadEntry.IsStopped = true;
                 AppLogger.Info("TelegramService", $"Загрузка файла '{effectiveFileName}' в Telegram отменена пользователем.");
                 TriggerUploadCanceled(effectiveFileName);
                 return null;
             }
             finally
             {
+                uploadEntry.IsStopped = true;
                 if (tempFilePath != null)
                 {
                     try { uploadStream.Dispose(); } catch { }
@@ -7569,6 +7578,7 @@ namespace TGramFS.Services
             VideoMetadataResult? videoMeta,
             bool enableCaptions = true,
             long uploadTrackId = 0,
+            ActiveUploadEntry? uploadEntry = null,
             CancellationToken cancellationToken = default)
         {
             int partCount = (int)Math.Ceiling((double)fileLength / maxPartSize);
@@ -7615,6 +7625,10 @@ namespace TGramFS.Services
                         partFileName,
                         progress: (partPos, partTotal) =>
                         {
+                            if (uploadEntry?.IsStopped == true || cancellationToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
                             long globalPos = partStartGlobal + partPos;
                             UpdateActiveUploadProgress(uploadTrackId, globalPos, fileLength);
                             OnUploadProgress?.Invoke(effectiveFileName, globalPos, fileLength);
@@ -7704,6 +7718,7 @@ namespace TGramFS.Services
             }
             catch (Exception ex)
             {
+                if (uploadEntry != null) uploadEntry.IsStopped = true;
                 bool isCancellation = ex is OperationCanceledException ||
                                       ex is ObjectDisposedException ||
                                       cancellationToken.IsCancellationRequested ||
@@ -9851,7 +9866,7 @@ namespace TGramFS.Services
 
         private void UpdateActiveUploadProgress(long uploadTrackId, long pos, long total)
         {
-            if (uploadTrackId <= 0 || !_activeUploads.TryGetValue(uploadTrackId, out var entry))
+            if (uploadTrackId <= 0 || !_activeUploads.TryGetValue(uploadTrackId, out var entry) || entry.IsStopped)
             {
                 return;
             }

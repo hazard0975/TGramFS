@@ -5499,3 +5499,29 @@ _telegramService.UpdateSettings(_settings);
 1. В `InitClient` и `HandleWTelegramResult` значение `ParallelTransfers` для аккаунтов без Premium снижено с `2` до `1` (`isPremium ? 4 : 1`).
 2. В `ClearPersistedFloodStateIfExpired` перед удалением истёкших записей из `_activeFloodBanners` сохраняется `IsPremiumWait`, а в лог выводится точный код: `FLOOD_PREMIUM_WAIT` или `FLOOD_WAIT`.
 
+> **Статус (см. #199):** Пункт 1 (`ParallelTransfers = 1`) **решено вернуть на `2`** — по контрольным замерам в `/log.MD` серверный `FLOOD_PREMIUM_WAIT` носит плавающий характер и срабатывал даже на `1` потоке при потере скорости более чем вдвое, тогда как повторный прогон в `2` потока прошёл `376,05` МБ за `126,34` сек с `0` флудов. Пункт 2 (`FLOOD_PREMIUM_WAIT` в `ClearPersistedFloodStateIfExpired`) **сохранён**.
+
+---
+
+## 199. Возврат `ParallelTransfers = 2` для обычных аккаунтов и устранение повторного всплытия оверлея после `CancelTransfer` (`TelegramService.cs`, `StreamingPipeStream.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и первопричина (по разбору `/log.MD`):
+1. **Сравнение `ParallelTransfers = 1` vs `2` без Premium**:
+   - Серия замеров показала, что `FLOOD_PREMIUM_WAIT` на сервере Telegram носит плавающий характер (на одном прогоне появлялся и при `ParallelTransfers = 1`, а на последующем прогоне `376,05` МБ в `2` потока прошли за `126,34` сек без единого `FLOOD_PREMIUM_WAIT`). При `1` потоке скорость отправки падает более чем вдвое. Отложено внедрение чанкового пейсера до повторения деградации; решено вернуть `2` потока.
+2. **Повторное всплытие `TrayProgressOverlay` после отмены загрузки (`22:30:01`, `22:32:04`, `23:39:53` в `/log.MD`)**:
+   - При отмене копирования в Проводнике `WinFspServer` (`[CleanupDelete]`) отменяет `ctx.UploadCts`, вызывает `PipeStream.Abort()`/`Dispose()` и сразу вызывает `TriggerUploadCanceled(node.Name)` -> `CancelTransfer` (оверлей скрывается).
+   - Однако `WTelegram.Client.UploadFileAsync` не принимает `CancellationToken`, а `StreamingPipeStream.Read` при `_cts.IsCancellationRequested` выходил как `EOF` (`0` байт) вместо немедленного `OperationCanceledException` и мог обращаться к освобождённому `_cts`. В результате ещё работающий в параллельном потоке чанк завершал RPC `upload.saveBigFilePart` и вызывал колбэк `progress` спустя `100–230` мс после `CleanupDelete` — в том числе уже **после** того, как `TelegramService.UploadFileAsync` поймал отмену и повторно вызвал `TriggerUploadCanceled` (`23:39:54.018` -> `23:39:54.110`).
+   - Кроме того, между фоновым потоком `OnUploadProgress` и `WinFsp`/`TelegramService` существовала гонка порядка постановки вызовов в `_syncContext.Post` внутри `TrayProgressOverlay`, из-за чего запоздавший `UpdateProgress` заново открывал скрытый оверлей на `4,1` сек до срабатывания `HideCheckTimer_Tick`.
+
+### Принятое решение:
+1. **Возврат `ParallelTransfers = 2` (`TelegramService.cs`)**:
+   - В `InitClient` и `HandleWTelegramResult` восстановлено значение `2` для аккаунтов без Premium (`isPremium ? 4 : 2`).
+2. **Пресечение колбэков прогресса в источнике (`TelegramService.cs`, `StreamingPipeStream.cs`)**:
+   - В `ActiveUploadEntry` добавлено поле `volatile bool IsStopped`, которое выставляется при отмене, `RpcException 420` и в блоке `finally` (`UploadFileAsync` и `UploadMultiPartFileAsync`).
+   - В лямбдах `progress` обоих методов (`UploadFileAsync`, `UploadMultiPartFileAsync`) и в `UpdateActiveUploadProgress` добавлена немедленная проверка `uploadEntry.IsStopped || cancellationToken.IsCancellationRequested` перед обновлением прогресса и вызовом `OnUploadProgress`.
+   - В `StreamingPipeStream` добавлен `volatile bool _isAborted`: при `Abort()` поток в `Read`/`ReadAsync` немедленно выбрасывает `OperationCanceledException` вместо возврата `0` (EOF) и без обращения к освобождённому `_cts`.
+3. **Защита очереди UI оверлея (`TrayProgressOverlay.cs`)**:
+   - Внедрён атомарный счётчик вызовов `_transferCallbackSeq` с раздельными метками последнего терминального события для каждого направления (`_lastUploadTerminalSeq`, `_lastDownloadTerminalSeq`): метка `callSeq` присваивается до `_syncContext.Post`, и любой `UpdateProgress` с `callSeq < terminalSeq` игнорируется на UI-потоке, даже если `CancelTransfer`/`CompleteTransfer` обогнали его в очереди сообщений.
+   - Повторный старт новой загрузки (включая с тем же именем файла сразу после отмены) получает новый `callSeq > terminalSeq` и отображается без задержек. В `CancelTransfer` также добавлена защита от сброса активной передачи другого направления или другого имени файла.
+
+

@@ -1680,4 +1680,10 @@
 - [x] **8.190. Перевод `ParallelTransfers` на `1` поток для обычных аккаунтов и вывод точного кода `FLOOD_PREMIUM_WAIT` при снятии баннера (`DECISIONS_LOG #198`, `TelegramService.cs`)**:
   - В `InitClient` и `HandleWTelegramResult` значение `_client.ParallelTransfers` для аккаунтов без Premium снижено с `2` до `1` (`isPremium ? 4 : 1`) для исключения синхронных двойных всплесков на крупных видео.
   - В `ClearPersistedFloodStateIfExpired` при снятии истёкшего слота `_activeFloodBanners` в лог выводится точный код (`FLOOD_PREMIUM_WAIT` при `IsPremiumWait == true`, иначе `FLOOD_WAIT`).
+- [x] **8.191. Возврат `ParallelTransfers = 2` для обычных аккаунтов и защита от повторного всплытия оверлея после отмены передачи (`DECISIONS_LOG #199`, `TelegramService.cs`, `StreamingPipeStream.cs`, `TrayProgressOverlay.cs`)**:
+  - В `InitClient` и `HandleWTelegramResult` (`TelegramService.cs`) значение `ParallelTransfers` для аккаунтов без Premium возвращено с `1` к `2` (`isPremium ? 4 : 2`).
+  - В `TelegramService.cs` (`ActiveUploadEntry.IsStopped`, `UploadFileAsync`, `UploadMultiPartFileAsync`, `UpdateActiveUploadProgress`) добавлено немедленное пресечение колбэков прогресса при `IsStopped` или `cancellationToken.IsCancellationRequested`.
+  - В `StreamingPipeStream.cs` добавлен флаг `_isAborted` с немедленным выбросом `OperationCanceledException` в `Read`/`ReadAsync` при отмене вместо возврата `0` (EOF) и без обращения к освобождённому `_cts`.
+  - В `TrayProgressOverlay.cs` внедрена сквозная нумерация `_transferCallbackSeq` с раздельными метками `_lastUploadTerminalSeq` / `_lastDownloadTerminalSeq` и защитой от чужой/устаревшей отмены в `CancelTransfer`, исключающая повторный показ окна прогресса на `4` сек после отмены без блокировки немедленного повторного копирования того же файла.
+
 

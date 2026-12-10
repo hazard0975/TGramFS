@@ -28,6 +28,7 @@ namespace TGramFS.Services
         private readonly CancellationTokenSource _cts = new();
         private readonly Action<long, long>? _onProgress;
         private volatile bool _isCompleted;
+        private volatile bool _isAborted;
 
         public StreamingPipeStream(long length, Action<long, long>? onProgress = null)
         {
@@ -89,12 +90,12 @@ namespace TGramFS.Services
 
             lock (_lock)
             {
-                while (_bufferedBytes >= MaxBufferBytes && !_isCompleted && !_cts.IsCancellationRequested)
+                while (_bufferedBytes >= MaxBufferBytes && !_isCompleted && !_isAborted && !_cts.IsCancellationRequested)
                 {
                     Monitor.Wait(_lock, 50);
                 }
 
-                if (_isCompleted || _cts.IsCancellationRequested)
+                if (_isCompleted || _isAborted || _cts.IsCancellationRequested)
                     throw new IOException("Передача данных прервана пользователем или отменена.");
 
                 _queue.Enqueue(chunk);
@@ -122,6 +123,7 @@ namespace TGramFS.Services
         {
             lock (_lock)
             {
+                _isAborted = true;
                 _isCompleted = true;
                 try { _cts.Cancel(); } catch { }
                 Monitor.PulseAll(_lock);
@@ -132,6 +134,7 @@ namespace TGramFS.Services
         {
             if (buffer == null) throw new ArgumentNullException(nameof(buffer));
             if (offset < 0 || count < 0 || offset + count > buffer.Length) throw new ArgumentOutOfRangeException();
+            if (_isAborted) throw new OperationCanceledException("Передача данных прервана пользователем.");
 
             int totalRead = 0;
 
@@ -139,22 +142,31 @@ namespace TGramFS.Services
             {
                 lock (_lock)
                 {
+                    if (_isAborted)
+                    {
+                        throw new OperationCanceledException("Передача данных прервана пользователем.");
+                    }
+
                     // Если текущий чанк исчерпан, берем следующий из очереди
                     if (_currentChunk == null || _currentChunkOffset >= _currentChunk.Length)
                     {
                         _currentChunk = null;
                         _currentChunkOffset = 0;
 
-                        while (_queue.Count == 0 && !_isCompleted && !_cts.IsCancellationRequested)
+                        while (_queue.Count == 0 && !_isCompleted && !_isAborted)
                         {
                             Monitor.Wait(_lock, 50);
                         }
 
+                        if (_isAborted)
+                        {
+                            throw new OperationCanceledException("Передача данных прервана пользователем.");
+                        }
                         if (_queue.Count > 0)
                         {
                             _currentChunk = _queue.Dequeue();
                         }
-                        else if (_isCompleted || _cts.IsCancellationRequested)
+                        else if (_isCompleted)
                         {
                             // Очередь пуста и запись завершена -> конец потока (EOF)
                             break;
@@ -186,9 +198,14 @@ namespace TGramFS.Services
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
+            if (_isAborted || cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<int>(cancellationToken.IsCancellationRequested ? cancellationToken : new CancellationToken(true));
+            }
             return Task.Run(() =>
             {
-                using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
+                using var reg = cancellationToken.CanBeCanceled ? cancellationToken.Register(Abort) : default;
+                cancellationToken.ThrowIfCancellationRequested();
                 return Read(buffer, offset, count);
             }, cancellationToken);
         }
