@@ -10413,7 +10413,24 @@ namespace TGramFS.Services
                         EndBackgroundRpc();
                     }
 
-                    AppLogger.Info("TelegramService", $"[TelegramFolder] В папку «{targetTitle}» (ID: {targetFilter.id}) добавлено каналов: {activeBatch.Count} (всего в фильтре: {finalPeers.Count}).");
+                    string addedList = string.Join(", ", activeBatch.Select(ch =>
+                        $"«{ch.Title}» (ID={ch.ChannelId}, тип={ch.ChannelType}{(ch.IsPrimary ? ", основной" : string.Empty)})"));
+                    var pinnedIdsSet = new HashSet<long>(
+                        (targetFilter.pinned_peers ?? Array.Empty<TL.InputPeer>())
+                        .OfType<TL.InputPeerChannel>()
+                        .Select(p => p.channel_id));
+                    var excludedIdsSet = new HashSet<long>(
+                        (targetFilter.exclude_peers ?? Array.Empty<TL.InputPeer>())
+                        .OfType<TL.InputPeerChannel>()
+                        .Select(p => p.channel_id));
+                    int alreadyPinnedCount = activeBatch.Count(ch => pinnedIdsSet.Contains(ch.ChannelId));
+                    int inExcludedCount = activeBatch.Count(ch => excludedIdsSet.Contains(ch.ChannelId));
+
+                    AppLogger.Info(
+                        "TelegramService",
+                        $"[TelegramFolder] В папку «{targetTitle}» (ID: {targetFilter.id}) добавлено каналов: {activeBatch.Count} [{addedList}] " +
+                        $"(include: {baseIncludePeers.Count}->{finalPeers.Count}, pinned: {targetFilter.pinned_peers?.Length ?? 0}, exclude: {targetFilter.exclude_peers?.Length ?? 0}, " +
+                        $"flags: {targetFilter.flags}, в_БД: {totalDbChannelsCount}, из_них_в_pinned: {alreadyPinnedCount}, в_exclude: {inExcludedCount}).");
                     return new TelegramFolderSyncResult
                     {
                         Status = TelegramFolderSyncStatus.Success,
