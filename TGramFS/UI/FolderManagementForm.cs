@@ -27,13 +27,19 @@ namespace TGramFS.UI
         private readonly VirtualDriveManager? _virtualDriveManager;
 
         private const int BaseClientWidth = 660;
-        private const int BaseClientHeight = 520;
+        private const int BaseClientHeight = 590;
         private readonly List<Action<float>> _dpiScalers = new();
         private float _currentDpiScale = 1.0f;
 
         private TabControl _tabControl = null!;
 
-        // Tab 1: Bound Folders
+        // Tab 1: Bound Folders & Telegram Folder Grouping
+        private CheckBox _chkGroupInTgFolder = null!;
+        private TextBox _txtTgFolderTitle = null!;
+        private Button _btnApplyTgFolder = null!;
+        private bool _suppressTgFolderEvents;
+        private bool _isTgFolderBusy;
+
         private ListView _lvBoundFolders = null!;
         private Button _btnCreateBindFolder = null!;
         private Button _btnOpenBoundFolder = null!;
@@ -219,14 +225,99 @@ namespace TGramFS.UI
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4
+                RowCount = 5
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             RegisterDpiScaler(scale => root.Padding = UITheme.Scale(new Padding(12), scale));
+
+            var grpTgFolder = new GroupBox
+            {
+                Text = "Папка в Telegram",
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Font = UITheme.BaseFont
+            };
+            RegisterDpiScaler(scale =>
+            {
+                grpTgFolder.Padding = UITheme.Scale(new Padding(10, 6, 10, 8), scale);
+                grpTgFolder.Margin = UITheme.Scale(new Padding(0, 0, 0, 8), scale);
+            });
+
+            var tgFolderLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            tgFolderLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tgFolderLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tgFolderLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            _chkGroupInTgFolder = UIFactory.CreateCheckBox(
+                "Группировать все каналы TGramFS (включая бэкапы) в папку Telegram",
+                isChecked: false,
+                registerScaler: RegisterDpiScaler);
+            _chkGroupInTgFolder.CheckedChanged += async (s, e) => await HandleTgFolderToggleAsync();
+
+            var folderInputRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                ColumnCount = 3,
+                RowCount = 1,
+                Padding = Padding.Empty
+            };
+            folderInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            folderInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            folderInputRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            var lblTgFolderTitle = new Label
+            {
+                Text = "Название папки (до 12 симв.):",
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = UITheme.BaseFont
+            };
+
+            _txtTgFolderTitle = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Font = UITheme.BaseFont,
+                MaxLength = 12,
+                PlaceholderText = "TGramFS"
+            };
+            _txtTgFolderTitle.TextChanged += (s, e) => UpdateTgFolderApplyButtonState();
+
+            _btnApplyTgFolder = UIFactory.CreateButton(
+                "Применить",
+                async (s, e) => await HandleTgFolderApplyButtonAsync(),
+                height: UITheme.ButtonHeightInline,
+                width: 115,
+                registerScaler: RegisterDpiScaler);
+
+            RegisterDpiScaler(scale =>
+            {
+                folderInputRow.Margin = UITheme.Scale(new Padding(0, 2, 0, 0), scale);
+                lblTgFolderTitle.Margin = UITheme.Scale(new Padding(0, 2, 8, 2), scale);
+                _txtTgFolderTitle.Margin = UITheme.Scale(new Padding(0, 2, 8, 2), scale);
+                _btnApplyTgFolder.Margin = UITheme.Scale(new Padding(0, 2, 0, 2), scale);
+            });
+
+            folderInputRow.Controls.Add(lblTgFolderTitle, 0, 0);
+            folderInputRow.Controls.Add(_txtTgFolderTitle, 1, 0);
+            folderInputRow.Controls.Add(_btnApplyTgFolder, 2, 0);
+
+            tgFolderLayout.Controls.Add(_chkGroupInTgFolder, 0, 0);
+            tgFolderLayout.Controls.Add(folderInputRow, 0, 1);
+            grpTgFolder.Controls.Add(tgFolderLayout);
 
             var lblHint = new Label
             {
@@ -322,10 +413,11 @@ namespace TGramFS.UI
 
             btnRow.Controls.AddRange(new Control[] { _btnCreateBindFolder, _btnOpenBoundFolder, _btnRefreshBound });
 
-            root.Controls.Add(lblHint, 0, 0);
-            root.Controls.Add(_lvBoundFolders, 0, 1);
-            root.Controls.Add(_lblBoundEmptyHint, 0, 2);
-            root.Controls.Add(btnRow, 0, 3);
+            root.Controls.Add(grpTgFolder, 0, 0);
+            root.Controls.Add(lblHint, 0, 1);
+            root.Controls.Add(_lvBoundFolders, 0, 2);
+            root.Controls.Add(_lblBoundEmptyHint, 0, 3);
+            root.Controls.Add(btnRow, 0, 4);
 
             tab.Controls.Add(root);
             return tab;
@@ -547,6 +639,11 @@ namespace TGramFS.UI
 
         private void RefreshBoundFoldersTab()
         {
+            if (!_isTgFolderBusy)
+            {
+                LoadTelegramFolderSettings();
+            }
+
             var bound = _repository.GetBoundChannelFolders();
             _lvBoundFolders.BeginUpdate();
             try
@@ -568,6 +665,282 @@ namespace TGramFS.UI
             _lblBoundEmptyHint.Visible = bound.Count == 0;
             _btnOpenBoundFolder.Enabled = _lvBoundFolders.SelectedItems.Count > 0;
             ResizeBoundColumns();
+        }
+
+        private void LoadTelegramFolderSettings()
+        {
+            var account = _repository.GetActiveTelegramAccount();
+            _suppressTgFolderEvents = true;
+            try
+            {
+                _chkGroupInTgFolder.Checked = account?.TgFolderEnabled ?? false;
+                _txtTgFolderTitle.Text = !string.IsNullOrWhiteSpace(account?.TgFolderTitle)
+                    ? account.TgFolderTitle
+                    : "TGramFS";
+                _chkGroupInTgFolder.Enabled = account != null;
+                _txtTgFolderTitle.Enabled = account != null;
+            }
+            finally
+            {
+                _suppressTgFolderEvents = false;
+            }
+            UpdateTgFolderApplyButtonState();
+        }
+
+        private void UpdateTgFolderApplyButtonState()
+        {
+            if (_btnApplyTgFolder == null || _txtTgFolderTitle == null || _chkGroupInTgFolder == null)
+            {
+                return;
+            }
+            if (_isTgFolderBusy)
+            {
+                _btnApplyTgFolder.Enabled = false;
+                return;
+            }
+
+            var account = _repository.GetActiveTelegramAccount();
+            if (account == null)
+            {
+                _btnApplyTgFolder.Enabled = false;
+                return;
+            }
+
+            string currentTitle = _txtTgFolderTitle.Text.Trim();
+            string savedTitle = !string.IsNullOrWhiteSpace(account.TgFolderTitle) ? account.TgFolderTitle : "TGramFS";
+            bool titleChanged = !string.Equals(currentTitle, savedTitle, StringComparison.Ordinal);
+
+            _btnApplyTgFolder.Enabled = !string.IsNullOrEmpty(currentTitle) && (titleChanged || _chkGroupInTgFolder.Checked);
+        }
+
+        private void SetTgFolderControlsBusy(bool busy)
+        {
+            _isTgFolderBusy = busy;
+            _chkGroupInTgFolder.Enabled = !busy;
+            _txtTgFolderTitle.Enabled = !busy;
+            _btnApplyTgFolder.Enabled = !busy;
+            _btnApplyTgFolder.Text = busy ? "Применение..." : "Применить";
+            UseWaitCursor = busy;
+            if (!busy)
+            {
+                UpdateTgFolderApplyButtonState();
+            }
+        }
+
+        private void RevertTgFolderUiFromAccount(Models.TelegramAccount account)
+        {
+            _suppressTgFolderEvents = true;
+            try
+            {
+                _chkGroupInTgFolder.Checked = account.TgFolderEnabled;
+                _txtTgFolderTitle.Text = !string.IsNullOrWhiteSpace(account.TgFolderTitle)
+                    ? account.TgFolderTitle
+                    : "TGramFS";
+            }
+            finally
+            {
+                _suppressTgFolderEvents = false;
+            }
+            UpdateTgFolderApplyButtonState();
+        }
+
+        private async Task HandleTgFolderToggleAsync()
+        {
+            if (_suppressTgFolderEvents || _isTgFolderBusy) return;
+            await ApplyTelegramFolderAsync(targetEnabled: _chkGroupInTgFolder.Checked, rawTitle: _txtTgFolderTitle.Text, isToggle: true);
+        }
+
+        private async Task HandleTgFolderApplyButtonAsync()
+        {
+            if (_suppressTgFolderEvents || _isTgFolderBusy) return;
+            await ApplyTelegramFolderAsync(targetEnabled: _chkGroupInTgFolder.Checked, rawTitle: _txtTgFolderTitle.Text, isToggle: false);
+        }
+
+        private async Task ApplyTelegramFolderAsync(bool targetEnabled, string rawTitle, bool isToggle)
+        {
+            var account = _repository.GetActiveTelegramAccount();
+            if (account == null)
+            {
+                MessageBox.Show(
+                    this,
+                    "Активный аккаунт Telegram не найден. Сначала настройте подключение в окне «Настройки».",
+                    "Папка в Telegram",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                _suppressTgFolderEvents = true;
+                try { _chkGroupInTgFolder.Checked = false; } finally { _suppressTgFolderEvents = false; }
+                return;
+            }
+
+            string cleanTitle = (rawTitle ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(cleanTitle))
+            {
+                if (isToggle)
+                {
+                    cleanTitle = "TGramFS";
+                    _txtTgFolderTitle.Text = cleanTitle;
+                }
+                else
+                {
+                    MessageBox.Show(this, "Укажите название папки Telegram (до 12 символов).", "Папка в Telegram", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+
+            if (cleanTitle.Length > 12)
+            {
+                cleanTitle = cleanTitle.Substring(0, 12);
+                _txtTgFolderTitle.Text = cleanTitle;
+            }
+
+            if (!targetEnabled)
+            {
+                _repository.UpdateAccountTelegramFolderSettings(account.Id, enabled: false, title: cleanTitle);
+                _telegramService.ResetFolderSyncState();
+                UpdateTgFolderApplyButtonState();
+
+                if (!isToggle)
+                {
+                    MessageBox.Show(
+                        this,
+                        $"Название папки «{cleanTitle}» сохранено.\nВключите галочку выше, чтобы добавить каналы в эту папку Telegram.",
+                        "Папка в Telegram",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            if (!_telegramService.IsAuthorized)
+            {
+                MessageBox.Show(
+                    this,
+                    "Для настройки папки Telegram необходимо сначала выполнить вход в аккаунт в окне «Настройки».",
+                    "Telegram не авторизован",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                RevertTgFolderUiFromAccount(account);
+                return;
+            }
+
+            SetTgFolderControlsBusy(true);
+            try
+            {
+                // Если в базе ещё нет ни одного канала, пробуем инициализировать основной канал
+                if (_repository.GetTelegramChannels(account.Id).Count == 0)
+                {
+                    try { await _telegramService.GetStoragePeerAsync(); } catch { }
+                }
+
+                var syncRes = await _telegramService.SyncChannelsToTelegramFolderAsync(
+                    overrideTitle: cleanTitle,
+                    createIfMissing: false,
+                    isBackgroundStartupOrCreate: false);
+
+                if (IsDisposed) return;
+
+                if (syncRes.Status == TelegramFolderSyncStatus.Success)
+                {
+                    _repository.UpdateAccountTelegramFolderSettings(account.Id, enabled: true, title: cleanTitle);
+                    _telegramService.ResetFolderSyncState();
+
+                    string okMsg = syncRes.AddedCount > 0
+                        ? $"В папку Telegram «{cleanTitle}» добавлено каналов: {syncRes.AddedCount} (всего активных: {syncRes.TotalChannelsCount})."
+                        : $"Папка Telegram «{cleanTitle}» подключена. Все активные каналы ({syncRes.TotalChannelsCount}) уже находятся в ней.";
+
+                    MessageBox.Show(this, okMsg, "Папка в Telegram", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                if (syncRes.Status == TelegramFolderSyncStatus.NotFound)
+                {
+                    if (syncRes.IsSlotsFull)
+                    {
+                        RevertTgFolderUiFromAccount(account);
+                        MessageBox.Show(
+                            this,
+                            $"Папка «{cleanTitle}» не найдена в Telegram (поиск выполняется с учётом регистра), а все слоты папок ({syncRes.UserFoldersCount} из {syncRes.FolderLimit}) уже заняты.\n\nОсвободите одну папку в Telegram или впишите точное название уже существующей папки.",
+                            "Все папки Telegram заняты",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    bool isDefaultName = string.Equals(cleanTitle, "TGramFS", StringComparison.Ordinal);
+                    if (!isDefaultName)
+                    {
+                        var confirm = MessageBox.Show(
+                            this,
+                            $"Папка «{cleanTitle}» не найдена в Telegram (поиск выполняется с учётом регистра).\n\nСоздать новую папку «{cleanTitle}» и добавить в неё все каналы TGramFS?",
+                            "Папка не найдена",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question);
+
+                        if (IsDisposed) return;
+                        if (confirm != DialogResult.Yes)
+                        {
+                            RevertTgFolderUiFromAccount(account);
+                            return;
+                        }
+                    }
+
+                    var createRes = await _telegramService.SyncChannelsToTelegramFolderAsync(
+                        overrideTitle: cleanTitle,
+                        createIfMissing: true,
+                        isBackgroundStartupOrCreate: false);
+
+                    if (IsDisposed) return;
+
+                    if (createRes.Status == TelegramFolderSyncStatus.Success)
+                    {
+                        _repository.UpdateAccountTelegramFolderSettings(account.Id, enabled: true, title: cleanTitle);
+                        _telegramService.ResetFolderSyncState();
+                        MessageBox.Show(
+                            this,
+                            $"Создана папка Telegram «{cleanTitle}» и добавлено каналов: {createRes.AddedCount}.",
+                            "Папка в Telegram",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                    else if (createRes.Status == TelegramFolderSyncStatus.NoChannelsYet)
+                    {
+                        _repository.UpdateAccountTelegramFolderSettings(account.Id, enabled: true, title: cleanTitle);
+                        _telegramService.ResetFolderSyncState();
+                        MessageBox.Show(this, createRes.Message, "Папка в Telegram", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        RevertTgFolderUiFromAccount(account);
+                        MessageBox.Show(this, createRes.Message, "Папка в Telegram", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    return;
+                }
+
+                if (syncRes.Status == TelegramFolderSyncStatus.AmbiguousDuplicate)
+                {
+                    RevertTgFolderUiFromAccount(account);
+                    MessageBox.Show(this, syncRes.Message, "Найдено несколько папок", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                RevertTgFolderUiFromAccount(account);
+                MessageBox.Show(this, syncRes.Message, "Папка в Telegram", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                {
+                    RevertTgFolderUiFromAccount(account);
+                    MessageBox.Show(this, $"Ошибка при настройке папки Telegram:\n{ex.Message}", "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    SetTgFolderControlsBusy(false);
+                }
+            }
         }
 
         private void RefreshRuleTabs()

@@ -282,6 +282,33 @@ namespace TGramFS.Services
         public static implicit operator int?(FileUploadResult? res) => res?.MessageId;
     }
 
+    public enum TelegramFolderSyncStatus
+    {
+        Success = 0,
+        Disabled = 1,
+        NotAuthorized = 2,
+        NoChannelsYet = 3,
+        NotFound = 4,
+        FolderSlotsFull = 5,
+        PeersLimitReached = 6,
+        SharedChatlistUnsupported = 7,
+        FloodWait = 8,
+        Error = 9,
+        AmbiguousDuplicate = 10
+    }
+
+    public sealed class TelegramFolderSyncResult
+    {
+        public TelegramFolderSyncStatus Status { get; init; }
+        public string FolderTitle { get; init; } = "TGramFS";
+        public int AddedCount { get; init; }
+        public int TotalChannelsCount { get; init; }
+        public int UserFoldersCount { get; init; }
+        public int FolderLimit { get; init; } = 10;
+        public bool IsSlotsFull { get; init; }
+        public string Message { get; init; } = string.Empty;
+    }
+
     /// <summary>
     /// Сервис для работы с Telegram API через WTelegramClient.
     /// Управляет подключением, сессией (.session), многошаговой авторизацией и защитой от FLOOD_WAIT.
@@ -310,6 +337,9 @@ namespace TGramFS.Services
         // Предотвращает конкуренцию за полосу пропускания, мерцание оверлея и FLOOD_WAIT
         private readonly SemaphoreSlim _uploadSemaphore = new SemaphoreSlim(1, 1);
         private readonly SemaphoreSlim _channelDeleteSemaphore = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _telegramFolderSyncLock = new SemaphoreSlim(1, 1);
+        private volatile bool _folderStartupSyncCompleted = false;
+        private string? _lastFolderWarningKey;
         private int _pendingUploadsCount = 0;
         private int _activeUploadPipelineCount = 0;
         private static int _activeUploadMessageRpcCount = 0;
@@ -850,6 +880,19 @@ namespace TGramFS.Services
         /// Событие прогресса фонового перемещения / миграции файлов между каналами (pending_channel_migrations).
         /// </summary>
         public event Action<VirtualForwardProgressState?>? OnChannelMigrationProgressChanged;
+
+        /// <summary>
+        /// Фоновое предупреждение при синхронизации папки Telegram (сообщение, критическая ли ошибка).
+        /// </summary>
+        public event Action<string, bool>? OnTelegramFolderWarning;
+
+        public bool HasCompletedFolderStartupSync => _folderStartupSyncCompleted;
+
+        public void ResetFolderSyncState()
+        {
+            _folderStartupSyncCompleted = false;
+            _lastFolderWarningKey = null;
+        }
 
         private CancellationTokenSource? _reconnectWaitCts;
         private readonly object _reconnectWaitLock = new();
@@ -3264,6 +3307,7 @@ namespace TGramFS.Services
                             _repository?.SaveOrUpdateTelegramChannel(account.Id, newCh.ID, newCh.access_hash, newCh.Title, isPrimary: true);
                             AppLogger.Info("TelegramService", $"Создан новый приватный канал '{newCh.Title}' (ID: {newCh.ID}). Записан в SQLite.");
                             await TrySetDefaultChannelPhotoAsync(newCh);
+                            await TrySyncChannelToTelegramFolderInBackgroundAsync();
                             return _storagePeer;
                         }
                     }
@@ -3325,6 +3369,7 @@ namespace TGramFS.Services
                         _repository?.SaveOrUpdateTelegramChannel(account.Id, newCh.ID, newCh.access_hash, newCh.Title, isPrimary: false);
                         AppLogger.Info("TelegramService", $"Создан новый кастомный канал '{newCh.Title}' (ID: {newCh.ID}). Записан в SQLite.");
                         await TrySetDefaultChannelPhotoAsync(newCh);
+                        await TrySyncChannelToTelegramFolderInBackgroundAsync();
                         return _repository?.GetTelegramChannel(newCh.ID);
                     }
                 }
@@ -4241,6 +4286,7 @@ namespace TGramFS.Services
             CurrentStep = AuthStep.NeedsPhone;
             CurrentUser = null;
             _storagePeer = null;
+            ResetFolderSyncState();
             AppLogger.Info("TelegramService", "Сессия сброшена.");
         }
 
@@ -7862,6 +7908,7 @@ namespace TGramFS.Services
                         }
                         AppLogger.Info("TelegramService", $"Создан новый канал резервных копий: '{newCh.Title}' (ID: {newCh.ID}) и сохранен в базу данных.");
                         await TrySetDefaultChannelPhotoAsync(newCh);
+                        await TrySyncChannelToTelegramFolderInBackgroundAsync();
                         return newCh.ToInputPeer();
                     }
                 }
@@ -9823,6 +9870,667 @@ namespace TGramFS.Services
                 AppLogger.Warn("TelegramService", $"Не удалось установить иконку для канала '{channel.Title}' (ID: {channel.ID}): {ex.Message}");
             }
         }
+
+        #region Telegram Dialog Folder Grouping
+
+        private async Task TrySyncChannelToTelegramFolderInBackgroundAsync()
+        {
+            try
+            {
+                await SyncChannelsToTelegramFolderAsync(overrideTitle: null, createIfMissing: false, isBackgroundStartupOrCreate: true);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("TelegramService", $"[TelegramFolder] Ошибка добавления нового канала в папку Telegram: {ex.Message}");
+            }
+        }
+
+        private void EmitFolderWarningOnce(string warningKey, string message, bool isError = false)
+        {
+            if (string.Equals(_lastFolderWarningKey, warningKey, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _lastFolderWarningKey = warningKey;
+            try
+            {
+                OnTelegramFolderWarning?.Invoke(message, isError);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Синхронизирует все активные каналы из таблицы telegram_channels (включая канал бэкапов) с указанной папкой в Telegram.
+        /// Поиск папки выполняется строго по точному совпадению названия с учётом регистра (StringComparison.Ordinal).
+        /// </summary>
+        public async Task<TelegramFolderSyncResult> SyncChannelsToTelegramFolderAsync(
+            string? overrideTitle = null,
+            bool createIfMissing = false,
+            bool isBackgroundStartupOrCreate = false)
+        {
+            if (_client == null || !IsAuthorized)
+            {
+                return new TelegramFolderSyncResult
+                {
+                    Status = TelegramFolderSyncStatus.NotAuthorized,
+                    Message = "Клиент Telegram не подключен или не авторизован."
+                };
+            }
+
+            var account = _repository?.GetActiveTelegramAccount();
+            if (account == null)
+            {
+                return new TelegramFolderSyncResult
+                {
+                    Status = TelegramFolderSyncStatus.Disabled,
+                    Message = "Активный аккаунт Telegram не найден в базе данных."
+                };
+            }
+
+            if (isBackgroundStartupOrCreate && !account.TgFolderEnabled)
+            {
+                return new TelegramFolderSyncResult
+                {
+                    Status = TelegramFolderSyncStatus.Disabled,
+                    FolderTitle = account.TgFolderTitle,
+                    Message = "Группировка каналов в папку Telegram отключена."
+                };
+            }
+
+            string targetTitle = !string.IsNullOrWhiteSpace(overrideTitle)
+                ? overrideTitle.Trim()
+                : (account.TgFolderTitle?.Trim() ?? "TGramFS");
+            if (string.IsNullOrEmpty(targetTitle))
+            {
+                targetTitle = "TGramFS";
+            }
+            if (targetTitle.Length > 12)
+            {
+                targetTitle = targetTitle.Substring(0, 12);
+            }
+
+            await _telegramFolderSyncLock.WaitAsync();
+            try
+            {
+                if (_client == null || !IsAuthorized)
+                {
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.NotAuthorized,
+                        FolderTitle = targetTitle,
+                        Message = "Клиент Telegram не подключен или не авторизован."
+                    };
+                }
+
+                if (isBackgroundStartupOrCreate)
+                {
+                    DateTime bgFloodUntil = _backgroundFloodWaitUntilUtc > _sessionFloodWaitUntilUtc
+                        ? _backgroundFloodWaitUntilUtc
+                        : _sessionFloodWaitUntilUtc;
+                    if (bgFloodUntil > DateTime.UtcNow)
+                    {
+                        int bgFloodSec = Math.Max(1, (int)Math.Ceiling((bgFloodUntil - DateTime.UtcNow).TotalSeconds));
+                        AppLogger.Debug("TelegramService", $"[TelegramFolder] Синхронизация папки '{targetTitle}' пропущена из-за активного FLOOD_WAIT ({bgFloodSec} сек).");
+                        return new TelegramFolderSyncResult
+                        {
+                            Status = TelegramFolderSyncStatus.FloodWait,
+                            FolderTitle = targetTitle,
+                            Message = $"Активен FLOOD_WAIT ({bgFloodSec} сек)."
+                        };
+                    }
+                }
+                else
+                {
+                    await EnsureBackgroundFloodWaitDelayAsync();
+                }
+
+                TL.Messages_DialogFilters? dialogFiltersResp;
+                BeginBackgroundRpc();
+                try
+                {
+                    dialogFiltersResp = await _client.Messages_GetDialogFilters();
+                }
+                catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                {
+                    TriggerBackgroundFloodWait(rpcEx.X, $"чтение папок Telegram '{targetTitle}'");
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.FloodWait,
+                        FolderTitle = targetTitle,
+                        Message = $"Telegram временно ограничил запросы (FLOOD_WAIT {rpcEx.X} сек)."
+                    };
+                }
+                finally
+                {
+                    EndBackgroundRpc();
+                }
+
+                var filters = dialogFiltersResp?.filters ?? Array.Empty<TL.DialogFilterBase>();
+                int userFoldersCount = filters.Count(f => f != null && f.ID > 0);
+                bool isPremium = CurrentUser?.IsPremium ?? false;
+                int folderLimit = isPremium ? 20 : 10;
+                bool isSlotsLikelyFull = !isPremium && userFoldersCount >= folderLimit;
+
+                var matchedFilters = new List<TL.DialogFilter>();
+                TL.DialogFilterChatlist? matchedChatlist = null;
+
+                foreach (var f in filters)
+                {
+                    if (f == null || f.ID <= 0) continue;
+                    string fTitle = f.Title?.text ?? string.Empty;
+                    if (string.Equals(fTitle, targetTitle, StringComparison.Ordinal))
+                    {
+                        if (f is TL.DialogFilter df)
+                        {
+                            matchedFilters.Add(df);
+                        }
+                        else if (f is TL.DialogFilterChatlist cl && matchedChatlist == null)
+                        {
+                            matchedChatlist = cl;
+                        }
+                    }
+                }
+
+                if (matchedFilters.Count == 0 && matchedChatlist != null)
+                {
+                    string msg = $"Папка «{targetTitle}» является общей папкой по ссылке (Chatlist). Telegram не позволяет добавлять туда приватные каналы. Укажите другое имя папки.";
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] {msg}");
+                    if (isBackgroundStartupOrCreate)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        EmitFolderWarningOnce($"chatlist:{targetTitle}", msg, isError: false);
+                    }
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.SharedChatlistUnsupported,
+                        FolderTitle = targetTitle,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = isSlotsLikelyFull,
+                        Message = msg
+                    };
+                }
+
+                var dbChannels = _repository?.GetTelegramChannels(account.Id) ?? new List<TelegramChannel>();
+                var candidateChannels = dbChannels.Where(c => c.ChannelId > 0).ToList();
+
+                // Если в UI при настройке найдено 2+ папок с целевым именем — всегда запрещаем привязку, чтобы не ошибиться с папкой
+                if (matchedFilters.Count > 1 && !isBackgroundStartupOrCreate)
+                {
+                    string dupUiMsg =
+                        $"В Telegram найдено несколько папок ({matchedFilters.Count}) с названием «{targetTitle}».\n\n" +
+                        $"Чтобы каналы не попали в чужую папку и не перемешались, укажите другое уникальное название или временно переименуйте дублирующую папку в Telegram на время настройки.\n" +
+                        $"(После добавления каналов папку можно переименовать обратно — в дальнейшем программа будет определять нужную папку по основному каналу и каналу бэкапов базы.)";
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] Настройка прервана: найдено {matchedFilters.Count} папок с названием «{targetTitle}».");
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.AmbiguousDuplicate,
+                        FolderTitle = targetTitle,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = isSlotsLikelyFull,
+                        Message = dupUiMsg
+                    };
+                }
+
+                TL.DialogFilter? matchedFilter = null;
+                if (matchedFilters.Count == 1)
+                {
+                    matchedFilter = matchedFilters[0];
+                }
+                else if (matchedFilters.Count > 1)
+                {
+                    var anchorChannelIds = new HashSet<long>(
+                        candidateChannels
+                            .Where(c => c.IsPrimary || string.Equals(c.ChannelType, "backup", StringComparison.OrdinalIgnoreCase))
+                            .Select(c => c.ChannelId));
+                    var allCandidateChannelIds = new HashSet<long>(candidateChannels.Select(c => c.ChannelId));
+
+                    var foldersWithAnchors = new List<TL.DialogFilter>();
+                    var foldersWithAnyTgChannel = new List<TL.DialogFilter>();
+
+                    foreach (var df in matchedFilters)
+                    {
+                        var peerIds = new HashSet<long>(
+                            (df.include_peers ?? Array.Empty<TL.InputPeer>())
+                            .OfType<TL.InputPeerChannel>()
+                            .Select(p => p.channel_id));
+
+                        if (anchorChannelIds.Count > 0 && anchorChannelIds.Any(id => peerIds.Contains(id)))
+                        {
+                            foldersWithAnchors.Add(df);
+                        }
+                        if (allCandidateChannelIds.Count > 0 && allCandidateChannelIds.Any(id => peerIds.Contains(id)))
+                        {
+                            foldersWithAnyTgChannel.Add(df);
+                        }
+                    }
+
+                    if (foldersWithAnchors.Count == 1 && foldersWithAnyTgChannel.Count == 1)
+                    {
+                        matchedFilter = foldersWithAnchors[0];
+                        AppLogger.Debug("TelegramService", $"[TelegramFolder] Найдено {matchedFilters.Count} папок «{targetTitle}»; целевая папка однозначно определена по якорным каналам (FilterId={matchedFilter.ID}).");
+                    }
+                    else
+                    {
+                        _folderStartupSyncCompleted = true;
+                        bool splitAcrossFolders = foldersWithAnyTgChannel.Count > 1;
+                        string warnMsg = splitAcrossFolders
+                            ? $"В Telegram найдено несколько папок ({matchedFilters.Count}) с названием «{targetTitle}», а каналы TGramFS находятся сразу в нескольких из них. Почистите дубли в Telegram, переименуйте лишнюю папку и оставьте основной канал и канал бэкапов базы только в нужной папке."
+                            : $"В Telegram найдено несколько папок ({matchedFilters.Count}) с названием «{targetTitle}», и ни в одной не найдены основной канал или канал бэкапов базы. Переименуйте одну из папок в Telegram или поместите в нужную папку основной и бэкап-канал как маркеры.";
+
+                        AppLogger.Warn("TelegramService", $"[TelegramFolder] {warnMsg}");
+                        EmitFolderWarningOnce($"duplicate:{(splitAcrossFolders ? "split" : "missing")}:{targetTitle}", warnMsg, isError: false);
+
+                        return new TelegramFolderSyncResult
+                        {
+                            Status = TelegramFolderSyncStatus.AmbiguousDuplicate,
+                            FolderTitle = targetTitle,
+                            UserFoldersCount = userFoldersCount,
+                            FolderLimit = folderLimit,
+                            IsSlotsFull = isSlotsLikelyFull,
+                            Message = warnMsg
+                        };
+                    }
+                }
+
+                // Если у старой записи в базе вдруг отсутствует AccessHash, пробуем добрать из GetAllChats
+                if (candidateChannels.Any(c => c.AccessHash == 0))
+                {
+                    try
+                    {
+                        BeginBackgroundRpc();
+                        TL.Messages_Chats? allChats;
+                        try
+                        {
+                            allChats = await _client.Messages_GetAllChats();
+                        }
+                        finally
+                        {
+                            EndBackgroundRpc();
+                        }
+
+                        if (allChats != null)
+                        {
+                            foreach (var ch in candidateChannels.Where(c => c.AccessHash == 0))
+                            {
+                                if (allChats.chats.TryGetValue(ch.ChannelId, out var chatObj) && chatObj is TL.Channel tlCh)
+                                {
+                                    ch.AccessHash = tlCh.access_hash;
+                                    if (string.Equals(ch.ChannelType, "backup", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        _repository?.SaveOrUpdateBackupChannel(account.Id, tlCh.ID, tlCh.access_hash, tlCh.Title);
+                                    }
+                                    else
+                                    {
+                                        _repository?.SaveOrUpdateTelegramChannel(account.Id, tlCh.ID, tlCh.access_hash, tlCh.Title, isPrimary: ch.IsPrimary);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch (Exception exChats)
+                    {
+                        AppLogger.Debug("TelegramService", $"[TelegramFolder] Не удалось добрать AccessHash каналов: {exChats.Message}");
+                    }
+                }
+
+                var validChannels = candidateChannels.Where(c => c.ChannelId > 0 && c.AccessHash != 0).ToList();
+
+                // Сценарий 1: Целевая папка найдена в Telegram по точному имени
+                if (matchedFilter != null)
+                {
+                    if (validChannels.Count == 0)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        _lastFolderWarningKey = null;
+                        return new TelegramFolderSyncResult
+                        {
+                            Status = TelegramFolderSyncStatus.Success,
+                            FolderTitle = targetTitle,
+                            AddedCount = 0,
+                            TotalChannelsCount = 0,
+                            UserFoldersCount = userFoldersCount,
+                            FolderLimit = folderLimit,
+                            IsSlotsFull = isSlotsLikelyFull,
+                            Message = $"Папка «{targetTitle}» найдена. Каналы будут добавлены по мере создания."
+                        };
+                    }
+
+                    var existingPeerIds = new HashSet<long>(
+                        (matchedFilter.include_peers ?? Array.Empty<TL.InputPeer>())
+                        .OfType<TL.InputPeerChannel>()
+                        .Select(p => p.channel_id));
+
+                    var missingChannels = validChannels.Where(c => !existingPeerIds.Contains(c.ChannelId)).ToList();
+                    if (missingChannels.Count == 0)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        _lastFolderWarningKey = null;
+                        AppLogger.Debug("TelegramService", $"[TelegramFolder] Папка «{targetTitle}» уже содержит все активные каналы ({validChannels.Count}).");
+                        return new TelegramFolderSyncResult
+                        {
+                            Status = TelegramFolderSyncStatus.Success,
+                            FolderTitle = targetTitle,
+                            AddedCount = 0,
+                            TotalChannelsCount = validChannels.Count,
+                            UserFoldersCount = userFoldersCount,
+                            FolderLimit = folderLimit,
+                            IsSlotsFull = isSlotsLikelyFull,
+                            Message = $"Все каналы ({validChannels.Count}) уже находятся в папке «{targetTitle}»."
+                        };
+                    }
+
+                    var basePeers = (matchedFilter.include_peers ?? Array.Empty<TL.InputPeer>()).ToList();
+                    var updatedResult = await UpdateDialogFilterWithFallbackAsync(
+                        matchedFilter,
+                        basePeers,
+                        missingChannels,
+                        validChannels.Count,
+                        targetTitle,
+                        userFoldersCount,
+                        folderLimit,
+                        isSlotsLikelyFull,
+                        isBackgroundStartupOrCreate);
+
+                    if (updatedResult.Status == TelegramFolderSyncStatus.Success)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        _lastFolderWarningKey = null;
+                    }
+                    return updatedResult;
+                }
+
+                // Сценарий 2: Папка с точным именем не найдена
+                if (!createIfMissing)
+                {
+                    if (isBackgroundStartupOrCreate)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        string warnMsg = $"Папка Telegram «{targetTitle}» не найдена (поиск с учётом регистра). Проверьте папку в Telegram или укажите новую в «Управлении папками».";
+                        AppLogger.Warn("TelegramService", $"[TelegramFolder] {warnMsg}");
+                        EmitFolderWarningOnce($"notfound:{targetTitle}", warnMsg, isError: false);
+                    }
+
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.NotFound,
+                        FolderTitle = targetTitle,
+                        TotalChannelsCount = validChannels.Count,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = isSlotsLikelyFull,
+                        Message = $"Папка «{targetTitle}» не найдена в Telegram."
+                    };
+                }
+
+                // Сценарий 3: Создаём новую папку (только при явном запросе из UI)
+                if (isSlotsLikelyFull)
+                {
+                    string fullMsg = $"Все слоты папок Telegram ({userFoldersCount} из {folderLimit}) уже заняты. Освободите одну папку в Telegram или укажите точное имя уже существующей папки.";
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.FolderSlotsFull,
+                        FolderTitle = targetTitle,
+                        TotalChannelsCount = validChannels.Count,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = true,
+                        Message = fullMsg
+                    };
+                }
+
+                if (validChannels.Count == 0)
+                {
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.NoChannelsYet,
+                        FolderTitle = targetTitle,
+                        TotalChannelsCount = 0,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = false,
+                        Message = $"В базе пока нет созданных каналов. Папка «{targetTitle}» будет создана при появлении первого канала."
+                    };
+                }
+
+                var usedIds = new HashSet<int>(filters.Where(f => f != null && f.ID > 0).Select(f => f!.ID));
+                int newFilterId = 2;
+                while (usedIds.Contains(newFilterId))
+                {
+                    newFilterId++;
+                }
+
+                var newFilter = new TL.DialogFilter
+                {
+                    flags = 0,
+                    id = newFilterId,
+                    title = new TL.TextWithEntities
+                    {
+                        text = targetTitle,
+                        entities = Array.Empty<TL.MessageEntity>()
+                    },
+                    pinned_peers = Array.Empty<TL.InputPeer>(),
+                    include_peers = Array.Empty<TL.InputPeer>(),
+                    exclude_peers = Array.Empty<TL.InputPeer>()
+                };
+
+                var createResult = await UpdateDialogFilterWithFallbackAsync(
+                    newFilter,
+                    new List<TL.InputPeer>(),
+                    validChannels,
+                    validChannels.Count,
+                    targetTitle,
+                    userFoldersCount,
+                    folderLimit,
+                    isSlotsLikelyFull,
+                    isBackgroundStartupOrCreate);
+
+                if (createResult.Status == TelegramFolderSyncStatus.Success)
+                {
+                    _folderStartupSyncCompleted = true;
+                    _lastFolderWarningKey = null;
+                }
+                return createResult;
+            }
+            finally
+            {
+                _telegramFolderSyncLock.Release();
+            }
+        }
+
+        private async Task<TelegramFolderSyncResult> UpdateDialogFilterWithFallbackAsync(
+            TL.DialogFilter targetFilter,
+            List<TL.InputPeer> baseIncludePeers,
+            List<TelegramChannel> channelsToAdd,
+            int totalDbChannelsCount,
+            string targetTitle,
+            int userFoldersCount,
+            int folderLimit,
+            bool isSlotsLikelyFull,
+            bool isBackgroundStartupOrCreate)
+        {
+            if (_client == null)
+            {
+                return new TelegramFolderSyncResult
+                {
+                    Status = TelegramFolderSyncStatus.NotAuthorized,
+                    FolderTitle = targetTitle,
+                    Message = "Клиент Telegram не подключен."
+                };
+            }
+
+            List<TelegramChannel> activeBatch = channelsToAdd.ToList();
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (activeBatch.Count == 0)
+                {
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.Success,
+                        FolderTitle = targetTitle,
+                        AddedCount = 0,
+                        TotalChannelsCount = totalDbChannelsCount,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = isSlotsLikelyFull,
+                        Message = $"Активных доступных каналов для добавления в папку «{targetTitle}» не осталось."
+                    };
+                }
+
+                var finalPeers = new List<TL.InputPeer>(baseIncludePeers);
+                foreach (var ch in activeBatch)
+                {
+                    finalPeers.Add(new TL.InputPeerChannel(ch.ChannelId, ch.AccessHash));
+                }
+
+                var updatedFilter = new TL.DialogFilter
+                {
+                    flags = targetFilter.flags,
+                    id = targetFilter.id,
+                    title = targetFilter.title ?? new TL.TextWithEntities
+                    {
+                        text = targetTitle,
+                        entities = Array.Empty<TL.MessageEntity>()
+                    },
+                    emoticon = targetFilter.emoticon,
+                    color = targetFilter.color,
+                    pinned_peers = targetFilter.pinned_peers ?? Array.Empty<TL.InputPeer>(),
+                    include_peers = finalPeers.ToArray(),
+                    exclude_peers = targetFilter.exclude_peers ?? Array.Empty<TL.InputPeer>()
+                };
+
+                try
+                {
+                    BeginBackgroundRpc();
+                    try
+                    {
+                        await _client.Messages_UpdateDialogFilter(targetFilter.id, updatedFilter);
+                    }
+                    finally
+                    {
+                        EndBackgroundRpc();
+                    }
+
+                    AppLogger.Info("TelegramService", $"[TelegramFolder] В папку «{targetTitle}» (ID: {targetFilter.id}) добавлено каналов: {activeBatch.Count} (всего в фильтре: {finalPeers.Count}).");
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.Success,
+                        FolderTitle = targetTitle,
+                        AddedCount = activeBatch.Count,
+                        TotalChannelsCount = totalDbChannelsCount,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = isSlotsLikelyFull,
+                        Message = $"В папку «{targetTitle}» успешно добавлено каналов: {activeBatch.Count}."
+                    };
+                }
+                catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
+                {
+                    TriggerBackgroundFloodWait(rpcEx.X, $"обновление папки Telegram '{targetTitle}'");
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.FloodWait,
+                        FolderTitle = targetTitle,
+                        Message = $"Telegram временно ограничил запросы (FLOOD_WAIT {rpcEx.X} сек)."
+                    };
+                }
+                catch (TL.RpcException rpcEx) when (rpcEx.Message.Contains("DIALOG_FILTERS_TOO_MANY", StringComparison.OrdinalIgnoreCase) ||
+                                                     rpcEx.Message.Contains("FILTERS_TOO_MANY", StringComparison.OrdinalIgnoreCase))
+                {
+                    string fullMsg = $"Достигнут лимит папок Telegram ({userFoldersCount} из {folderLimit}). Освободите одну папку в Telegram или укажите точное имя уже существующей папки.";
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] {fullMsg}");
+                    if (isBackgroundStartupOrCreate)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        EmitFolderWarningOnce($"full:{targetTitle}", fullMsg, isError: false);
+                    }
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.FolderSlotsFull,
+                        FolderTitle = targetTitle,
+                        UserFoldersCount = userFoldersCount,
+                        FolderLimit = folderLimit,
+                        IsSlotsFull = true,
+                        Message = fullMsg
+                    };
+                }
+                catch (TL.RpcException rpcEx) when (rpcEx.Message.Contains("PEERS_TOO_MUCH", StringComparison.OrdinalIgnoreCase))
+                {
+                    string peersMsg = $"Папка «{targetTitle}» достигла лимита чатов внутри одной папки Telegram (обычно 100, с Premium — 200).";
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] {peersMsg}");
+                    if (isBackgroundStartupOrCreate)
+                    {
+                        _folderStartupSyncCompleted = true;
+                        EmitFolderWarningOnce($"peers:{targetTitle}", peersMsg, isError: false);
+                    }
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.PeersLimitReached,
+                        FolderTitle = targetTitle,
+                        Message = peersMsg
+                    };
+                }
+                catch (TL.RpcException rpcEx) when (attempt == 0 &&
+                                                     (rpcEx.Message.Contains("CHANNEL_INVALID", StringComparison.OrdinalIgnoreCase) ||
+                                                      rpcEx.Message.Contains("CHANNEL_PRIVATE", StringComparison.OrdinalIgnoreCase) ||
+                                                      rpcEx.Message.Contains("PEER_ID_INVALID", StringComparison.OrdinalIgnoreCase)))
+                {
+                    // Если в базе остался канал, вручную удалённый пользователем в Telegram, фильтруем только живые и пробуем ещё раз
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] Обнаружен недоступный канал при обновлении папки «{targetTitle}» ({rpcEx.Message}). Проверка живых каналов...");
+                    try
+                    {
+                        BeginBackgroundRpc();
+                        TL.Messages_Chats? chats;
+                        try
+                        {
+                            chats = await _client.Messages_GetAllChats();
+                        }
+                        finally
+                        {
+                            EndBackgroundRpc();
+                        }
+
+                        if (chats != null)
+                        {
+                            activeBatch = activeBatch
+                                .Where(ch => chats.chats.TryGetValue(ch.ChannelId, out var obj) && obj is TL.Channel tlCh && !tlCh.flags.HasFlag(TL.Channel.Flags.left))
+                                .ToList();
+                            continue;
+                        }
+                    }
+                    catch { }
+
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.Error,
+                        FolderTitle = targetTitle,
+                        Message = $"Не удалось обновить папку «{targetTitle}»: {rpcEx.Message}"
+                    };
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("TelegramService", $"[TelegramFolder] Ошибка обновления папки «{targetTitle}»: {ex.Message}");
+                    return new TelegramFolderSyncResult
+                    {
+                        Status = TelegramFolderSyncStatus.Error,
+                        FolderTitle = targetTitle,
+                        Message = $"Ошибка при обновлении папки «{targetTitle}»: {ex.Message}"
+                    };
+                }
+            }
+
+            return new TelegramFolderSyncResult
+            {
+                Status = TelegramFolderSyncStatus.Error,
+                FolderTitle = targetTitle,
+                Message = $"Не удалось обновить папку «{targetTitle}»."
+            };
+        }
+
+        #endregion
+
 
         private static bool IsAudioFileName(string fileName)
         {

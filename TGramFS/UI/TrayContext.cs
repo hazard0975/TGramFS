@@ -81,6 +81,10 @@ namespace TGramFS.UI
                 _backupService.OnCloudSyncApplied += (message) =>
                 {
                     _notifyIcon.ShowBalloonTip(3000, "Синхронизация Telegram", message, ToolTipIcon.Info);
+                    _ = Task.Run(async () =>
+                    {
+                        await _telegramService.SyncChannelsToTelegramFolderAsync(createIfMissing: false, isBackgroundStartupOrCreate: true);
+                    });
                 };
 
                 _backupService.OnCloudSyncConflict += (message) =>
@@ -230,6 +234,35 @@ namespace TGramFS.UI
             if (initialQuotaCapWait != null)
             {
                 _progressOverlay.UpdateUploadRatePacing(initialQuotaCapWait);
+            }
+
+            _telegramService.OnTelegramFolderWarning += (message, isError) =>
+            {
+                _notifyIcon.ShowBalloonTip(5000, "TGramFS — Папка Telegram", message, isError ? ToolTipIcon.Error : ToolTipIcon.Warning);
+            };
+
+            _telegramService.OnConnectionRestored += () =>
+            {
+                if (!_telegramService.HasCompletedFolderStartupSync)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(2500);
+                        if (_telegramService.IsAuthorized && !_telegramService.HasCompletedFolderStartupSync)
+                        {
+                            await _telegramService.SyncChannelsToTelegramFolderAsync(createIfMissing: false, isBackgroundStartupOrCreate: true);
+                        }
+                    });
+                }
+            };
+
+            if (_telegramService.IsAuthorized)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(800);
+                    await _telegramService.SyncChannelsToTelegramFolderAsync(createIfMissing: false, isBackgroundStartupOrCreate: true);
+                });
             }
         }
 

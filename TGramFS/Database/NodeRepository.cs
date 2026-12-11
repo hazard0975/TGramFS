@@ -2838,6 +2838,27 @@ namespace TGramFS.Database
                 {
                     if (reader.Read())
                     {
+                        bool tgFolderEnabled = false;
+                        string tgFolderTitle = "TGramFS";
+                        try
+                        {
+                            int enOrd = reader.GetOrdinal("tg_folder_enabled");
+                            if (enOrd >= 0 && !reader.IsDBNull(enOrd))
+                            {
+                                tgFolderEnabled = reader.GetInt32(enOrd) == 1;
+                            }
+                            int titleOrd = reader.GetOrdinal("tg_folder_title");
+                            if (titleOrd >= 0 && !reader.IsDBNull(titleOrd))
+                            {
+                                string rawTitle = reader.GetString(titleOrd);
+                                if (!string.IsNullOrWhiteSpace(rawTitle))
+                                {
+                                    tgFolderTitle = rawTitle.Trim();
+                                }
+                            }
+                        }
+                        catch { }
+
                         return new TelegramAccount
                         {
                             Id = Convert.ToInt32(reader["id"]),
@@ -2846,6 +2867,8 @@ namespace TGramFS.Database
                             PhoneNumber = reader["phone_number"] != DBNull.Value ? Convert.ToString(reader["phone_number"]) : null,
                             SessionPath = Convert.ToString(reader["session_path"]) ?? "user.session",
                             IsActive = Convert.ToInt32(reader["is_active"]) == 1,
+                            TgFolderEnabled = tgFolderEnabled,
+                            TgFolderTitle = tgFolderTitle,
                             CreatedAt = DateTime.SpecifyKind(Convert.ToDateTime(reader["created_at"]), DateTimeKind.Utc),
                             UpdatedAt = DateTime.SpecifyKind(Convert.ToDateTime(reader["updated_at"]), DateTimeKind.Utc)
                         };
@@ -2920,6 +2943,31 @@ namespace TGramFS.Database
                 command.Parameters.AddWithValue("@id", accountId);
                 command.ExecuteNonQuery();
             }
+        }
+
+        /// <summary>
+        /// Обновляет настройки группировки каналов в папку Telegram для аккаунта.
+        /// </summary>
+        public void UpdateAccountTelegramFolderSettings(int accountId, bool enabled, string title)
+        {
+            string cleanTitle = string.IsNullOrWhiteSpace(title) ? "TGramFS" : title.Trim();
+            if (cleanTitle.Length > 12) cleanTitle = cleanTitle.Substring(0, 12);
+
+            using (var connection = _dbManager.GetConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = @"
+                    UPDATE telegram_accounts
+                    SET tg_folder_enabled = @enabled,
+                        tg_folder_title = @title,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE id = @id;";
+                command.Parameters.AddWithValue("@enabled", enabled ? 1 : 0);
+                command.Parameters.AddWithValue("@title", cleanTitle);
+                command.Parameters.AddWithValue("@id", accountId);
+                command.ExecuteNonQuery();
+            }
+            NotifyNodeChanged();
         }
 
         /// <summary>

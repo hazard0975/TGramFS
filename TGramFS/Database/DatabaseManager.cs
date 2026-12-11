@@ -101,6 +101,40 @@ namespace TGramFS.Database
                     CREATE INDEX IF NOT EXISTS idx_nodes_parent_trash_name ON nodes(parent_id, in_trash, name COLLATE NOCASE);
                 ";
                 nodePartsCmd.ExecuteNonQuery();
+
+                // Проверяем наличие колонок группировки каналов в папку Telegram в telegram_accounts
+                using var accCmd = connection.CreateCommand();
+                accCmd.CommandText = "PRAGMA table_info(telegram_accounts);";
+                using var accReader = accCmd.ExecuteReader();
+                bool hasTgFolderEnabled = false;
+                bool hasTgFolderTitle = false;
+                while (accReader.Read())
+                {
+                    string colName = accReader["name"]?.ToString() ?? "";
+                    if (colName.Equals("tg_folder_enabled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTgFolderEnabled = true;
+                    }
+                    else if (colName.Equals("tg_folder_title", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTgFolderTitle = true;
+                    }
+                }
+                accReader.Close();
+
+                if (!hasTgFolderEnabled)
+                {
+                    using var alterAccCmd = connection.CreateCommand();
+                    alterAccCmd.CommandText = "ALTER TABLE telegram_accounts ADD COLUMN tg_folder_enabled INTEGER NOT NULL DEFAULT 0;";
+                    alterAccCmd.ExecuteNonQuery();
+                }
+
+                if (!hasTgFolderTitle)
+                {
+                    using var alterTitleCmd = connection.CreateCommand();
+                    alterTitleCmd.CommandText = "ALTER TABLE telegram_accounts ADD COLUMN tg_folder_title TEXT NOT NULL DEFAULT 'TGramFS';";
+                    alterTitleCmd.ExecuteNonQuery();
+                }
             }
             catch (Exception ex)
             {
@@ -145,6 +179,8 @@ CREATE TABLE IF NOT EXISTS telegram_accounts (
     phone_number TEXT,
     session_path TEXT NOT NULL DEFAULT 'user.session',
     is_active INTEGER NOT NULL DEFAULT 1,
+    tg_folder_enabled INTEGER NOT NULL DEFAULT 0,
+    tg_folder_title TEXT NOT NULL DEFAULT 'TGramFS',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );

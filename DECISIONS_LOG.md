@@ -5524,4 +5524,43 @@ _telegramService.UpdateSettings(_settings);
    - Внедрён атомарный счётчик вызовов `_transferCallbackSeq` с раздельными метками последнего терминального события для каждого направления (`_lastUploadTerminalSeq`, `_lastDownloadTerminalSeq`): метка `callSeq` присваивается до `_syncContext.Post`, и любой `UpdateProgress` с `callSeq < terminalSeq` игнорируется на UI-потоке, даже если `CancelTransfer`/`CompleteTransfer` обогнали его в очереди сообщений.
    - Повторный старт новой загрузки (включая с тем же именем файла сразу после отмены) получает новый `callSeq > terminalSeq` и отображается без задержек. В `CancelTransfer` также добавлена защита от сброса активной передачи другого направления или другого имени файла.
 
+---
 
+## 200. Группировка каналов TGramFS (включая `TGramFS DB Backups`) в папку Telegram (`DialogFilter`) (`Schema.sql`, `DatabaseManager.cs`, `TelegramAccount.cs`, `NodeRepository.cs`, `TelegramService.cs`, `TrayContext.cs`, `FolderManagementForm.cs`)
+
+### Контекст и требования:
+1. При росте числа каналов (основной канал хранения, каналы привязанных папок и канал бэкапов базы `TGramFS DB Backups`) общий список чатов в клиенте Telegram засоряется. Требовалось автоматически собирать все активные каналы программы текущего аккаунта (без отправки в Архив Telegram) в одну папку Telegram (`DialogFilter`), при этом учитывать лимит не-Premium аккаунтов (`10` папок) и уже созданные ранее каналы из `telegram_channels`.
+2. Функция должна быть **выключена по умолчанию**, настраиваться пользователем в окне «Управление папками» (первая вкладка «Привязанные папки»), храниться в `base.db` (чтобы настройки переносились вместе с облачным бэкапом), никогда не переименовывать личные папки пользователя и не привязываться к `DialogFilterId`.
+
+### Принятое решение:
+1. **Хранение настроек в `telegram_accounts` (`Schema.sql`, `DatabaseManager.cs`, `TelegramAccount.cs`, `NodeRepository.cs`)**:
+   - В таблицу `telegram_accounts` добавлены `tg_folder_enabled` (`INTEGER NOT NULL DEFAULT 0`) и `tg_folder_title` (`TEXT NOT NULL DEFAULT 'TGramFS'`), с миграцией через `PRAGMA table_info(telegram_accounts)` в `DatabaseManager.EnsureSchemaColumns`.
+   - В `NodeRepository` добавлено чтение в `GetActiveTelegramAccount` и сохранение через `UpdateAccountTelegramFolderSettings(accountId, enabled, title)` с вызовом `NotifyNodeChanged()` для последующего автобэкапа.
+2. **Поиск строго по точному имени без `DialogFilterId` и неразрушающее слияние (`TelegramService.cs`)**:
+   - Поиск среди `Messages_GetDialogFilters()` выполняется строго с `StringComparison.Ordinal` по `DialogFilter.title.text`, так как Telegram позволяет создавать папки с разным регистром и одинаковыми именами; `DialogFilterId` не сохраняется, существующие папки никогда не переименовываются.
+   - При попадании в существующую `TL.DialogFilter` каналы TGramFS добавляются в `include_peers` с сохранением всех уже находящихся в папке чатов, `pinned_peers`, `exclude_peers`, `emoticon`, `color` и флагов фильтра (`TL.DialogFilterChatlist` отклоняется как неподдерживаемая).
+   - Учитываются все активные каналы текущего аккаунта из `telegram_channels` (`storage` и `backup`). Если у канала в локальной БД `AccessHash == 0`, он предварительно доразрешается через `Messages_GetAllChats`; при `CHANNEL_INVALID` / `PEER_ID_INVALID` невалидный пир отсеивается с повторной попыткой обновления фильтра, а при `DIALOG_FILTERS_TOO_MANY`, `PEERS_TOO_MUCH` и `FLOOD_WAIT` возвращаются явные статусы `TelegramFolderSyncStatus`.
+3. **Запуск, создание каналов и отказ от молчаливого пересоздания (`TelegramService.cs`, `TrayContext.cs`)**:
+   - Фоновая досинхронизация (`TrySyncChannelToTelegramFolderInBackgroundAsync`, `createIfMissing: false`) вызывается после создания основного канала (`GetStoragePeerAsync`), канального биндинга (`CreateCustomChannelAsync`) и канала бэкапов (`GetBackupStoragePeerAsync`), а также в `TrayContext`: при старте (через `800` мс после конструктора, уже после завершения `DatabaseBackupService.CheckAndSyncFromTelegramAsync` в `Program.cs`), при `OnCloudSyncApplied` и при `OnConnectionRestored`.
+   - Если пользователь вручную переименовал или удалил настроенную папку в Telegram, фоновая синхронизация не создаёт дубликат молча, а однократно за сессию показывает предупреждение в трее (`OnTelegramFolderWarning`) до обновления настроек или выхода (`ResetFolderSyncState`).
+4. **Минималистичный UI и защита от опечаток (`FolderManagementForm.cs`)**:
+   - В верхней части вкладки «Привязанные папки» размещён блок «Папка в Telegram» с чекбоксом «Группировать все каналы TGramFS (включая бэкапы) в папку Telegram», текстовым полем `MaxLength = 12` (лимит Telegram) и кнопкой «Применить».
+   - При отсутствии папки и свободном слоте папка с именем по умолчанию `'TGramFS'` создаётся сразу, а для любого нестандартного имени запрашивается подтверждение (`Папка «...» не найдена... Создать новую?`), защищая от опечаток и несовпадения регистра. При занятых `10` слотах или отмене пользователя настройка откатывается к предыдущему состоянию в БД.
+
+---
+
+## 201. Защита от дублей названий папок в Telegram и опознавание целевой папки по якорным каналам (`TelegramService.cs`, `FolderManagementForm.cs`)
+
+### Контекст и первопричина:
+1. Telegram допускает создание нескольких папок с абсолютно одинаковым названием (`StringComparison.Ordinal`). В реализации #200 перебор папок из `Messages_GetDialogFilters()` останавливался на первом совпадении (`break`), из-за чего при перестановке вкладок в клиенте Telegram или при наличии двух одноимённых папок каналы могли добавиться не в ту папку или разъехаться по двум разным папкам с одинаковым именем.
+2. При этом привязку через `DialogFilterId` решено не использовать, чтобы не допускать случайного переименования или затрагивания личных папок пользователя.
+
+### Принятое решение:
+1. **Строгий запрет дублей по целевому имени при настройке в UI (`TelegramService.cs`, `FolderManagementForm.cs`)**:
+   - В `TelegramFolderSyncStatus` добавлен статус `AmbiguousDuplicate = 10`.
+   - При поиске собираются все обычные папки `TL.DialogFilter` с точным совпадением `targetTitle` (`StringComparison.Ordinal`). Сторонние дубли с другими названиями на работу не влияют.
+   - Если `matchedFilters.Count > 1` при ручном вызове из `FolderManagementForm` (`isBackgroundStartupOrCreate == false`), привязка всегда запрещается (даже если в одной из папок уже присутствуют каналы TGramFS), UI откатывается к предыдущему состоянию из `base.db`, и пользователю предлагается задать уникальное имя или временно переименовать дубликат в Telegram.
+2. **Опознавание по якорным каналам в фоне (`TelegramService.cs`)**:
+   - Если дубли с именем `targetTitle` появились или были возвращены уже после привязки (фоновая синхронизация при старте, после облачной синхронизации БД, при восстановлении связи или создании нового канала — `isBackgroundStartupOrCreate == true`), программа проверяет среди одноимённых папок наличие якорных каналов (`IsPrimary == true` и `ChannelType == "backup"`), а также всех остальных активных каналов аккаунта из `telegram_channels`.
+   - Целевая папка выбирается только при однозначном совпадении: ровно одна из одноимённых папок содержит якорные каналы, а в остальных дубликатах нет ни одного активного канала TGramFS (защита в том числе от ситуации, когда один и тот же канал в Telegram добавлен одновременно в обе папки).
+   - Если якорных каналов нет ни в одном дубликате или каналы оказались сразу в нескольких одноимённых папках, синхронизация не угадывает по порядку вкладок, а прерывается и выводит однократное предупреждение в трее (`OnTelegramFolderWarning`) с просьбой почистить дубли и оставить основной и бэкап-канал только в нужной папке.

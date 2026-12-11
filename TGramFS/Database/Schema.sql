@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS telegram_accounts (
     phone_number TEXT,
     session_path TEXT NOT NULL DEFAULT 'user.session',
     is_active INTEGER NOT NULL DEFAULT 1,
+    tg_folder_enabled INTEGER NOT NULL DEFAULT 0,
+    tg_folder_title TEXT NOT NULL DEFAULT 'TGramFS',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
