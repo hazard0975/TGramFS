@@ -170,8 +170,24 @@ namespace TGramFS.UI
         private bool _isMetadata = false;
         private bool _isFloodRecovered = false;
         private bool _isFloodRecoveredIsPremium = false;
-        private DateTime _lastSpeedCalcTime = DateTime.UtcNow;
-        private long _lastSpeedBytes = 0;
+        private readonly record struct TransferSpeedKey(TransferDirection Direction, string FileName);
+
+        private sealed class TransferSpeedState
+        {
+            public DateTime LastCalcTimeUtc { get; set; }
+            public long LastBytes { get; set; }
+            public long MaxBytes { get; set; }
+            public double BytesPerSecond { get; set; }
+            public DateTime LastSeenUtc { get; set; }
+            public bool HasSpeedSample { get; set; }
+            public bool NeedsRebase { get; set; }
+        }
+
+        private const double InitialSpeedSampleMinSeconds = 0.85;
+        private const double RegularSpeedSampleMinSeconds = 0.5;
+        private const double StaleSpeedGapSeconds = 3.5;
+        private const double SpeedStateRetentionSeconds = 30.0;
+        private readonly Dictionary<TransferSpeedKey, TransferSpeedState> _speedStates = new();
         private double _bytesPerSecond = 0;
         private DateTime _lastProgressUpdateTime = DateTime.UtcNow;
         private string? _lastMetadataCompletedFile;
@@ -924,12 +940,20 @@ namespace TGramFS.UI
                 _isFinalizing = false;
                 _isMetadata = false;
                 _bytesPerSecond = 0;
+                MarkSpeedStatesForRebase(null);
             }
             else if (!isNonBlockingBackgroundScope)
             {
                 _isTransferring = false;
                 _isFinalizing = false;
                 _isMetadata = false;
+                TransferDirection? targetDirection = floodScope switch
+                {
+                    FloodWaitScope.Upload => TransferDirection.Upload,
+                    FloodWaitScope.Download => TransferDirection.Download,
+                    _ => null
+                };
+                MarkSpeedStatesForRebase(targetDirection);
             }
 
             _completionTimer.Stop();
@@ -1019,6 +1043,7 @@ namespace TGramFS.UI
                 _captionRateNotice = null;
                 _captionNoticeTimer.Stop();
                 _bytesPerSecond = 0;
+                MarkSpeedStatesForRebase(TransferDirection.Upload);
                 _lastProgressUpdateTime = now;
                 _completionTimer.Stop();
 
@@ -1411,17 +1436,52 @@ namespace TGramFS.UI
             Invalidate();
         }
 
+        private void MarkSpeedStatesForRebase(TransferDirection? directionFilter)
+        {
+            foreach (var kvp in _speedStates)
+            {
+                if (!directionFilter.HasValue || kvp.Key.Direction == directionFilter.Value)
+                {
+                    kvp.Value.NeedsRebase = true;
+                }
+            }
+        }
+
+        private void PruneExpiredSpeedStates(DateTime nowUtc)
+        {
+            if (_speedStates.Count == 0) return;
+
+            List<TransferSpeedKey>? expired = null;
+            foreach (var kvp in _speedStates)
+            {
+                if ((nowUtc - kvp.Value.LastSeenUtc).TotalSeconds > SpeedStateRetentionSeconds)
+                {
+                    expired ??= new List<TransferSpeedKey>();
+                    expired.Add(kvp.Key);
+                }
+            }
+
+            if (expired != null)
+            {
+                foreach (var key in expired)
+                {
+                    _speedStates.Remove(key);
+                }
+            }
+        }
+
         public void UpdateProgress(string fileName, long current, long total, TransferDirection direction = TransferDirection.Upload, int queueCount = 0)
         {
             long callSeq = Interlocked.Increment(ref _transferCallbackSeq);
-            UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq);
+            DateTime sampleUtc = DateTime.UtcNow;
+            UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc);
         }
 
-        private void UpdateProgressInternal(string fileName, long current, long total, TransferDirection direction, int queueCount, long callSeq)
+        private void UpdateProgressInternal(string fileName, long current, long total, TransferDirection direction, int queueCount, long callSeq, DateTime sampleUtc)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq), null);
+                _syncContext.Post(_ => UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc), null);
                 return;
             }
 
@@ -1457,6 +1517,11 @@ namespace TGramFS.UI
                 {
                     _currentBytes = Math.Max(_currentBytes, current);
                     _totalBytes = total;
+                    if (_speedStates.TryGetValue(new TransferSpeedKey(direction, fileName ?? string.Empty), out var stoppedSpeedState))
+                    {
+                        stoppedSpeedState.NeedsRebase = true;
+                        stoppedSpeedState.LastSeenUtc = now;
+                    }
                     return;
                 }
 
@@ -1467,6 +1532,11 @@ namespace TGramFS.UI
                     {
                         _currentBytes = Math.Max(_currentBytes, current);
                         _totalBytes = total;
+                        if (_speedStates.TryGetValue(new TransferSpeedKey(direction, fileName ?? string.Empty), out var dlSpeedState))
+                        {
+                            dlSpeedState.NeedsRebase = true;
+                            dlSpeedState.LastSeenUtc = now;
+                        }
                         return;
                     }
                     _suppressedFloodUntilUtc[FloodWaitScope.Download] = dlSlot.WaitUntilUtc;
@@ -1528,41 +1598,68 @@ namespace TGramFS.UI
                 _completionTimer.Stop();
             }
 
+            string normalizedFileName = fileName ?? string.Empty;
+            bool fileChanged = !string.Equals(_currentFileName, normalizedFileName, StringComparison.Ordinal);
+            bool contextChanged = fileChanged || _direction != direction || _isMetadata;
+
             _direction = direction;
             _isMetadata = false;
 
-            // При смене файла сбрасываем счетчик
-            if (_currentFileName != fileName)
+            if (contextChanged)
             {
-                _currentFileName = fileName;
-                _marqueeLastFileName = fileName;
-                _marqueeStartTime = DateTime.UtcNow;
-                _lastMetadataCompletedFile = null;
-                _currentBytes = current;
-                _lastSpeedBytes = 0;
-                _lastSpeedCalcTime = DateTime.UtcNow;
-                _bytesPerSecond = 0;
+                _currentFileName = normalizedFileName;
+                if (fileChanged)
+                {
+                    _marqueeLastFileName = normalizedFileName;
+                    _marqueeStartTime = now;
+                    _lastMetadataCompletedFile = null;
+                }
                 _isCompleted = false;
+            }
+
+            PruneExpiredSpeedStates(now);
+            var speedKey = new TransferSpeedKey(direction, normalizedFileName);
+            if (!_speedStates.TryGetValue(speedKey, out var speedState))
+            {
+                speedState = new TransferSpeedState
+                {
+                    LastCalcTimeUtc = sampleUtc,
+                    LastBytes = current,
+                    MaxBytes = current,
+                    BytesPerSecond = 0,
+                    LastSeenUtc = now,
+                    HasSpeedSample = false,
+                    NeedsRebase = false
+                };
+                _speedStates[speedKey] = speedState;
+                _currentBytes = current;
             }
             else
             {
                 // Если произошел резкий откат назад (перемотка видео в плеере назад или старт заново)
-                if (current < _currentBytes - 2097152L || (current < _currentBytes && _currentBytes >= total))
+                if (current < speedState.MaxBytes - 2097152L || (current < speedState.MaxBytes && speedState.MaxBytes >= total))
                 {
+                    speedState.LastCalcTimeUtc = sampleUtc;
+                    speedState.LastBytes = current;
+                    speedState.MaxBytes = current;
+                    speedState.BytesPerSecond = 0;
+                    speedState.HasSpeedSample = false;
+                    speedState.NeedsRebase = false;
                     _currentBytes = current;
-                    _lastSpeedBytes = current;
-                    _lastSpeedCalcTime = DateTime.UtcNow;
-                    _bytesPerSecond = 0;
                 }
                 else
                 {
-                    _currentBytes = Math.Max(_currentBytes, current);
+                    long effectiveBytes = Math.Max(speedState.MaxBytes, current);
+                    speedState.MaxBytes = effectiveBytes;
+                    _currentBytes = effectiveBytes;
                 }
+                speedState.LastSeenUtc = now;
             }
+
             _totalBytes = total;
             _isTransferring = true;
             _isCompleted = false;
-            _lastProgressUpdateTime = DateTime.UtcNow;
+            _lastProgressUpdateTime = now;
 
             long metadataLimit = 1572864;
             if (_direction == TransferDirection.Upload && total > metadataLimit && current >= total)
@@ -1578,19 +1675,32 @@ namespace TGramFS.UI
             else
             {
                 _isFinalizing = false;
-                var speedNow = DateTime.UtcNow;
-                var elapsed = (speedNow - _lastSpeedCalcTime).TotalSeconds;
-                if (elapsed >= 0.5)
+                var elapsed = (sampleUtc - speedState.LastCalcTimeUtc).TotalSeconds;
+                if (speedState.NeedsRebase || elapsed > StaleSpeedGapSeconds)
                 {
-                    long bytesDiff = current - _lastSpeedBytes;
-                    if (bytesDiff >= 0)
-                    {
-                        double instantSpeed = bytesDiff / elapsed;
-                        _bytesPerSecond = _bytesPerSecond == 0 ? instantSpeed : (_bytesPerSecond * 0.7 + instantSpeed * 0.3);
-                    }
-                    _lastSpeedBytes = current;
-                    _lastSpeedCalcTime = speedNow;
+                    speedState.LastBytes = _currentBytes;
+                    speedState.LastCalcTimeUtc = sampleUtc;
+                    speedState.NeedsRebase = false;
                 }
+                else
+                {
+                    double minWindow = speedState.HasSpeedSample ? RegularSpeedSampleMinSeconds : InitialSpeedSampleMinSeconds;
+                    if (elapsed >= minWindow)
+                    {
+                        long bytesDiff = _currentBytes - speedState.LastBytes;
+                        if (bytesDiff >= 0)
+                        {
+                            double instantSpeed = bytesDiff / elapsed;
+                            speedState.BytesPerSecond = speedState.BytesPerSecond <= 0
+                                ? instantSpeed
+                                : (speedState.BytesPerSecond * 0.7 + instantSpeed * 0.3);
+                            speedState.HasSpeedSample = true;
+                        }
+                        speedState.LastBytes = _currentBytes;
+                        speedState.LastCalcTimeUtc = sampleUtc;
+                    }
+                }
+                _bytesPerSecond = speedState.BytesPerSecond;
             }
 
             // Если окно скрыто — позиционируем и показываем (принудительно при активном замедлении отправки или если включено AutoShowOverlay)
@@ -1825,6 +1935,10 @@ namespace TGramFS.UI
                 _currentBytes = _totalBytes;
             }
             _bytesPerSecond = 0;
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                _speedStates.Remove(new TransferSpeedKey(direction, fileName));
+            }
 
             bool hasUploadRateWarning = direction == TransferDirection.Upload && _uploadRateWarning != null && _uploadRateWarning.DelayMs > 0;
             if (!Visible)
@@ -1925,6 +2039,10 @@ namespace TGramFS.UI
             _currentBytes = 0;
             _totalBytes = 0;
             _bytesPerSecond = 0;
+            if (!string.IsNullOrEmpty(fileName))
+            {
+                _speedStates.Remove(new TransferSpeedKey(direction, fileName));
+            }
 
             _completionTimer.Stop();
             RestoreNextActiveOverlayAfterForeground(now);
@@ -2011,6 +2129,11 @@ namespace TGramFS.UI
                     _isTransferring = false;
                     _isFinalizing = false;
                     _isMetadata = false;
+                    if (!string.IsNullOrEmpty(_currentFileName))
+                    {
+                        _speedStates.Remove(new TransferSpeedKey(_direction, _currentFileName));
+                    }
+                    PruneExpiredSpeedStates(now);
                     RestoreNextActiveOverlayAfterForeground(now);
                     return;
                 }

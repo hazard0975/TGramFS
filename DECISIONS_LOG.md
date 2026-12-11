@@ -5574,3 +5574,26 @@ _telegramService.UpdateSettings(_settings);
 
 ### Принятое решение (`TelegramService.cs`):
 - В `UpdateDialogFilterWithFallbackAsync` в `AppLogger.Info` добавлен вывод полного перечня добавляемых каналов (`Title`, `ChannelId`, `ChannelType`, `IsPrimary`) и сводных счётчиков фильтра (`include: X->Y`, `pinned`, `exclude`, `flags`, `в_БД`, `из_них_в_pinned`, `в_exclude`).
+
+---
+
+## 203. Изоляция расчёта скорости в `TrayProgressOverlay` по `(TransferDirection, FileName)`, устранение скачков после метаданных, `FLOOD_PREMIUM_WAIT` и на старте файла (`TrayProgressOverlay.cs`)
+
+### Контекст и первопричины:
+1. **Сброс `_lastSpeedBytes = 0` при переключении плашки оверлея (`TrayProgressOverlay.UpdateProgressInternal`)**:
+   - У оверлея хранился единый набор полей состояния (`_currentFileName`, `_lastSpeedBytes`, `_lastSpeedCalcTime`, `_bytesPerSecond`).
+   - При наведении мыши на другой файл (`UpdateMetadataProgress` / `CompleteMetadata`), открытии/чтении другого файла (`UpdateProgress` с `TransferDirection.Download`) или срабатывании таймера завершения флуда (`FloodCountdownTimer_Tick`, который перезаписывал `_currentFileName` строкой `"Пауза FLOOD_PREMIUM_WAIT завершена ✔"`) общее поле `_currentFileName` затиралось.
+   - При возврате следующего тика активной передачи (например, отправки на `90,00 МБ`) условие `_currentFileName != fileName` ставило `_currentBytes = current`, но сбрасывало `_lastSpeedBytes = 0`. Через `0,5` с весь накопленный объём (`90 МБ - 0`) делился на `~0,5` с, рисуя `1463,3 Мбит/с (174,4 МБ/с)` и затухая за `~5` с через EMA (`0.7 / 0.3`).
+2. **Скачки на старте нового файла и после `FLOOD_PREMIUM_WAIT` / `RateWait`**:
+   - При первом появлении файла первый колбэк `WTelegramClient.UploadFileAsync` приходит уже с ненулевым `current` (`512 КБ` и более при `ParallelTransfers = 2`), что при `_lastSpeedBytes = 0` и первом окне `0,5` с без сглаживания усиливало стартовый TCP-буферный рывок.
+   - `DateTime.UtcNow` брался после постановки в `_syncContext.Post`, а при возобновлении после паузы `FLOOD_PREMIUM_WAIT` накопленная пачка чанков могла попасть в один короткий замер.
+
+### Принятое решение (`TrayProgressOverlay.cs`):
+1. **Изолированный трекинг скорости по паре `(TransferDirection, FileName)`**:
+   - Введены `TransferSpeedKey` и словарь `_speedStates` (`TransferSpeedState`: `LastCalcTimeUtc`, `LastBytes`, `MaxBytes`, `BytesPerSecond`, `LastSeenUtc`, `HasSpeedSample`, `NeedsRebase`).
+   - Переключение плашки на метаданные или другое направление сохраняет прежний режим «показывать самое свежее событие», не теряя базу отсчёта и накопленную скорость активной передачи. Определение смены контекста учитывает также `_direction` и выход из `_isMetadata`.
+2. **Честная база старта и защита от пост-паузных выбросов**:
+   - При первом появлении файла (и при откате назад/перемотке) `LastBytes` инициализируется текущим смещением `current` (а не `0`), в `bytesDiff` используется монотонный `_currentBytes`, а метка времени `sampleUtc` фиксируется в `UpdateProgress` до `_syncContext.Post`.
+   - Первое окно расчёта скорости увеличено до `0,85` с (`InitialSpeedSampleMinSeconds`, далее `0,5` с), чтобы отфильтровать стартовый всплеск TCP-буфера.
+   - При постановке на паузу в `ShowFloodWait`, `UpdateUploadRatePacing` и при пропуске кадров во время блокировок выставляется `NeedsRebase = true` (плюс проверка разрыва `> 3,5` с `StaleSpeedGapSeconds`): первый кадр после паузы обновляет базу `LastBytes` и `LastCalcTimeUtc` без выброса скорости.
+   - Очистка записей `_speedStates` выполняется в `CompleteTransferInternal`, `CancelTransferInternal`, при таймауте `HideCheckTimer_Tick` и по TTL `30` с (`PruneExpiredSpeedStates`).
