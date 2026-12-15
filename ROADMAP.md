@@ -1704,5 +1704,8 @@
   - В `TelegramService.cs` слепое накопление `AccumulatedSequentialBytes` заменено на расчёт реального продвижения вперёд (`SegmentStartOffset`, `MaxEndOffset`, `ForwardSpanBytes = MaxEndOffset - SegmentStartOffset`, `RecordReadProgress`), порог активации проверяется по `ForwardSpanBytes > activationThresholdBytes` (и в `EvaluateIsMetadataProbe`, `MarkStreamingStarted`, `TriggerContinuousPrefetch`) с сохранением `isFirstMb` строго в границах смещения `0..1 МБ`, добавлен `ResolvePrefetchWindowMb` с выбором `Math.Max(audioWindowMb, videoWindowMb)` при совпадении аудио и видео-расширения.
   - В `TryAcquireRamInfoLog` внедрена `1`-секундная дедупликация строго по повторам совпадающих диапазонов `(offset, bytesSent)` через `RecentLoggedRanges` с подсчётом `(+N микро-чтений)`, без скрытия уникальных диапазонов чтения в `Info`-логе.
   - В `AuthSettingsForm.cs` поле «Буфер упреждения для видео/файлов (МБ):» переименовано в «Буфер упреждения для видео (МБ):», добавлен параметр «Буфер упреждения для прочих файлов (МБ):» (`0..100`), поля ввода дополнительных аудио- и видео-расширений с подсказкой встроенных списков и автонормализацией при сохранении.
+- [x] **8.197. Учёт `pinned_peers` при синхронизации папки Telegram и чистка формата лога (`DECISIONS_LOG #205`, `TelegramService.cs`)**:
+  - В `SyncChannelsToTelegramFolderAsync` (`TelegramService.cs`) при сборе `existingPeerIds` и `peerIds` (поиск якорных каналов в дублях) список каналов формируется из `include_peers` и `pinned_peers` вместе, исключая бесконечное повторное добавление закреплённых в папке Telegram каналов.
+  - В `UpdateDialogFilterWithFallbackAsync` убраны подчёркивания в логе (`в БД: ...`, `из них в pinned: ...`, `в exclude: ...`).
 
 

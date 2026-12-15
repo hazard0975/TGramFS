@@ -10158,6 +10158,7 @@ namespace TGramFS.Services
                     {
                         var peerIds = new HashSet<long>(
                             (df.include_peers ?? Array.Empty<TL.InputPeer>())
+                            .Concat(df.pinned_peers ?? Array.Empty<TL.InputPeer>())
                             .OfType<TL.InputPeerChannel>()
                             .Select(p => p.channel_id));
 
@@ -10264,6 +10265,7 @@ namespace TGramFS.Services
 
                     var existingPeerIds = new HashSet<long>(
                         (matchedFilter.include_peers ?? Array.Empty<TL.InputPeer>())
+                        .Concat(matchedFilter.pinned_peers ?? Array.Empty<TL.InputPeer>())
                         .OfType<TL.InputPeerChannel>()
                         .Select(p => p.channel_id));
 
@@ -10495,7 +10497,7 @@ namespace TGramFS.Services
                         "TelegramService",
                         $"[TelegramFolder] В папку «{targetTitle}» (ID: {targetFilter.id}) добавлено каналов: {activeBatch.Count} [{addedList}] " +
                         $"(include: {baseIncludePeers.Count}->{finalPeers.Count}, pinned: {targetFilter.pinned_peers?.Length ?? 0}, exclude: {targetFilter.exclude_peers?.Length ?? 0}, " +
-                        $"flags: {targetFilter.flags}, в_БД: {totalDbChannelsCount}, из_них_в_pinned: {alreadyPinnedCount}, в_exclude: {inExcludedCount}).");
+                        $"flags: {targetFilter.flags}, в БД: {totalDbChannelsCount}, из них в pinned: {alreadyPinnedCount}, в exclude: {inExcludedCount}).");
                     return new TelegramFolderSyncResult
                     {
                         Status = TelegramFolderSyncStatus.Success,
