@@ -72,6 +72,9 @@ namespace TGramFS.UI
         private NumericUpDown _numStreamingActivationMb = null!;
         private NumericUpDown _numAudioWindowMb = null!;
         private NumericUpDown _numStreamingWindowMb = null!;
+        private NumericUpDown _numOtherFilesWindowMb = null!;
+        private TextBox _txtCustomAudioExt = null!;
+        private TextBox _txtCustomVideoExt = null!;
 
         // Telegram Tab
         private Label _lblStatus = null!;
@@ -394,13 +397,15 @@ namespace TGramFS.UI
 
             _chkEnableDiskCache = UIFactory.CreateCheckBox("Сохранять прочитанные файлы в дисковый кэш (%TEMP%)", _settings.Server.EnableDiskReadCache, registerScaler: RegisterDpiScaler);
 
+            const int cacheLabelWidth = 290;
+
             _numDownloadWorkers = UIFactory.CreateNumericInput(
                 ServerSettings.MinDownloadWorkerCount,
                 ServerSettings.MaxDownloadWorkerCount,
                 Math.Clamp(_settings.Server.DownloadWorkerCount, ServerSettings.MinDownloadWorkerCount, ServerSettings.MaxDownloadWorkerCount),
                 80,
                 registerScaler: RegisterDpiScaler);
-            var rowDownloadWorkers = UIFactory.CreateSettingRow($"Параллельных воркеров MTProto ({ServerSettings.MinDownloadWorkerCount}-{ServerSettings.MaxDownloadWorkerCount}):", _numDownloadWorkers, 270, registerScaler: RegisterDpiScaler);
+            var rowDownloadWorkers = UIFactory.CreateSettingRow($"Параллельных воркеров MTProto ({ServerSettings.MinDownloadWorkerCount}-{ServerSettings.MaxDownloadWorkerCount}):", _numDownloadWorkers, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
             _numPacingDelayMs = UIFactory.CreateNumericInput(
                 ServerSettings.MinPacingDelayMs,
@@ -408,25 +413,50 @@ namespace TGramFS.UI
                 Math.Clamp(_settings.Server.PacingDelayMs, ServerSettings.MinPacingDelayMs, ServerSettings.MaxPacingDelayMs),
                 80,
                 registerScaler: RegisterDpiScaler);
-            var rowPacingDelay = UIFactory.CreateSettingRow("Задержка между запросами (мс):", _numPacingDelayMs, 270, registerScaler: RegisterDpiScaler);
+            var rowPacingDelay = UIFactory.CreateSettingRow("Задержка между запросами (мс):", _numPacingDelayMs, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
-            _numMemoryCacheMb = UIFactory.CreateNumericInput(32, 4096, _settings.Server.MemoryCacheSizeMb > 0 ? _settings.Server.MemoryCacheSizeMb : 128, 80, registerScaler: RegisterDpiScaler);
-            var rowMemCache = UIFactory.CreateSettingRow("Буфер кэша в ОЗУ (МБ):", _numMemoryCacheMb, 270, registerScaler: RegisterDpiScaler);
+            _numMemoryCacheMb = UIFactory.CreateNumericInput(32, 4096, Math.Clamp(_settings.Server.MemoryCacheSizeMb > 0 ? _settings.Server.MemoryCacheSizeMb : 128, 32, 4096), 80, registerScaler: RegisterDpiScaler);
+            var rowMemCache = UIFactory.CreateSettingRow("Буфер кэша в ОЗУ (МБ):", _numMemoryCacheMb, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
-            _numChunkTtlMinutes = UIFactory.CreateNumericInput(1, 120, _settings.Server.ChunkMemoryCacheTtlMinutes > 0 ? _settings.Server.ChunkMemoryCacheTtlMinutes : 10, 80, registerScaler: RegisterDpiScaler);
-            var rowChunkTtl = UIFactory.CreateSettingRow("Время жизни кэша в ОЗУ (мин):", _numChunkTtlMinutes, 270, registerScaler: RegisterDpiScaler);
+            _numChunkTtlMinutes = UIFactory.CreateNumericInput(1, 120, Math.Clamp(_settings.Server.ChunkMemoryCacheTtlMinutes > 0 ? _settings.Server.ChunkMemoryCacheTtlMinutes : 10, 1, 120), 80, registerScaler: RegisterDpiScaler);
+            var rowChunkTtl = UIFactory.CreateSettingRow("Время жизни кэша в ОЗУ (мин):", _numChunkTtlMinutes, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
-            _numStreamingActivationMb = UIFactory.CreateNumericInput(1, 50, _settings.Server.StreamingActivationThresholdMb > 0 ? _settings.Server.StreamingActivationThresholdMb : 1, 80, registerScaler: RegisterDpiScaler);
-            var rowStreamingActivation = UIFactory.CreateSettingRow("Старт упреждения после (МБ):", _numStreamingActivationMb, 270, registerScaler: RegisterDpiScaler);
+            _numStreamingActivationMb = UIFactory.CreateNumericInput(1, 50, Math.Clamp(_settings.Server.StreamingActivationThresholdMb > 0 ? _settings.Server.StreamingActivationThresholdMb : 2, 1, 50), 80, registerScaler: RegisterDpiScaler);
+            var rowStreamingActivation = UIFactory.CreateSettingRow("Старт упреждения после (МБ):", _numStreamingActivationMb, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
-            _numAudioWindowMb = UIFactory.CreateNumericInput(1, 100, _settings.Server.AudioPrefetchWindowMb > 0 ? _settings.Server.AudioPrefetchWindowMb : 2, 80, registerScaler: RegisterDpiScaler);
-            var rowAudioWindow = UIFactory.CreateSettingRow("Буфер упреждения для аудио (МБ):", _numAudioWindowMb, 270, registerScaler: RegisterDpiScaler);
+            _numAudioWindowMb = UIFactory.CreateNumericInput(1, 100, Math.Clamp(_settings.Server.AudioPrefetchWindowMb > 0 ? _settings.Server.AudioPrefetchWindowMb : 2, 1, 100), 80, registerScaler: RegisterDpiScaler);
+            var rowAudioWindow = UIFactory.CreateSettingRow("Буфер упреждения для аудио (МБ):", _numAudioWindowMb, cacheLabelWidth, registerScaler: RegisterDpiScaler);
 
-            _numStreamingWindowMb = UIFactory.CreateNumericInput(5, 200, _settings.Server.StreamingPrefetchWindowMb > 0 ? _settings.Server.StreamingPrefetchWindowMb : 20, 80, registerScaler: RegisterDpiScaler);
-            var rowStreamingWindow = UIFactory.CreateSettingRow("Буфер упреждения для видео/файлов (МБ):", _numStreamingWindowMb, 270, registerScaler: RegisterDpiScaler);
+            _numStreamingWindowMb = UIFactory.CreateNumericInput(5, 200, Math.Clamp(_settings.Server.StreamingPrefetchWindowMb > 0 ? _settings.Server.StreamingPrefetchWindowMb : 20, 5, 200), 80, registerScaler: RegisterDpiScaler);
+            var rowStreamingWindow = UIFactory.CreateSettingRow("Буфер упреждения для видео (МБ):", _numStreamingWindowMb, cacheLabelWidth, registerScaler: RegisterDpiScaler);
+
+            _numOtherFilesWindowMb = UIFactory.CreateNumericInput(0, 100, Math.Clamp(_settings.Server.OtherFilesPrefetchWindowMb, 0, 100), 80, registerScaler: RegisterDpiScaler);
+            var rowOtherFilesWindow = UIFactory.CreateSettingRow("Буфер упреждения для прочих файлов (МБ):", _numOtherFilesWindowMb, cacheLabelWidth, registerScaler: RegisterDpiScaler);
+
+            _txtCustomAudioExt = new TextBox
+            {
+                Text = ServerSettings.NormalizeCustomExtensionsString(_settings.Server.CustomAudioPrefetchExtensions, ServerSettings.DefaultAudioPrefetchExtensions),
+                Font = UITheme.BaseFont
+            };
+            var rowCustomAudioExt = UIFactory.CreateInputRow("Доп. аудио-расширения:", _txtCustomAudioExt, 165, registerScaler: RegisterDpiScaler);
+            var hintBuiltInAudio = UIFactory.CreateHintLabel(
+                $"Встроенные аудио (префетч): {string.Join(", ", ServerSettings.DefaultAudioPrefetchExtensions)}",
+                registerScaler: RegisterDpiScaler);
+
+            _txtCustomVideoExt = new TextBox
+            {
+                Text = ServerSettings.NormalizeCustomExtensionsString(_settings.Server.CustomVideoPrefetchExtensions, ServerSettings.DefaultVideoPrefetchExtensions),
+                Font = UITheme.BaseFont
+            };
+            var rowCustomVideoExt = UIFactory.CreateInputRow("Доп. видео-расширения:", _txtCustomVideoExt, 165, registerScaler: RegisterDpiScaler);
+            var hintBuiltInVideo = UIFactory.CreateHintLabel(
+                $"Встроенные видео (префетч): {string.Join(", ", ServerSettings.DefaultVideoPrefetchExtensions)}\nДоп. форматы указывать через запятую (например: .dsf, .mka). При совпадении в обоих списках берется больший буфер.",
+                registerScaler: RegisterDpiScaler);
 
             pnlCacheInner.Controls.AddRange(new Control[] {
-                _chkEnableDiskCache, rowDownloadWorkers, rowPacingDelay, rowMemCache, rowChunkTtl, rowStreamingActivation, rowAudioWindow, rowStreamingWindow
+                _chkEnableDiskCache, rowDownloadWorkers, rowPacingDelay, rowMemCache, rowChunkTtl,
+                rowStreamingActivation, rowAudioWindow, rowStreamingWindow, rowOtherFilesWindow,
+                rowCustomAudioExt, hintBuiltInAudio, rowCustomVideoExt, hintBuiltInVideo
             });
             grpCache.Controls.Add(pnlCacheInner);
 
@@ -1701,6 +1731,14 @@ namespace TGramFS.UI
             _settings.Server.StreamingActivationThresholdMb = (int)_numStreamingActivationMb.Value;
             _settings.Server.AudioPrefetchWindowMb = (int)_numAudioWindowMb.Value;
             _settings.Server.StreamingPrefetchWindowMb = (int)_numStreamingWindowMb.Value;
+            _settings.Server.OtherFilesPrefetchWindowMb = (int)_numOtherFilesWindowMb.Value;
+
+            string normalizedAudioExt = ServerSettings.NormalizeCustomExtensionsString(_txtCustomAudioExt.Text, ServerSettings.DefaultAudioPrefetchExtensions);
+            string normalizedVideoExt = ServerSettings.NormalizeCustomExtensionsString(_txtCustomVideoExt.Text, ServerSettings.DefaultVideoPrefetchExtensions);
+            _settings.Server.CustomAudioPrefetchExtensions = normalizedAudioExt;
+            _settings.Server.CustomVideoPrefetchExtensions = normalizedVideoExt;
+            _txtCustomAudioExt.Text = normalizedAudioExt;
+            _txtCustomVideoExt.Text = normalizedVideoExt;
 
             _settings.Logging.EnableDebug = _chkLogDebug.Checked;
             _settings.Logging.EnableInfo = _chkLogInfo.Checked;

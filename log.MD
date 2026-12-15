@@ -1,556 +1,470 @@
 
-[2026-12-09 23:37:27.434] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка '07 Basic Element-Basic Injection-1994'' (/Music/1990/fex/21 Basic Element-1993'-2014'/07 Basic Element-Basic Injection-1994') (ID 65479), элементов: 30
-[2026-12-09 23:37:27.935] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка '29 Cappella-Don't Be Proud (Single)-1995'' (/Music/1990/fex/37 Cappella-1988'-2020'/29 Cappella-Don't Be Proud (Single)-1995') (ID 65714), элементов: 0
-[2026-12-09 23:37:28.436] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Cover-Vinyl & Cassette' (/Music/1990/fex/37 Cappella-1988'-2020'/20 Cappella-Move On Baby (Remix)-1994'/Cover-Vinyl & Cassette) (ID 65701), элементов: 0
-[2026-12-09 23:37:47.489] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'DJ Rem - I'm Alive - EP.rar' (виртуальный путь: '/Music/2000/DJ Rem - I'm Alive - EP.rar')...
-[2026-12-09 23:37:47.541] [INFO ] [WinFsp] [Handles DragDrop] Сканирование хэндлов для 1 процессов (PID: 11612, вызывающий процесс: FreeFileSync_x64 (PID: 11612))...
-[2026-12-09 23:37:47.585] [INFO ] [WinFsp] [Handles DragDrop] В системе обнаружено 73595 дескрипторов ядра (File Type Index: 36).
-[2026-12-09 23:37:47.607] [INFO ] [WinFsp] [Handles DragDrop] Обнаружен открытый файл в процессе PID 11612: 'D:\Music\2000\DJ Rem - I'm Alive - EP.rar'
-[2026-12-09 23:37:47.624] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\DJ Rem - I'm Alive - EP.rar' существует и доступен для чтения (размер: 110,83 МБ (116 218 074 байт)).
-[2026-12-09 23:37:47.626] [INFO ] [WinFsp] [Handles DragDrop] Привязана папка-источник 'D:\Music\2000' для виртуального каталога '/Music/2000'
-[2026-12-09 23:37:47.629] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/DJ Rem - I'm Alive - EP.rar' (alloc: 116219904), источник: 'D:\Music\2000\DJ Rem - I'm Alive - EP.rar'
-[2026-12-09 23:37:47.641] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\DJ Rem - I'm Alive - EP.rar'
-[2026-12-09 23:37:47.648] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'DJ Rem - I'm Alive - EP.rar' (110,83 МБ (116 218 074 байт)) в Telegram, канал: 4432518768...
-[2026-12-09 23:37:47.679] [INFO ] [TelegramService] Прямая потоковая передача файла 'DJ Rem - I'm Alive - EP.rar' (116218074 байт) в Telegram...
-[2026-12-09 23:37:47.701] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:37:47.702] [INFO ] [WTelegram] Connecting to 149.154.167.151:443...
-[2026-12-09 23:37:47.878] [INFO ] [WTelegram] Connected to DC 2... default_p2p_contacts, revoke_pm_inbox
-[2026-12-09 23:37:48.260] [INFO ] [TrayProgressOverlay] Показ окна прогресса [Upload] для DJ Rem - I'm Alive - EP.rar (524288/116218074)
-[2026-12-09 23:38:16.820] [INFO ] [WinFsp] Обновлены системные даты для 'DJ Rem - I'm Alive - EP.rar' (ID -1): Изменен: 2026-07-10 01:14:38.443, Создан: 2026-12-09 21:37:47.628
-[2026-12-09 23:38:17.246] [INFO ] [TelegramService] Файл 'DJ Rem - I'm Alive - EP.rar' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/DJ Rem - I'm Alive - EP_v1.rar
-#latest')...
-[2026-12-09 23:38:17.398] [INFO ] [TelegramService] Файл 'DJ Rem - I'm Alive - EP.rar' успешно сохранен в Telegram. Message ID: 8516
-[2026-12-09 23:38:17.399] [INFO ] [TrayContext] Событие OnUploadCompleted для 'DJ Rem - I'm Alive - EP.rar' получено из TelegramService.
-[2026-12-09 23:38:17.400] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'DJ Rem - I'm Alive - EP.rar'. Запуск _completionTimer...
-[2026-12-09 23:38:17.496] [INFO ] [WinFsp] Файл 'DJ Rem - I'm Alive - EP.rar' успешно сохранен в Telegram (Msg ID: 8516, дата изменения: 2026-07-10 01:14:38). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:17.503] [INFO ] [WinFsp] Обновлены системные даты для 'DJ Rem - I'm Alive - EP.rar' (ID 75878): Изменен: 2026-07-10 01:14:38.443, Создан: 2026-07-10 01:14:12.107
-[2026-12-09 23:38:17.506] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (виртуальный путь: '/Music/2000/dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3')...
-[2026-12-09 23:38:17.509] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' существует и доступен для чтения (размер: 8,76 МБ (9 183 232 байт)).
-[2026-12-09 23:38:17.509] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3'
-[2026-12-09 23:38:17.509] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (alloc: 9183232), источник: 'D:\Music\2000\dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3'
-[2026-12-09 23:38:17.572] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3'
-[2026-12-09 23:38:17.824] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (8,76 МБ (9 183 232 байт)) в Telegram, канал: 4432518768, аудио: 230 сек, обложка: НЕТ, теги: 'DJ Encore Feat. Engelina - I See Right Through To You (Radio Edit)'...
-[2026-12-09 23:38:17.825] [INFO ] [TelegramService] Прямая потоковая передача файла 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (9183232 байт) в Telegram...
-[2026-12-09 23:38:17.826] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:18.005] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3
-[2026-12-09 23:38:19.195] [INFO ] [WinFsp] Обновлены системные даты для 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (ID -2): Изменен: 2021-03-08 22:16:15.714, Создан: 2026-12-09 21:38:17.509
-[2026-12-09 23:38:19.523] [INFO ] [TelegramService] Файл 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav_v1.mp3
-#latest')...
-[2026-12-09 23:38:20.251] [INFO ] [TelegramService] Файл 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' успешно сохранен в Telegram. Message ID: 8517
-[2026-12-09 23:38:20.251] [INFO ] [TrayContext] Событие OnUploadCompleted для 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' получено из TelegramService.
-[2026-12-09 23:38:20.251] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:20.252] [INFO ] [WinFsp] Файл 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' успешно сохранен в Telegram (Msg ID: 8517, дата изменения: 2021-03-08 22:16:15). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:20.255] [INFO ] [WinFsp] Обновлены системные даты для 'dj_encore_feat._engelina_-_i_see_right_through_to_you_radio_edit-rav.mp3' (ID 75879): Изменен: 2021-03-08 22:16:15.714, Создан: 2021-03-08 22:16:15.557
-[2026-12-09 23:38:20.257] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'faithless-we-come-1.mp3' (виртуальный путь: '/Music/2000/faithless-we-come-1.mp3')...
-[2026-12-09 23:38:20.258] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\faithless-we-come-1.mp3' существует и доступен для чтения (размер: 8,57 МБ (8 988 257 байт)).
-[2026-12-09 23:38:20.258] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\faithless-we-come-1.mp3'
-[2026-12-09 23:38:20.258] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/faithless-we-come-1.mp3' (alloc: 8990720), источник: 'D:\Music\2000\faithless-we-come-1.mp3'
-[2026-12-09 23:38:20.323] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\faithless-we-come-1.mp3'
-[2026-12-09 23:38:20.378] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'faithless-we-come-1.mp3' (8,57 МБ (8 988 257 байт)) в Telegram, канал: 4432518768, аудио: 225 сек, обложка: НЕТ, теги: 'faithless-we-come-1'...
-[2026-12-09 23:38:20.379] [INFO ] [TelegramService] Прямая потоковая передача файла 'faithless-we-come-1.mp3' (8988257 байт) в Telegram...
-[2026-12-09 23:38:20.379] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:20.539] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла faithless-we-come-1.mp3
-[2026-12-09 23:38:21.523] [INFO ] [WinFsp] Обновлены системные даты для 'faithless-we-come-1.mp3' (ID -3): Изменен: 2023-03-10 22:51:10.990, Создан: 2026-12-09 21:38:20.258
-[2026-12-09 23:38:21.810] [INFO ] [TelegramService] Файл 'faithless-we-come-1.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/faithless-we-come-1_v1.mp3
-#latest')...
-[2026-12-09 23:38:22.772] [INFO ] [TelegramService] Файл 'faithless-we-come-1.mp3' успешно сохранен в Telegram. Message ID: 8518
-[2026-12-09 23:38:22.772] [INFO ] [TrayContext] Событие OnUploadCompleted для 'faithless-we-come-1.mp3' получено из TelegramService.
-[2026-12-09 23:38:22.772] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'faithless-we-come-1.mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:22.774] [INFO ] [WinFsp] Файл 'faithless-we-come-1.mp3' успешно сохранен в Telegram (Msg ID: 8518, дата изменения: 2023-03-10 22:51:10). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:22.775] [INFO ] [WinFsp] Обновлены системные даты для 'faithless-we-come-1.mp3' (ID 75880): Изменен: 2023-03-10 22:51:10.990, Создан: 2023-03-10 22:51:09.423
-[2026-12-09 23:38:22.777] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Praise You (Full Version).mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Praise You (Full Version).mp3')...
-[2026-12-09 23:38:22.778] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Praise You (Full Version).mp3' существует и доступен для чтения (размер: 12,68 МБ (13 294 388 байт)).
-[2026-12-09 23:38:22.778] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Praise You (Full Version).mp3'
-[2026-12-09 23:38:22.778] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Praise You (Full Version).mp3' (alloc: 13295616), источник: 'D:\Music\2000\FatBoy Slim - Praise You (Full Version).mp3'
-[2026-12-09 23:38:22.884] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Praise You (Full Version).mp3'
-[2026-12-09 23:38:22.942] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Praise You (Full Version).mp3' (12,68 МБ (13 294 388 байт)) в Telegram, канал: 4432518768, аудио: 324 сек, обложка: НЕТ, теги: 'Fatboy Slim - Praise You (Full Version)'...
-[2026-12-09 23:38:22.942] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Praise You (Full Version).mp3' (13294388 байт) в Telegram...
-[2026-12-09 23:38:22.943] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:23.084] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Praise You (Full Version).mp3
-[2026-12-09 23:38:24.703] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Praise You (Full Version).mp3' (ID -4): Изменен: 2023-03-11 00:18:04.441, Создан: 2026-12-09 21:38:22.778
-[2026-12-09 23:38:25.052] [INFO ] [TelegramService] Файл 'FatBoy Slim - Praise You (Full Version).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Praise You (Full Version)_v1.mp3
-#latest')...
-[2026-12-09 23:38:25.153] [INFO ] [TelegramService] Файл 'FatBoy Slim - Praise You (Full Version).mp3' успешно сохранен в Telegram. Message ID: 8519
-[2026-12-09 23:38:25.153] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Praise You (Full Version).mp3' получено из TelegramService.
-[2026-12-09 23:38:25.153] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Praise You (Full Version).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:25.155] [INFO ] [WinFsp] Файл 'FatBoy Slim - Praise You (Full Version).mp3' успешно сохранен в Telegram (Msg ID: 8519, дата изменения: 2023-03-11 00:18:04). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:25.158] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Praise You (Full Version).mp3' (ID 75881): Изменен: 2023-03-11 00:18:04.441, Создан: 2023-03-11 00:18:03.682
-[2026-12-09 23:38:25.161] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Praise You (Remastered).mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Praise You (Remastered).mp3')...
-[2026-12-09 23:38:25.161] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Praise You (Remastered).mp3' существует и доступен для чтения (размер: 8,70 МБ (9 123 176 байт)).
-[2026-12-09 23:38:25.161] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Praise You (Remastered).mp3'
-[2026-12-09 23:38:25.161] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Praise You (Remastered).mp3' (alloc: 9125888), источник: 'D:\Music\2000\FatBoy Slim - Praise You (Remastered).mp3'
-[2026-12-09 23:38:25.217] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Praise You (Remastered).mp3'
-[2026-12-09 23:38:25.305] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Praise You (Remastered).mp3' (8,70 МБ (9 123 176 байт)) в Telegram, канал: 4432518768, аудио: 228 сек, обложка: НЕТ, теги: 'Fatboy Slim - Praise You (Remastered)'...
-[2026-12-09 23:38:25.306] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Praise You (Remastered).mp3' (9123176 байт) в Telegram...
-[2026-12-09 23:38:25.306] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:25.465] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Praise You (Remastered).mp3
-[2026-12-09 23:38:26.870] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Praise You (Remastered).mp3' (ID -5): Изменен: 2023-03-11 00:19:26.587, Создан: 2026-12-09 21:38:25.161
-[2026-12-09 23:38:27.415] [INFO ] [TelegramService] Файл 'FatBoy Slim - Praise You (Remastered).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Praise You (Remastered)_v1.mp3
-#latest')...
-[2026-12-09 23:38:28.176] [INFO ] [TelegramService] Файл 'FatBoy Slim - Praise You (Remastered).mp3' успешно сохранен в Telegram. Message ID: 8520
-[2026-12-09 23:38:28.176] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Praise You (Remastered).mp3' получено из TelegramService.
-[2026-12-09 23:38:28.176] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Praise You (Remastered).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:28.178] [INFO ] [WinFsp] Файл 'FatBoy Slim - Praise You (Remastered).mp3' успешно сохранен в Telegram (Msg ID: 8520, дата изменения: 2023-03-11 00:19:26). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:28.180] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Praise You (Remastered).mp3' (ID 75882): Изменен: 2023-03-11 00:19:26.587, Создан: 2023-03-11 00:19:25.821
-[2026-12-09 23:38:28.182] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Right Here, Right Now (Remastered).mp3')...
-[2026-12-09 23:38:28.183] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Right Here, Right Now (Remastered).mp3' существует и доступен для чтения (размер: 8,99 МБ (9 427 252 байт)).
-[2026-12-09 23:38:28.183] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Right Here, Right Now (Remastered).mp3'
-[2026-12-09 23:38:28.183] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Right Here, Right Now (Remastered).mp3' (alloc: 9428992), источник: 'D:\Music\2000\FatBoy Slim - Right Here, Right Now (Remastered).mp3'
-[2026-12-09 23:38:28.275] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Right Here, Right Now (Remastered).mp3'
-[2026-12-09 23:38:28.365] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' (8,99 МБ (9 427 252 байт)) в Telegram, канал: 4432518768, аудио: 236 сек, обложка: НЕТ, теги: 'Fatboy Slim - Right Here, Right Now (Remastered)'...
-[2026-12-09 23:38:28.365] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' (9427252 байт) в Telegram...
-[2026-12-09 23:38:28.366] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:28.552] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Right Here, Right Now (Remastered).mp3
-[2026-12-09 23:38:29.926] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' (ID -6): Изменен: 2023-03-11 00:21:40.729, Создан: 2026-12-09 21:38:28.183
-[2026-12-09 23:38:30.425] [INFO ] [TelegramService] Файл 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Right Here, Right Now (Remastered)_v1.mp3
-#latest')...
-[2026-12-09 23:38:31.231] [INFO ] [TelegramService] Файл 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' успешно сохранен в Telegram. Message ID: 8521
-[2026-12-09 23:38:31.231] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' получено из TelegramService.
-[2026-12-09 23:38:31.231] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Right Here, Right Now (Remastered).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:31.233] [INFO ] [WinFsp] Файл 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' успешно сохранен в Telegram (Msg ID: 8521, дата изменения: 2023-03-11 00:21:40). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:31.234] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Right Here, Right Now (Remastered).mp3' (ID 75883): Изменен: 2023-03-11 00:21:40.729, Создан: 2023-03-11 00:21:40.257
-[2026-12-09 23:38:31.237] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - The Rockafeller Skank (Full Version).mp3')...
-[2026-12-09 23:38:31.238] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - The Rockafeller Skank (Full Version).mp3' существует и доступен для чтения (размер: 9,05 МБ (9 494 589 байт)).
-[2026-12-09 23:38:31.238] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - The Rockafeller Skank (Full Version).mp3'
-[2026-12-09 23:38:31.238] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (alloc: 9498624), источник: 'D:\Music\2000\FatBoy Slim - The Rockafeller Skank (Full Version).mp3'
-[2026-12-09 23:38:31.335] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - The Rockafeller Skank (Full Version).mp3'
-[2026-12-09 23:38:31.400] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (9,05 МБ (9 494 589 байт)) в Telegram, канал: 4432518768, аудио: 235 сек, обложка: НЕТ, теги: 'Fatboy Slim - The Rockafeller Skank (Full Version)'...
-[2026-12-09 23:38:31.401] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (9494589 байт) в Telegram...
-[2026-12-09 23:38:31.401] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:31.605] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - The Rockafeller Skank (Full Version).mp3
-[2026-12-09 23:38:32.952] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (ID -7): Изменен: 2023-03-11 00:10:20.727, Создан: 2026-12-09 21:38:31.238
-[2026-12-09 23:38:33.199] [INFO ] [TelegramService] Файл 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - The Rockafeller Skank (Full Version)_v1.mp3
-#latest')...
-[2026-12-09 23:38:33.862] [INFO ] [TelegramService] Файл 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' успешно сохранен в Telegram. Message ID: 8522
-[2026-12-09 23:38:33.862] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' получено из TelegramService.
-[2026-12-09 23:38:33.862] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:33.864] [INFO ] [WinFsp] Файл 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' успешно сохранен в Telegram (Msg ID: 8522, дата изменения: 2023-03-11 00:10:20). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:33.866] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - The Rockafeller Skank (Full Version).mp3' (ID 75884): Изменен: 2023-03-11 00:10:20.727, Создан: 2023-03-11 00:10:17.307
-[2026-12-09 23:38:33.868] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3')...
-[2026-12-09 23:38:33.868] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' существует и доступен для чтения (размер: 8,39 МБ (8 796 160 байт)).
-[2026-12-09 23:38:33.868] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3'
-[2026-12-09 23:38:33.869] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (alloc: 8798208), источник: 'D:\Music\2000\FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3'
-[2026-12-09 23:38:33.996] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3'
-[2026-12-09 23:38:34.039] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (8,39 МБ (8 796 160 байт)) в Telegram, канал: 4432518768, аудио: 220 сек, обложка: НЕТ, теги: 'Fatboy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version]'...
-[2026-12-09 23:38:34.039] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (8796160 байт) в Telegram...
-[2026-12-09 23:38:34.039] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:34.225] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3
-[2026-12-09 23:38:35.382] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (ID -8): Изменен: 2023-03-11 00:29:42.527, Создан: 2026-12-09 21:38:33.869
-[2026-12-09 23:38:35.687] [INFO ] [TelegramService] Файл 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version]_v1.mp3
-#latest')...
-[2026-12-09 23:38:36.586] [INFO ] [TelegramService] Файл 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' успешно сохранен в Telegram. Message ID: 8523
-[2026-12-09 23:38:36.586] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' получено из TelegramService.
-[2026-12-09 23:38:36.586] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:36.587] [INFO ] [WinFsp] Файл 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' успешно сохранен в Telegram (Msg ID: 8523, дата изменения: 2023-03-11 00:29:42). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:36.588] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Weapon Of Choice (feat. Bootsy Collins) [Remastered Version].mp3' (ID 75885): Изменен: 2023-03-11 00:29:42.527, Создан: 2023-03-11 00:29:41.744
-[2026-12-09 23:38:36.591] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3')...
-[2026-12-09 23:38:36.592] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' существует и доступен для чтения (размер: 13,20 МБ (13 839 861 байт)).
-[2026-12-09 23:38:36.592] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3'
-[2026-12-09 23:38:36.592] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (alloc: 13840384), источник: 'D:\Music\2000\FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3'
-[2026-12-09 23:38:36.677] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3'
-[2026-12-09 23:38:36.734] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (13,20 МБ (13 839 861 байт)) в Telegram, канал: 4432518768, аудио: 346 сек, обложка: НЕТ, теги: 'Fatboy Slim - Weapon of Choice (feat. Bootsy Collins)'...
-[2026-12-09 23:38:36.735] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (13839861 байт) в Telegram...
-[2026-12-09 23:38:36.735] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:37.021] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3
-[2026-12-09 23:38:41.127] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (ID -9): Изменен: 2023-03-11 00:27:41.737, Создан: 2026-12-09 21:38:36.592
-[2026-12-09 23:38:41.631] [INFO ] [TelegramService] Файл 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Weapon of Choice (feat. Bootsy Collins)_v1.mp3
-#latest')...
-[2026-12-09 23:38:41.738] [INFO ] [TelegramService] Файл 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' успешно сохранен в Telegram. Message ID: 8524
-[2026-12-09 23:38:41.738] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' получено из TelegramService.
-[2026-12-09 23:38:41.739] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:41.740] [INFO ] [WinFsp] Файл 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' успешно сохранен в Telegram (Msg ID: 8524, дата изменения: 2023-03-11 00:27:41). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:41.741] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Weapon of Choice (feat. Bootsy Collins).mp3' (ID 75886): Изменен: 2023-03-11 00:27:41.737, Создан: 2023-03-11 00:27:41.388
-[2026-12-09 23:38:41.744] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim - Ya Mama.mp3' (виртуальный путь: '/Music/2000/FatBoy Slim - Ya Mama.mp3')...
-[2026-12-09 23:38:41.744] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim - Ya Mama.mp3' существует и доступен для чтения (размер: 12,90 МБ (13 531 602 байт)).
-[2026-12-09 23:38:41.744] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim - Ya Mama.mp3'
-[2026-12-09 23:38:41.744] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim - Ya Mama.mp3' (alloc: 13533184), источник: 'D:\Music\2000\FatBoy Slim - Ya Mama.mp3'
-[2026-12-09 23:38:41.816] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim - Ya Mama.mp3'
-[2026-12-09 23:38:41.855] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim - Ya Mama.mp3' (12,90 МБ (13 531 602 байт)) в Telegram, канал: 4432518768, аудио: 338 сек, обложка: НЕТ, теги: 'Fatboy Slim - Ya Mama'...
-[2026-12-09 23:38:41.856] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim - Ya Mama.mp3' (13531602 байт) в Telegram...
-[2026-12-09 23:38:41.856] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:42.110] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim - Ya Mama.mp3
-[2026-12-09 23:38:45.043] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Ya Mama.mp3' (ID -10): Изменен: 2023-03-11 00:25:07.032, Создан: 2026-12-09 21:38:41.744
-[2026-12-09 23:38:45.598] [INFO ] [TelegramService] Файл 'FatBoy Slim - Ya Mama.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim - Ya Mama_v1.mp3
-#latest')...
-[2026-12-09 23:38:45.705] [INFO ] [TelegramService] Файл 'FatBoy Slim - Ya Mama.mp3' успешно сохранен в Telegram. Message ID: 8525
-[2026-12-09 23:38:45.705] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim - Ya Mama.mp3' получено из TelegramService.
-[2026-12-09 23:38:45.705] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim - Ya Mama.mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:45.707] [INFO ] [WinFsp] Файл 'FatBoy Slim - Ya Mama.mp3' успешно сохранен в Telegram (Msg ID: 8525, дата изменения: 2023-03-11 00:25:07). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:45.708] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim - Ya Mama.mp3' (ID 75887): Изменен: 2023-03-11 00:25:07.032, Создан: 2023-03-11 00:25:05.605
-[2026-12-09 23:38:45.711] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim – Praise You.mp3' (виртуальный путь: '/Music/2000/FatBoy Slim – Praise You.mp3')...
-[2026-12-09 23:38:45.712] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim – Praise You.mp3' существует и доступен для чтения (размер: 6,22 МБ (6 523 353 байт)).
-[2026-12-09 23:38:45.712] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim – Praise You.mp3'
-[2026-12-09 23:38:45.712] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim – Praise You.mp3' (alloc: 6524928), источник: 'D:\Music\2000\FatBoy Slim – Praise You.mp3'
-[2026-12-09 23:38:45.762] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim – Praise You.mp3'
-[2026-12-09 23:38:45.812] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim – Praise You.mp3' (6,22 МБ (6 523 353 байт)) в Telegram, канал: 4432518768, аудио: 228 сек, обложка: НЕТ, теги: 'Fatboy Slim - Praise You'...
-[2026-12-09 23:38:45.812] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim – Praise You.mp3' (6523353 байт) в Telegram...
-[2026-12-09 23:38:45.812] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:46.048] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim – Praise You.mp3
-[2026-12-09 23:38:46.946] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim – Praise You.mp3' (ID -11): Изменен: 2023-03-11 00:18:33.111, Создан: 2026-12-09 21:38:45.712
-[2026-12-09 23:38:47.276] [INFO ] [TelegramService] Файл 'FatBoy Slim – Praise You.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim – Praise You_v1.mp3
-#latest')...
-[2026-12-09 23:38:48.157] [INFO ] [TelegramService] Файл 'FatBoy Slim – Praise You.mp3' успешно сохранен в Telegram. Message ID: 8526
-[2026-12-09 23:38:48.157] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim – Praise You.mp3' получено из TelegramService.
-[2026-12-09 23:38:48.159] [INFO ] [WinFsp] Файл 'FatBoy Slim – Praise You.mp3' успешно сохранен в Telegram (Msg ID: 8526, дата изменения: 2023-03-11 00:18:33). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:48.159] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim – Praise You.mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:48.161] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim – Praise You.mp3' (ID 75888): Изменен: 2023-03-11 00:18:33.111, Создан: 2023-03-11 00:18:31.779
-[2026-12-09 23:38:48.163] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'FatBoy Slim – Right Here, Right Now .mp3' (виртуальный путь: '/Music/2000/FatBoy Slim – Right Here, Right Now .mp3')...
-[2026-12-09 23:38:48.164] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\FatBoy Slim – Right Here, Right Now .mp3' существует и доступен для чтения (размер: 8,99 МБ (9 427 239 байт)).
-[2026-12-09 23:38:48.164] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\FatBoy Slim – Right Here, Right Now .mp3'
-[2026-12-09 23:38:48.164] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/FatBoy Slim – Right Here, Right Now .mp3' (alloc: 9428992), источник: 'D:\Music\2000\FatBoy Slim – Right Here, Right Now .mp3'
-[2026-12-09 23:38:48.212] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\FatBoy Slim – Right Here, Right Now .mp3'
-[2026-12-09 23:38:48.260] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'FatBoy Slim – Right Here, Right Now .mp3' (8,99 МБ (9 427 239 байт)) в Telegram, канал: 4432518768, аудио: 236 сек, обложка: НЕТ, теги: 'Fatboy Slim - Right Here, Right Now'...
-[2026-12-09 23:38:48.260] [INFO ] [TelegramService] Прямая потоковая передача файла 'FatBoy Slim – Right Here, Right Now .mp3' (9427239 байт) в Telegram...
-[2026-12-09 23:38:48.261] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:48.429] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла FatBoy Slim – Right Here, Right Now .mp3
-[2026-12-09 23:38:49.809] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim – Right Here, Right Now .mp3' (ID -12): Изменен: 2023-03-11 00:22:51.769, Создан: 2026-12-09 21:38:48.164
-[2026-12-09 23:38:50.347] [INFO ] [TelegramService] Файл 'FatBoy Slim – Right Here, Right Now .mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/FatBoy Slim – Right Here, Right Now _v1.mp3
-#latest')...
-[2026-12-09 23:38:51.365] [INFO ] [TelegramService] Файл 'FatBoy Slim – Right Here, Right Now .mp3' успешно сохранен в Telegram. Message ID: 8527
-[2026-12-09 23:38:51.365] [INFO ] [TrayContext] Событие OnUploadCompleted для 'FatBoy Slim – Right Here, Right Now .mp3' получено из TelegramService.
-[2026-12-09 23:38:51.365] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'FatBoy Slim – Right Here, Right Now .mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:51.369] [INFO ] [WinFsp] Файл 'FatBoy Slim – Right Here, Right Now .mp3' успешно сохранен в Telegram (Msg ID: 8527, дата изменения: 2023-03-11 00:22:51). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:51.371] [INFO ] [WinFsp] Обновлены системные даты для 'FatBoy Slim – Right Here, Right Now .mp3' (ID 75889): Изменен: 2023-03-11 00:22:51.769, Создан: 2023-03-11 00:22:50.541
-[2026-12-09 23:38:51.374] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (виртуальный путь: '/Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3')...
-[2026-12-09 23:38:51.374] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' существует и доступен для чтения (размер: 8,09 МБ (8 487 366 байт)).
-[2026-12-09 23:38:51.374] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3'
-[2026-12-09 23:38:51.374] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (alloc: 8491008), источник: 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3'
-[2026-12-09 23:38:51.453] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3'
-[2026-12-09 23:38:51.515] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (8,09 МБ (8 487 366 байт)) в Telegram, канал: 4432518768, аудио: 212 сек, обложка: НЕТ, теги: 'Flip 'n' Fill feat. Kelly Lorenna - True Love Never Dies (Kenny Hayes Remix)'...
-[2026-12-09 23:38:51.515] [INFO ] [TelegramService] Прямая потоковая передача файла 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (8487366 байт) в Telegram...
-[2026-12-09 23:38:51.515] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:51.706] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3
-[2026-12-09 23:38:53.305] [INFO ] [WinFsp] Обновлены системные даты для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (ID -13): Изменен: 2022-09-20 14:43:10.014, Создан: 2026-12-09 21:38:51.374
-[2026-12-09 23:38:53.877] [INFO ] [TelegramService] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1)_v1.mp3
-#latest')...
-[2026-12-09 23:38:54.885] [INFO ] [TelegramService] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' успешно сохранен в Telegram. Message ID: 8528
-[2026-12-09 23:38:54.885] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' получено из TelegramService.
-[2026-12-09 23:38:54.885] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:54.886] [INFO ] [WinFsp] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' успешно сохранен в Telegram (Msg ID: 8528, дата изменения: 2022-09-20 14:43:10). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:54.888] [INFO ] [WinFsp] Обновлены системные даты для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net) (1).mp3' (ID 75890): Изменен: 2022-09-20 14:43:10.014, Создан: 2022-09-20 14:43:03.499
-[2026-12-09 23:38:54.890] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (виртуальный путь: '/Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3')...
-[2026-12-09 23:38:54.890] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' существует и доступен для чтения (размер: 8,06 МБ (8 453 516 байт)).
-[2026-12-09 23:38:54.891] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3'
-[2026-12-09 23:38:54.891] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (alloc: 8454144), источник: 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3'
-[2026-12-09 23:38:54.976] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3'
-[2026-12-09 23:38:55.032] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (8,06 МБ (8 453 516 байт)) в Telegram, канал: 4432518768, аудио: 209 сек, обложка: НЕТ, теги: 'Flip & Fill Feat. Kelly Llorenna - True Love Never Dies'...
-[2026-12-09 23:38:55.032] [INFO ] [TelegramService] Прямая потоковая передача файла 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (8453516 байт) в Telegram...
-[2026-12-09 23:38:55.032] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:55.266] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3
-[2026-12-09 23:38:56.983] [INFO ] [WinFsp] Обновлены системные даты для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (ID -14): Изменен: 2022-09-20 14:37:30.673, Создан: 2026-12-09 21:38:54.891
-[2026-12-09 23:38:57.363] [INFO ] [TelegramService] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net)_v1.mp3
-#latest')...
-[2026-12-09 23:38:58.227] [INFO ] [TelegramService] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' успешно сохранен в Telegram. Message ID: 8529
-[2026-12-09 23:38:58.227] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' получено из TelegramService.
-[2026-12-09 23:38:58.227] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3'. Запуск _completionTimer...
-[2026-12-09 23:38:58.228] [INFO ] [WinFsp] Файл 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' успешно сохранен в Telegram (Msg ID: 8529, дата изменения: 2022-09-20 14:37:30). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:38:58.229] [INFO ] [WinFsp] Обновлены системные даты для 'Flip - Fill feat. Kelly Llorenna - True Love Never Dies (dizer.net).mp3' (ID 75891): Изменен: 2022-09-20 14:37:30.673, Создан: 2022-09-20 14:37:30.344
-[2026-12-09 23:38:58.232] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Freemasons - If (1).mp3' (виртуальный путь: '/Music/2000/Freemasons - If (1).mp3')...
-[2026-12-09 23:38:58.232] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Freemasons - If (1).mp3' существует и доступен для чтения (размер: 8,80 МБ (9 228 582 байт)).
-[2026-12-09 23:38:58.232] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Freemasons - If (1).mp3'
-[2026-12-09 23:38:58.232] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Freemasons - If (1).mp3' (alloc: 9232384), источник: 'D:\Music\2000\Freemasons - If (1).mp3'
-[2026-12-09 23:38:58.306] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Freemasons - If (1).mp3'
-[2026-12-09 23:38:58.350] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Freemasons - If (1).mp3' (8,80 МБ (9 228 582 байт)) в Telegram, канал: 4432518768, аудио: 231 сек, обложка: НЕТ, теги: 'Freemasons - If (1)'...
-[2026-12-09 23:38:58.350] [INFO ] [TelegramService] Прямая потоковая передача файла 'Freemasons - If (1).mp3' (9228582 байт) в Telegram...
-[2026-12-09 23:38:58.351] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:38:58.533] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Freemasons - If (1).mp3
-[2026-12-09 23:39:00.060] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons - If (1).mp3' (ID -15): Изменен: 2023-03-29 23:09:58.069, Создан: 2026-12-09 21:38:58.232
-[2026-12-09 23:39:01.280] [INFO ] [TelegramService] Файл 'Freemasons - If (1).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Freemasons - If (1)_v1.mp3
-#latest')...
-[2026-12-09 23:39:02.045] [INFO ] [TelegramService] Файл 'Freemasons - If (1).mp3' успешно сохранен в Telegram. Message ID: 8530
-[2026-12-09 23:39:02.045] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Freemasons - If (1).mp3' получено из TelegramService.
-[2026-12-09 23:39:02.045] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Freemasons - If (1).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:02.046] [INFO ] [WinFsp] Файл 'Freemasons - If (1).mp3' успешно сохранен в Telegram (Msg ID: 8530, дата изменения: 2023-03-29 23:09:58). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:02.048] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons - If (1).mp3' (ID 75892): Изменен: 2023-03-29 23:09:58.069, Создан: 2023-03-29 23:07:34.716
-[2026-12-09 23:39:02.050] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Freemasons - If.mp3' (виртуальный путь: '/Music/2000/Freemasons - If.mp3')...
-[2026-12-09 23:39:02.051] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Freemasons - If.mp3' существует и доступен для чтения (размер: 9,86 МБ (10 335 129 байт)).
-[2026-12-09 23:39:02.051] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Freemasons - If.mp3'
-[2026-12-09 23:39:02.051] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Freemasons - If.mp3' (alloc: 10338304), источник: 'D:\Music\2000\Freemasons - If.mp3'
-[2026-12-09 23:39:02.104] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Freemasons - If.mp3'
-[2026-12-09 23:39:02.142] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Freemasons - If.mp3' (9,86 МБ (10 335 129 байт)) в Telegram, канал: 4432518768, аудио: 258 сек, обложка: НЕТ, теги: 'Freemasons - If'...
-[2026-12-09 23:39:02.143] [INFO ] [TelegramService] Прямая потоковая передача файла 'Freemasons - If.mp3' (10335129 байт) в Telegram...
-[2026-12-09 23:39:02.143] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:02.431] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Freemasons - If.mp3
-[2026-12-09 23:39:04.834] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons - If.mp3' (ID -16): Изменен: 2023-03-29 23:09:51.461, Создан: 2026-12-09 21:39:02.051
-[2026-12-09 23:39:05.468] [INFO ] [TelegramService] Файл 'Freemasons - If.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Freemasons - If_v1.mp3
-#latest')...
-[2026-12-09 23:39:06.461] [INFO ] [TelegramService] Файл 'Freemasons - If.mp3' успешно сохранен в Telegram. Message ID: 8531
-[2026-12-09 23:39:06.461] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Freemasons - If.mp3' получено из TelegramService.
-[2026-12-09 23:39:06.461] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Freemasons - If.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:06.462] [INFO ] [WinFsp] Файл 'Freemasons - If.mp3' успешно сохранен в Telegram (Msg ID: 8531, дата изменения: 2023-03-29 23:09:51). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:06.464] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons - If.mp3' (ID 75893): Изменен: 2023-03-29 23:09:51.461, Создан: 2023-03-29 23:07:33.358
-[2026-12-09 23:39:06.466] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Freemasons feat. Hazel Fernandes - If.mp3' (виртуальный путь: '/Music/2000/Freemasons feat. Hazel Fernandes - If.mp3')...
-[2026-12-09 23:39:06.466] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Freemasons feat. Hazel Fernandes - If.mp3' существует и доступен для чтения (размер: 14,24 МБ (14 936 860 байт)).
-[2026-12-09 23:39:06.467] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Freemasons feat. Hazel Fernandes - If.mp3'
-[2026-12-09 23:39:06.467] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Freemasons feat. Hazel Fernandes - If.mp3' (alloc: 14938112), источник: 'D:\Music\2000\Freemasons feat. Hazel Fernandes - If.mp3'
-[2026-12-09 23:39:06.565] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Freemasons feat. Hazel Fernandes - If.mp3'
-[2026-12-09 23:39:06.614] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Freemasons feat. Hazel Fernandes - If.mp3' (14,24 МБ (14 936 860 байт)) в Telegram, канал: 4432518768, аудио: 373 сек, обложка: НЕТ, теги: 'Freemasons feat. Hazel Fernandes - If'...
-[2026-12-09 23:39:06.614] [INFO ] [TelegramService] Прямая потоковая передача файла 'Freemasons feat. Hazel Fernandes - If.mp3' (14936860 байт) в Telegram...
-[2026-12-09 23:39:06.615] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:06.831] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Freemasons feat. Hazel Fernandes - If.mp3
-[2026-12-09 23:39:09.555] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons feat. Hazel Fernandes - If.mp3' (ID -17): Изменен: 2023-03-29 23:10:16.610, Создан: 2026-12-09 21:39:06.467
-[2026-12-09 23:39:09.913] [INFO ] [TelegramService] Файл 'Freemasons feat. Hazel Fernandes - If.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Freemasons feat. Hazel Fernandes - If_v1.mp3
-#latest')...
-[2026-12-09 23:39:10.018] [INFO ] [TelegramService] Файл 'Freemasons feat. Hazel Fernandes - If.mp3' успешно сохранен в Telegram. Message ID: 8532
-[2026-12-09 23:39:10.018] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Freemasons feat. Hazel Fernandes - If.mp3' получено из TelegramService.
-[2026-12-09 23:39:10.018] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Freemasons feat. Hazel Fernandes - If.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:10.019] [INFO ] [WinFsp] Файл 'Freemasons feat. Hazel Fernandes - If.mp3' успешно сохранен в Telegram (Msg ID: 8532, дата изменения: 2023-03-29 23:10:16). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:10.022] [INFO ] [WinFsp] Обновлены системные даты для 'Freemasons feat. Hazel Fernandes - If.mp3' (ID 75894): Изменен: 2023-03-29 23:10:16.610, Создан: 2023-03-29 23:07:54.215
-[2026-12-09 23:39:10.024] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' (виртуальный путь: '/Music/2000/Global Deejays - Hardcore Vibes (Radio Edit).mp3')...
-[2026-12-09 23:39:10.025] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Global Deejays - Hardcore Vibes (Radio Edit).mp3' существует и доступен для чтения (размер: 7,02 МБ (7 360 512 байт)).
-[2026-12-09 23:39:10.025] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Global Deejays - Hardcore Vibes (Radio Edit).mp3'
-[2026-12-09 23:39:10.025] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Global Deejays - Hardcore Vibes (Radio Edit).mp3' (alloc: 7360512), источник: 'D:\Music\2000\Global Deejays - Hardcore Vibes (Radio Edit).mp3'
-[2026-12-09 23:39:10.084] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Global Deejays - Hardcore Vibes (Radio Edit).mp3'
-[2026-12-09 23:39:10.142] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' (7,02 МБ (7 360 512 байт)) в Telegram, канал: 4432518768, аудио: 180 сек, обложка: ДА, теги: 'Global Deejays - Hardcore Vibes (Radio Edit)'...
-[2026-12-09 23:39:10.143] [INFO ] [TelegramService] Прямая потоковая передача файла 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' (7360512 байт) в Telegram...
-[2026-12-09 23:39:10.143] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:10.313] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Global Deejays - Hardcore Vibes (Radio Edit).mp3
-[2026-12-09 23:39:11.220] [INFO ] [WinFsp] Обновлены системные даты для 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' (ID -18): Изменен: 2022-09-16 21:20:17.380, Создан: 2026-12-09 21:39:10.025
-[2026-12-09 23:39:11.412] [INFO ] [TelegramService] Файл 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Global Deejays - Hardcore Vibes (Radio Edit)_v1.mp3
-#latest')...
-[2026-12-09 23:39:11.412] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:12.120] [INFO ] [TelegramService] Файл 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' успешно сохранен в Telegram. Message ID: 8533
-[2026-12-09 23:39:12.120] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' получено из TelegramService.
-[2026-12-09 23:39:12.120] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Global Deejays - Hardcore Vibes (Radio Edit).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:12.122] [INFO ] [WinFsp] Файл 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' успешно сохранен в Telegram (Msg ID: 8533, дата изменения: 2022-09-16 21:20:17). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:12.123] [INFO ] [WinFsp] Обновлены системные даты для 'Global Deejays - Hardcore Vibes (Radio Edit).mp3' (ID 75895): Изменен: 2022-09-16 21:20:17.380, Создан: 2022-09-16 21:20:17.283
-[2026-12-09 23:39:12.126] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (виртуальный путь: '/Music/2000/Gunther Feat. Samantha Fox - Touch Me (Extended).mp3')...
-[2026-12-09 23:39:12.126] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' существует и доступен для чтения (размер: 10,38 МБ (10 885 269 байт)).
-[2026-12-09 23:39:12.126] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Gunther Feat. Samantha Fox - Touch Me (Extended).mp3'
-[2026-12-09 23:39:12.126] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (alloc: 10887168), источник: 'D:\Music\2000\Gunther Feat. Samantha Fox - Touch Me (Extended).mp3'
-[2026-12-09 23:39:12.176] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Gunther Feat. Samantha Fox - Touch Me (Extended).mp3'
-[2026-12-09 23:39:12.247] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (10,38 МБ (10 885 269 байт)) в Telegram, канал: 4432518768, аудио: 271 сек, обложка: НЕТ, теги: 'Gunther feat. Samantha Fox - Touch Me (Extended)'...
-[2026-12-09 23:39:12.248] [INFO ] [TelegramService] Прямая потоковая передача файла 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (10885269 байт) в Telegram...
-[2026-12-09 23:39:12.248] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:12.457] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Gunther Feat. Samantha Fox - Touch Me (Extended).mp3
-[2026-12-09 23:39:14.620] [INFO ] [WinFsp] Обновлены системные даты для 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (ID -19): Изменен: 2023-03-29 20:59:48.934, Создан: 2026-12-09 21:39:12.126
-[2026-12-09 23:39:15.047] [INFO ] [TelegramService] Файл 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Gunther Feat. Samantha Fox - Touch Me (Extended)_v1.mp3
-#latest')...
-[2026-12-09 23:39:15.144] [INFO ] [TelegramService] Файл 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' успешно сохранен в Telegram. Message ID: 8534
-[2026-12-09 23:39:15.144] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' получено из TelegramService.
-[2026-12-09 23:39:15.144] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:15.145] [INFO ] [WinFsp] Файл 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' успешно сохранен в Telegram (Msg ID: 8534, дата изменения: 2023-03-29 20:59:48). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:15.147] [INFO ] [WinFsp] Обновлены системные даты для 'Gunther Feat. Samantha Fox - Touch Me (Extended).mp3' (ID 75896): Изменен: 2023-03-29 20:59:48.934, Создан: 2023-03-29 20:59:48.457
-[2026-12-09 23:39:15.149] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (виртуальный путь: '/Music/2000/Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3')...
-[2026-12-09 23:39:15.150] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' существует и доступен для чтения (размер: 9,37 МБ (9 828 957 байт)).
-[2026-12-09 23:39:15.150] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3'
-[2026-12-09 23:39:15.150] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (alloc: 9830400), источник: 'D:\Music\2000\Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3'
-[2026-12-09 23:39:15.209] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3'
-[2026-12-09 23:39:15.240] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (9,37 МБ (9 828 957 байт)) в Telegram, канал: 4432518768, аудио: 245 сек, обложка: ДА, теги: 'Gunther & the Sunshine Girls - Ding Dong Song'...
-[2026-12-09 23:39:15.241] [INFO ] [TelegramService] Прямая потоковая передача файла 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (9828957 байт) в Telegram...
-[2026-12-09 23:39:15.241] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:15.433] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3
-[2026-12-09 23:39:17.405] [INFO ] [WinFsp] Обновлены системные даты для 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (ID -20): Изменен: 2023-03-25 22:18:46.042, Создан: 2026-12-09 21:39:15.150
-[2026-12-09 23:39:18.184] [INFO ] [TelegramService] Файл 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com)_v1.mp3
-#latest')...
-[2026-12-09 23:39:18.185] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:19.263] [INFO ] [TelegramService] Файл 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' успешно сохранен в Telegram. Message ID: 8535
-[2026-12-09 23:39:19.263] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' получено из TelegramService.
-[2026-12-09 23:39:19.263] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:19.265] [INFO ] [WinFsp] Файл 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' успешно сохранен в Telegram (Msg ID: 8535, дата изменения: 2023-03-25 22:18:46). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:19.267] [INFO ] [WinFsp] Обновлены системные даты для 'Gunther_the_Sunshine_Girls_-_Ding_Dong_Song_(musmore.com).mp3' (ID 75897): Изменен: 2023-03-25 22:18:46.042, Создан: 2023-03-25 22:18:45.485
-[2026-12-09 23:39:19.271] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Ian Van Dahl - Try.mp3' (виртуальный путь: '/Music/2000/Ian Van Dahl - Try.mp3')...
-[2026-12-09 23:39:19.271] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Ian Van Dahl - Try.mp3' существует и доступен для чтения (размер: 6,73 МБ (7 059 375 байт)).
-[2026-12-09 23:39:19.271] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Ian Van Dahl - Try.mp3'
-[2026-12-09 23:39:19.272] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Ian Van Dahl - Try.mp3' (alloc: 7061504), источник: 'D:\Music\2000\Ian Van Dahl - Try.mp3'
-[2026-12-09 23:39:19.331] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Ian Van Dahl - Try.mp3'
-[2026-12-09 23:39:19.362] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Ian Van Dahl - Try.mp3' (6,73 МБ (7 059 375 байт)) в Telegram, канал: 4432518768, аудио: 220 сек, обложка: НЕТ, теги: 'Ian Van Dahl - Try'...
-[2026-12-09 23:39:19.363] [INFO ] [TelegramService] Прямая потоковая передача файла 'Ian Van Dahl - Try.mp3' (7059375 байт) в Telegram...
-[2026-12-09 23:39:19.363] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:19.601] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Ian Van Dahl - Try.mp3
-[2026-12-09 23:39:20.996] [INFO ] [WinFsp] Обновлены системные даты для 'Ian Van Dahl - Try.mp3' (ID -21): Изменен: 2022-10-10 12:25:36.299, Создан: 2026-12-09 21:39:19.272
-[2026-12-09 23:39:21.451] [INFO ] [TelegramService] Файл 'Ian Van Dahl - Try.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Ian Van Dahl - Try_v1.mp3
-#latest')...
-[2026-12-09 23:39:22.311] [INFO ] [TelegramService] Файл 'Ian Van Dahl - Try.mp3' успешно сохранен в Telegram. Message ID: 8536
-[2026-12-09 23:39:22.311] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Ian Van Dahl - Try.mp3' получено из TelegramService.
-[2026-12-09 23:39:22.311] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Ian Van Dahl - Try.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:22.313] [INFO ] [WinFsp] Файл 'Ian Van Dahl - Try.mp3' успешно сохранен в Telegram (Msg ID: 8536, дата изменения: 2022-10-10 12:25:36). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:22.316] [INFO ] [WinFsp] Обновлены системные даты для 'Ian Van Dahl - Try.mp3' (ID 75898): Изменен: 2022-10-10 12:25:36.299, Создан: 2022-10-10 12:25:36.190
-[2026-12-09 23:39:22.319] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (виртуальный путь: '/Music/2000/Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3')...
-[2026-12-09 23:39:22.319] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' существует и доступен для чтения (размер: 8,51 МБ (8 919 040 байт)).
-[2026-12-09 23:39:22.319] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3'
-[2026-12-09 23:39:22.320] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (alloc: 8921088), источник: 'D:\Music\2000\Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3'
-[2026-12-09 23:39:22.419] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3'
-[2026-12-09 23:39:22.518] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (8,51 МБ (8 919 040 байт)) в Telegram, канал: 4432518768, аудио: 223 сек, обложка: НЕТ, теги: 'Ian van Dahl feat. Marsha - Castles In The Sky'...
-[2026-12-09 23:39:22.519] [INFO ] [TelegramService] Прямая потоковая передача файла 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (8919040 байт) в Telegram...
-[2026-12-09 23:39:22.519] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:22.747] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3
-[2026-12-09 23:39:24.178] [INFO ] [WinFsp] Обновлены системные даты для 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (ID -22): Изменен: 2021-03-03 00:19:57.088, Создан: 2026-12-09 21:39:22.320
-[2026-12-09 23:39:24.616] [INFO ] [TelegramService] Файл 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Ian van Dahl feat. Marsha - Castles In The Sky(2002)_v1.mp3
-#latest')...
-[2026-12-09 23:39:25.417] [INFO ] [TelegramService] Файл 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' успешно сохранен в Telegram. Message ID: 8537
-[2026-12-09 23:39:25.417] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' получено из TelegramService.
-[2026-12-09 23:39:25.417] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:25.418] [INFO ] [WinFsp] Файл 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' успешно сохранен в Telegram (Msg ID: 8537, дата изменения: 2021-03-03 00:19:57). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:25.419] [INFO ] [WinFsp] Обновлены системные даты для 'Ian van Dahl feat. Marsha - Castles In The Sky(2002).mp3' (ID 75899): Изменен: 2021-03-03 00:19:57.088, Создан: 2021-03-03 00:19:56.885
-[2026-12-09 23:39:25.422] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Jennifer Lopez-If You Had My Love.mp3' (виртуальный путь: '/Music/2000/Jennifer Lopez-If You Had My Love.mp3')...
-[2026-12-09 23:39:25.422] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Jennifer Lopez-If You Had My Love.mp3' существует и доступен для чтения (размер: 10,02 МБ (10 510 666 байт)).
-[2026-12-09 23:39:25.422] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Jennifer Lopez-If You Had My Love.mp3'
-[2026-12-09 23:39:25.422] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Jennifer Lopez-If You Had My Love.mp3' (alloc: 10514432), источник: 'D:\Music\2000\Jennifer Lopez-If You Had My Love.mp3'
-[2026-12-09 23:39:25.487] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Jennifer Lopez-If You Had My Love.mp3'
-[2026-12-09 23:39:25.540] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Jennifer Lopez-If You Had My Love.mp3' (10,02 МБ (10 510 666 байт)) в Telegram, канал: 4432518768, аудио: 262 сек, обложка: НЕТ, теги: 'Jennifer Lopez-If You Had My Love'...
-[2026-12-09 23:39:25.540] [INFO ] [TelegramService] Прямая потоковая передача файла 'Jennifer Lopez-If You Had My Love.mp3' (10510666 байт) в Telegram...
-[2026-12-09 23:39:25.541] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:25.716] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Jennifer Lopez-If You Had My Love.mp3
-[2026-12-09 23:39:27.578] [INFO ] [WinFsp] Обновлены системные даты для 'Jennifer Lopez-If You Had My Love.mp3' (ID -23): Изменен: 2022-05-17 14:28:52.596, Создан: 2026-12-09 21:39:25.422
-[2026-12-09 23:39:28.042] [INFO ] [TelegramService] Файл 'Jennifer Lopez-If You Had My Love.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Jennifer Lopez-If You Had My Love_v1.mp3
-#latest')...
-[2026-12-09 23:39:28.147] [INFO ] [TelegramService] Файл 'Jennifer Lopez-If You Had My Love.mp3' успешно сохранен в Telegram. Message ID: 8538
-[2026-12-09 23:39:28.147] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Jennifer Lopez-If You Had My Love.mp3' получено из TelegramService.
-[2026-12-09 23:39:28.147] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Jennifer Lopez-If You Had My Love.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:28.149] [INFO ] [WinFsp] Файл 'Jennifer Lopez-If You Had My Love.mp3' успешно сохранен в Telegram (Msg ID: 8538, дата изменения: 2022-05-17 14:28:52). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:28.150] [INFO ] [WinFsp] Обновлены системные даты для 'Jennifer Lopez-If You Had My Love.mp3' (ID 75900): Изменен: 2022-05-17 14:28:52.596, Создан: 2022-05-17 14:28:45.887
-[2026-12-09 23:39:28.153] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'jessica-simpson-a-public-affair.mp3' (виртуальный путь: '/Music/2000/jessica-simpson-a-public-affair.mp3')...
-[2026-12-09 23:39:28.153] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\jessica-simpson-a-public-affair.mp3' существует и доступен для чтения (размер: 7,69 МБ (8 060 387 байт)).
-[2026-12-09 23:39:28.153] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\jessica-simpson-a-public-affair.mp3'
-[2026-12-09 23:39:28.154] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/jessica-simpson-a-public-affair.mp3' (alloc: 8060928), источник: 'D:\Music\2000\jessica-simpson-a-public-affair.mp3'
-[2026-12-09 23:39:28.184] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\jessica-simpson-a-public-affair.mp3'
-[2026-12-09 23:39:28.223] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'jessica-simpson-a-public-affair.mp3' (7,69 МБ (8 060 387 байт)) в Telegram, канал: 4432518768, аудио: 202 сек, обложка: НЕТ, теги: 'jessica-simpson-a-public-affair'...
-[2026-12-09 23:39:28.223] [INFO ] [TelegramService] Прямая потоковая передача файла 'jessica-simpson-a-public-affair.mp3' (8060387 байт) в Telegram...
-[2026-12-09 23:39:28.224] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:28.448] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла jessica-simpson-a-public-affair.mp3
-[2026-12-09 23:39:30.013] [INFO ] [WinFsp] Обновлены системные даты для 'jessica-simpson-a-public-affair.mp3' (ID -24): Изменен: 2023-03-25 23:09:45.429, Создан: 2026-12-09 21:39:28.154
-[2026-12-09 23:39:30.439] [INFO ] [TelegramService] Файл 'jessica-simpson-a-public-affair.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/jessica-simpson-a-public-affair_v1.mp3
-#latest')...
-[2026-12-09 23:39:31.371] [INFO ] [TelegramService] Файл 'jessica-simpson-a-public-affair.mp3' успешно сохранен в Telegram. Message ID: 8539
-[2026-12-09 23:39:31.371] [INFO ] [TrayContext] Событие OnUploadCompleted для 'jessica-simpson-a-public-affair.mp3' получено из TelegramService.
-[2026-12-09 23:39:31.371] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'jessica-simpson-a-public-affair.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:31.372] [INFO ] [WinFsp] Файл 'jessica-simpson-a-public-affair.mp3' успешно сохранен в Telegram (Msg ID: 8539, дата изменения: 2023-03-25 23:09:45). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:31.373] [INFO ] [WinFsp] Обновлены системные даты для 'jessica-simpson-a-public-affair.mp3' (ID 75901): Изменен: 2023-03-25 23:09:45.429, Создан: 2023-03-25 23:09:44.981
-[2026-12-09 23:39:31.376] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (виртуальный путь: '/Music/2000/Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3')...
-[2026-12-09 23:39:31.376] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' существует и доступен для чтения (размер: 5,65 МБ (5 922 782 байт)).
-[2026-12-09 23:39:31.376] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3'
-[2026-12-09 23:39:31.377] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (alloc: 5922816), источник: 'D:\Music\2000\Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3'
-[2026-12-09 23:39:31.433] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3'
-[2026-12-09 23:39:31.458] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (5,65 МБ (5 922 782 байт)) в Telegram, канал: 4432518768, аудио: 247 сек, обложка: НЕТ, теги: 'Benassi Bros feat.Jo Davidson - Shampoo Boy (Gamma Radio mix)'...
-[2026-12-09 23:39:31.458] [INFO ] [TelegramService] Прямая потоковая передача файла 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (5922782 байт) в Telegram...
-[2026-12-09 23:39:31.459] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:31.633] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3
-[2026-12-09 23:39:32.476] [INFO ] [WinFsp] Обновлены системные даты для 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (ID -25): Изменен: 2024-08-17 01:29:19.873, Создан: 2026-12-09 21:39:31.377
-[2026-12-09 23:39:32.793] [INFO ] [TelegramService] Файл 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Jo Davidson - Shampoo Boy (Gamma Radio Mix)_v1.mp3
-#latest')...
-[2026-12-09 23:39:33.768] [INFO ] [TelegramService] Файл 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' успешно сохранен в Telegram. Message ID: 8540
-[2026-12-09 23:39:33.769] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' получено из TelegramService.
-[2026-12-09 23:39:33.769] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:33.770] [INFO ] [WinFsp] Файл 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' успешно сохранен в Telegram (Msg ID: 8540, дата изменения: 2024-08-17 01:29:19). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:33.771] [INFO ] [WinFsp] Обновлены системные даты для 'Jo Davidson - Shampoo Boy (Gamma Radio Mix).mp3' (ID 75902): Изменен: 2024-08-17 01:29:19.873, Создан: 2023-09-25 11:19:00.925
-[2026-12-09 23:39:33.774] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (виртуальный путь: '/Music/2000/Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3')...
-[2026-12-09 23:39:33.774] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' существует и доступен для чтения (размер: 8,81 МБ (9 236 942 байт)).
-[2026-12-09 23:39:33.774] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3'
-[2026-12-09 23:39:33.774] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (alloc: 9240576), источник: 'D:\Music\2000\Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3'
-[2026-12-09 23:39:33.812] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3'
-[2026-12-09 23:39:33.879] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (8,81 МБ (9 236 942 байт)) в Telegram, канал: 4432518768, аудио: 231 сек, обложка: НЕТ, теги: 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around)'...
-[2026-12-09 23:39:33.880] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (9236942 байт) в Telegram...
-[2026-12-09 23:39:33.880] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:34.071] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3
-[2026-12-09 23:39:35.266] [INFO ] [WinFsp] Обновлены системные даты для 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (ID -26): Изменен: 2022-07-30 12:25:08.476, Создан: 2026-12-09 21:39:33.774
-[2026-12-09 23:39:35.642] [INFO ] [TelegramService] Файл 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around)_v1.mp3
-#latest')...
-[2026-12-09 23:39:36.731] [INFO ] [TelegramService] Файл 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' успешно сохранен в Telegram. Message ID: 8541
-[2026-12-09 23:39:36.731] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' получено из TelegramService.
-[2026-12-09 23:39:36.731] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:36.733] [INFO ] [WinFsp] Файл 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' успешно сохранен в Telegram (Msg ID: 8541, дата изменения: 2022-07-30 12:25:08). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:36.734] [INFO ] [WinFsp] Обновлены системные даты для 'Kareen Antonn, Bonnie Tyler - Si demain.(Turn Around).mp3' (ID 75903): Изменен: 2022-07-30 12:25:08.476, Создан: 2022-07-30 12:24:52.270
-[2026-12-09 23:39:36.737] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kate Ryan - Only If I.mp3' (виртуальный путь: '/Music/2000/Kate Ryan - Only If I.mp3')...
-[2026-12-09 23:39:36.738] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kate Ryan - Only If I.mp3' существует и доступен для чтения (размер: 8,88 МБ (9 316 587 байт)).
-[2026-12-09 23:39:36.738] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kate Ryan - Only If I.mp3'
-[2026-12-09 23:39:36.738] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kate Ryan - Only If I.mp3' (alloc: 9318400), источник: 'D:\Music\2000\Kate Ryan - Only If I.mp3'
-[2026-12-09 23:39:36.844] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kate Ryan - Only If I.mp3'
-[2026-12-09 23:39:36.919] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kate Ryan - Only If I.mp3' (8,88 МБ (9 316 587 байт)) в Telegram, канал: 4432518768, аудио: 233 сек, обложка: НЕТ, теги: 'Kate Ryan - Only If I'...
-[2026-12-09 23:39:36.920] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kate Ryan - Only If I.mp3' (9316587 байт) в Telegram...
-[2026-12-09 23:39:36.920] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:37.109] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kate Ryan - Only If I.mp3
-[2026-12-09 23:39:38.171] [INFO ] [WinFsp] Обновлены системные даты для 'Kate Ryan - Only If I.mp3' (ID -27): Изменен: 2021-03-08 21:29:13.670, Создан: 2026-12-09 21:39:36.738
-[2026-12-09 23:39:38.612] [INFO ] [TelegramService] Файл 'Kate Ryan - Only If I.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kate Ryan - Only If I_v1.mp3
-#latest')...
-[2026-12-09 23:39:39.299] [INFO ] [TelegramService] Файл 'Kate Ryan - Only If I.mp3' успешно сохранен в Telegram. Message ID: 8542
-[2026-12-09 23:39:39.299] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kate Ryan - Only If I.mp3' получено из TelegramService.
-[2026-12-09 23:39:39.299] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kate Ryan - Only If I.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:39.300] [INFO ] [WinFsp] Файл 'Kate Ryan - Only If I.mp3' успешно сохранен в Telegram (Msg ID: 8542, дата изменения: 2021-03-08 21:29:13). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:39.302] [INFO ] [WinFsp] Обновлены системные даты для 'Kate Ryan - Only If I.mp3' (ID 75904): Изменен: 2021-03-08 21:29:13.670, Создан: 2021-03-08 21:29:07.862
-[2026-12-09 23:39:39.305] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kate Ryan - Scream For More.mp3' (виртуальный путь: '/Music/2000/Kate Ryan - Scream For More.mp3')...
-[2026-12-09 23:39:39.305] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kate Ryan - Scream For More.mp3' существует и доступен для чтения (размер: 8,65 МБ (9 073 088 байт)).
-[2026-12-09 23:39:39.305] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kate Ryan - Scream For More.mp3'
-[2026-12-09 23:39:39.305] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kate Ryan - Scream For More.mp3' (alloc: 9076736), источник: 'D:\Music\2000\Kate Ryan - Scream For More.mp3'
-[2026-12-09 23:39:39.354] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kate Ryan - Scream For More.mp3'
-[2026-12-09 23:39:39.390] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kate Ryan - Scream For More.mp3' (8,65 МБ (9 073 088 байт)) в Telegram, канал: 4432518768, аудио: 227 сек, обложка: НЕТ, теги: 'Kate Ryan - Scream For More'...
-[2026-12-09 23:39:39.391] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kate Ryan - Scream For More.mp3' (9073088 байт) в Telegram...
-[2026-12-09 23:39:39.391] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:39.563] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kate Ryan - Scream For More.mp3
-[2026-12-09 23:39:40.649] [INFO ] [WinFsp] Обновлены системные даты для 'Kate Ryan - Scream For More.mp3' (ID -28): Изменен: 2021-03-08 19:48:58.718, Создан: 2026-12-09 21:39:39.305
-[2026-12-09 23:39:41.007] [INFO ] [TelegramService] Файл 'Kate Ryan - Scream For More.mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kate Ryan - Scream For More_v1.mp3
-#latest')...
-[2026-12-09 23:39:42.075] [INFO ] [TelegramService] Файл 'Kate Ryan - Scream For More.mp3' успешно сохранен в Telegram. Message ID: 8543
-[2026-12-09 23:39:42.075] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kate Ryan - Scream For More.mp3' получено из TelegramService.
-[2026-12-09 23:39:42.075] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kate Ryan - Scream For More.mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:42.077] [INFO ] [WinFsp] Файл 'Kate Ryan - Scream For More.mp3' успешно сохранен в Telegram (Msg ID: 8543, дата изменения: 2021-03-08 19:48:58). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:42.079] [INFO ] [WinFsp] Обновлены системные даты для 'Kate Ryan - Scream For More.mp3' (ID 75905): Изменен: 2021-03-08 19:48:58.718, Создан: 2021-03-08 19:46:52.536
-[2026-12-09 23:39:42.094] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kelly Llorenna - Dress You Up (dizer.net).mp3' (виртуальный путь: '/Music/2000/Kelly Llorenna - Dress You Up (dizer.net).mp3')...
-[2026-12-09 23:39:42.094] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kelly Llorenna - Dress You Up (dizer.net).mp3' существует и доступен для чтения (размер: 4,00 МБ (4 194 682 байт)).
-[2026-12-09 23:39:42.094] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kelly Llorenna - Dress You Up (dizer.net).mp3'
-[2026-12-09 23:39:42.095] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kelly Llorenna - Dress You Up (dizer.net).mp3' (alloc: 4198400), источник: 'D:\Music\2000\Kelly Llorenna - Dress You Up (dizer.net).mp3'
-[2026-12-09 23:39:42.164] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kelly Llorenna - Dress You Up (dizer.net).mp3'
-[2026-12-09 23:39:42.193] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kelly Llorenna - Dress You Up (dizer.net).mp3' (4,00 МБ (4 194 682 байт)) в Telegram, канал: 4432518768, аудио: 262 сек, обложка: НЕТ, теги: 'Kelly Llorenna - Dress You Up'...
-[2026-12-09 23:39:42.193] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kelly Llorenna - Dress You Up (dizer.net).mp3' (4194682 байт) в Telegram...
-[2026-12-09 23:39:42.194] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:42.370] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kelly Llorenna - Dress You Up (dizer.net).mp3
-[2026-12-09 23:39:42.904] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (dizer.net).mp3' (ID -29): Изменен: 2022-09-20 12:29:12.245, Создан: 2026-12-09 21:39:42.095
-[2026-12-09 23:39:43.296] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (dizer.net).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kelly Llorenna - Dress You Up (dizer.net)_v1.mp3
-#latest')...
-[2026-12-09 23:39:44.018] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (dizer.net).mp3' успешно сохранен в Telegram. Message ID: 8544
-[2026-12-09 23:39:44.018] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kelly Llorenna - Dress You Up (dizer.net).mp3' получено из TelegramService.
-[2026-12-09 23:39:44.018] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kelly Llorenna - Dress You Up (dizer.net).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:44.019] [INFO ] [WinFsp] Файл 'Kelly Llorenna - Dress You Up (dizer.net).mp3' успешно сохранен в Telegram (Msg ID: 8544, дата изменения: 2022-09-20 12:29:12). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:44.021] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (dizer.net).mp3' (ID 75906): Изменен: 2022-09-20 12:29:12.245, Создан: 2022-09-20 12:29:11.703
-[2026-12-09 23:39:44.023] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (виртуальный путь: '/Music/2000/Kelly Llorenna - Dress You Up (Esquire, speed).mp3')...
-[2026-12-09 23:39:44.024] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kelly Llorenna - Dress You Up (Esquire, speed).mp3' существует и доступен для чтения (размер: 4,00 МБ (4 194 682 байт)).
-[2026-12-09 23:39:44.024] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kelly Llorenna - Dress You Up (Esquire, speed).mp3'
-[2026-12-09 23:39:44.024] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (alloc: 4198400), источник: 'D:\Music\2000\Kelly Llorenna - Dress You Up (Esquire, speed).mp3'
-[2026-12-09 23:39:44.059] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kelly Llorenna - Dress You Up (Esquire, speed).mp3'
-[2026-12-09 23:39:44.099] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (4,00 МБ (4 194 682 байт)) в Telegram, канал: 4432518768, аудио: 262 сек, обложка: НЕТ, теги: 'Kelly Llorenna - Dress You Up'...
-[2026-12-09 23:39:44.100] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (4194682 байт) в Telegram...
-[2026-12-09 23:39:44.100] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:44.329] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kelly Llorenna - Dress You Up (Esquire, speed).mp3
-[2026-12-09 23:39:45.009] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (ID -30): Изменен: 2022-09-20 12:04:12.337, Создан: 2026-12-09 21:39:44.024
-[2026-12-09 23:39:45.540] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kelly Llorenna - Dress You Up (Esquire, speed)_v1.mp3
-#latest')...
-[2026-12-09 23:39:46.201] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' успешно сохранен в Telegram. Message ID: 8545
-[2026-12-09 23:39:46.201] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' получено из TelegramService.
-[2026-12-09 23:39:46.202] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:46.203] [INFO ] [WinFsp] Файл 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' успешно сохранен в Telegram (Msg ID: 8545, дата изменения: 2022-09-20 12:04:12). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:46.205] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (Esquire, speed).mp3' (ID 75907): Изменен: 2022-09-20 12:04:12.337, Создан: 2022-09-20 12:04:12.188
-[2026-12-09 23:39:46.208] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (виртуальный путь: '/Music/2000/Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3')...
-[2026-12-09 23:39:46.208] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' существует и доступен для чтения (размер: 9,98 МБ (10 469 536 байт)).
-[2026-12-09 23:39:46.208] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3'
-[2026-12-09 23:39:46.209] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (alloc: 10473472), источник: 'D:\Music\2000\Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3'
-[2026-12-09 23:39:46.295] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3'
-[2026-12-09 23:39:46.376] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (9,98 МБ (10 469 536 байт)) в Telegram, канал: 4432518768, аудио: 262 сек, обложка: НЕТ, теги: 'Kelly Llorenna - Dress You Up (Squad-E remix)'...
-[2026-12-09 23:39:46.376] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (10469536 байт) в Telegram...
-[2026-12-09 23:39:46.377] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:46.640] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3
-[2026-12-09 23:39:50.217] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (ID -31): Изменен: 2022-09-20 12:29:41.089, Создан: 2026-12-09 21:39:46.209
-[2026-12-09 23:39:51.103] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' загружен в MTProto, финализация сообщения в канале (подпись: '🟢 /Music/2000/Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net)_v1.mp3
-#latest')...
-[2026-12-09 23:39:52.092] [INFO ] [TelegramService] Файл 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' успешно сохранен в Telegram. Message ID: 8546
-[2026-12-09 23:39:52.092] [INFO ] [TrayContext] Событие OnUploadCompleted для 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' получено из TelegramService.
-[2026-12-09 23:39:52.093] [INFO ] [TrayProgressOverlay] CompleteTransfer [Upload] вызван для 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3'. Запуск _completionTimer...
-[2026-12-09 23:39:52.094] [INFO ] [WinFsp] Файл 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' успешно сохранен в Telegram (Msg ID: 8546, дата изменения: 2022-09-20 12:29:41). Загрузка на лету (Zero-Temp) завершена.
-[2026-12-09 23:39:52.095] [INFO ] [WinFsp] Обновлены системные даты для 'Kelly Llorenna - Dress You Up (Squad-E Remix) (dizer.net).mp3' (ID 75908): Изменен: 2022-09-20 12:29:41.089, Создан: 2022-09-20 12:29:40.996
-[2026-12-09 23:39:52.098] [INFO ] [WinFsp] [Источник] Поиск оригинального файла для 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' (виртуальный путь: '/Music/2000/Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3')...
-[2026-12-09 23:39:52.098] [INFO ] [WinFsp] [Источник] НАЙДЕНО СОВПАДЕНИЕ! Оригинальный файл 'D:\Music\2000\Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' существует и доступен для чтения (размер: 12,07 МБ (12 654 802 байт)).
-[2026-12-09 23:39:52.098] [INFO ] [WinFsp] [Источник] Найдено совпадение в активной сессии для папки '/Music/2000': 'D:\Music\2000\Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'
-[2026-12-09 23:39:52.099] [INFO ] [WinFsp] Создан файл для записи (в памяти): '/Music/2000/Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' (alloc: 12656640), источник: 'D:\Music\2000\Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'
-[2026-12-09 23:39:52.188] [INFO ] [WinFsp] [Write] Начинаем извлечение метаданных из оригинального файла: 'D:\Music\2000\Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'
-[2026-12-09 23:39:52.274] [INFO ] [WinFsp] Запуск прямой потоковой передачи 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' (12,07 МБ (12 654 802 байт)) в Telegram, канал: 4432518768, аудио: 316 сек, обложка: НЕТ, теги: 'Kelly Llorenna - Dress You Up (Squad E Remix)'...
-[2026-12-09 23:39:52.274] [INFO ] [TelegramService] Прямая потоковая передача файла 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' (12654802 байт) в Telegram...
-[2026-12-09 23:39:52.274] [INFO ] [WTelegram] Requested connection to DC -2...
-[2026-12-09 23:39:52.483] [INFO ] [TrayProgressOverlay] Остановлен активный _completionTimer для файла Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3
-[2026-12-09 23:39:53.876] [INFO ] [TrayContext] Событие OnUploadCanceled для 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' получено из TelegramService.
-[2026-12-09 23:39:53.877] [INFO ] [WinFsp] [CleanupDelete] Отменено создание незавершенного файла 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'. Удален из памяти без записи в базу и корзину.
-[2026-12-09 23:39:53.878] [INFO ] [TrayProgressOverlay] CancelTransfer [Upload] вызван для 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'. Сброс состояния и скрытие оверлея.
-[2026-12-09 23:39:54.001] [INFO ] [TrayProgressOverlay] Показ окна прогресса [Upload] для Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3 (6291456/12654802)
-[2026-12-09 23:39:54.018] [INFO ] [TelegramService] Загрузка файла 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' в Telegram отменена пользователем.
-[2026-12-09 23:39:54.018] [INFO ] [TrayContext] Событие OnUploadCanceled для 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3' получено из TelegramService.
-[2026-12-09 23:39:54.019] [INFO ] [TrayProgressOverlay] CancelTransfer [Upload] вызван для 'Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3'. Сброс состояния и скрытие оверлея.
-[2026-12-09 23:39:54.110] [INFO ] [TrayProgressOverlay] Показ окна прогресса [Upload] для Kelly Llorenna - Dress You Up Squad E Remix (dizer.net).mp3 (6815744/12654802)
-[2026-12-09 23:39:58.376] [INFO ] [TrayProgressOverlay] Таймаут неактивности передачи (4,1 сек). Сброс состояния оверлея.
+[2026-12-15 02:07:55.753] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/700 для 'Top_727_siava.part09.rar' (/Downloads/Top_727_siava.part09.rar) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:07:56.368] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/700 для 'Top_727_siava.part09.rar' (/Downloads/Top_727_siava.part09.rar) (1 048 576 б за 615 мс) [Полный чанк].
+[2026-12-15 02:07:56.370] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'Top_727_siava.part09.rar'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:07:56.373] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'Top_727_siava.part09.rar' (ID 51): Глобальный Чанк #1 (смещение 0, 512 байт). Скачано 1 из 700 чанков (0,1%).
+[2026-12-15 02:07:57.658] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:07:57.770] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:07:57.773] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:07:59.512] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:08:18.096] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:08:21.234] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:08:21.549] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/5 для 'EasyExcelRecovery-2.0-Setup.exe' (/Downloads/EasyExcelRecovery-2.0-Setup.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:22.188] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/5 для 'EasyExcelRecovery-2.0-Setup.exe' (/Downloads/EasyExcelRecovery-2.0-Setup.exe) (1 048 576 б за 639 мс) [Полный чанк].
+[2026-12-15 02:08:22.189] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 34 816, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.189] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'EasyExcelRecovery-2.0-Setup.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:22.190] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.190] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 55 296, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.193] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 34 816, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.194] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 55 296, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.204] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 34 816, 16 384 байт) (+1 микро-чтений). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.205] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 55 296, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.208] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 34 816, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.209] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 55 296, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:22.514] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/5 для 'RecoveryToolboxForExcelInstall.exe' (/Downloads/RecoveryToolboxForExcelInstall.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:23.028] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/5 для 'RecoveryToolboxForExcelInstall.exe' (/Downloads/RecoveryToolboxForExcelInstall.exe) (1 048 576 б за 513 мс) [Полный чанк].
+[2026-12-15 02:08:23.028] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.029] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'RecoveryToolboxForExcelInstall.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:23.030] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.030] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.032] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.033] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.033] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 85 504, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.044] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.045] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.048] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.049] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.049] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 85 504, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.113] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/5 для 'OrbitSetup4.1.02.exe' (/Downloads/OrbitSetup4.1.02.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:23.545] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/5 для 'OrbitSetup4.1.02.exe' (/Downloads/OrbitSetup4.1.02.exe) (1 048 576 б за 432 мс) [Полный чанк].
+[2026-12-15 02:08:23.546] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.547] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.548] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'OrbitSetup4.1.02.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:23.548] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 128 000, 12 800 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.551] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.552] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 128 000, 12 800 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.555] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.556] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 128 000, 12 800 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.569] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.570] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 128 000, 12 800 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.573] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.574] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'OrbitSetup4.1.02.exe' (ID 25): Глобальный Чанк #1 (смещение 128 000, 12 800 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:23.639] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/4 для 'eMule0.50a-Installer.exe' (/Downloads/eMule0.50a-Installer.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:24.071] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/4 для 'eMule0.50a-Installer.exe' (/Downloads/eMule0.50a-Installer.exe) (1 048 576 б за 431 мс) [Полный чанк].
+[2026-12-15 02:08:24.072] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 29 184, 16 384 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.073] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.073] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'eMule0.50a-Installer.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:24.073] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 45 568, 14 336 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.076] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 29 184, 16 384 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.077] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 45 568, 14 336 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.086] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 29 184, 16 384 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.086] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 45 568, 14 336 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.089] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 29 184, 16 384 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.090] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 45 568, 14 336 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:24.153] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/3 для 'sc_serv2_win64-latest.exe' (/Downloads/sc_serv2_win64-latest.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:24.610] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/3 для 'sc_serv2_win64-latest.exe' (/Downloads/sc_serv2_win64-latest.exe) (1 048 576 б за 456 мс) [Полный чанк].
+[2026-12-15 02:08:24.610] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/22 для 'YouTube - FLStudio10 - What's New-.flv' (/Downloads/YouTube - FLStudio10 - What's New-.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:24.611] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.612] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.612] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'sc_serv2_win64-latest.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:24.612] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.614] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.615] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.615] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 47 104, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.662] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.663] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.666] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:24.667] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.066] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/22 для 'YouTube - FLStudio10 - What's New-.flv' (/Downloads/YouTube - FLStudio10 - What's New-.flv) (1 048 576 б за 455 мс) [Полный чанк].
+[2026-12-15 02:08:25.066] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/3 для 'noclone-home.exe' (/Downloads/noclone-home.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:25.068] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - FLStudio10 - What's New-.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:25.505] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/3 для 'noclone-home.exe' (/Downloads/noclone-home.exe) (1 048 576 б за 439 мс) [Полный чанк].
+[2026-12-15 02:08:25.506] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.507] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.507] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'noclone-home.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:25.507] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.510] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.510] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.513] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.513] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.522] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.523] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.525] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.526] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.528] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.529] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 74 240, 4 608 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:25.592] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/3 для 'sc_serv2_win32-latest.exe' (/Downloads/sc_serv2_win32-latest.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:26.138] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/3 для 'sc_serv2_win32-latest.exe' (/Downloads/sc_serv2_win32-latest.exe) (1 048 576 б за 545 мс) [Полный чанк].
+[2026-12-15 02:08:26.138] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.139] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.139] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.140] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'sc_serv2_win32-latest.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:26.142] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.143] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.143] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 47 104, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.158] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.159] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.161] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.162] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:26.223] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/2 для 'FileRecovery-setup.exe' (/Downloads/FileRecovery-setup.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:26.672] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/2 для 'FileRecovery-setup.exe' (/Downloads/FileRecovery-setup.exe) (1 048 576 б за 448 мс) [Полный чанк].
+[2026-12-15 02:08:26.672] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.673] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'FileRecovery-setup.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:26.674] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.674] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.677] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.678] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.678] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 325 632, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.688] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.689] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.692] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:26.693] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:28.067] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:28.069] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:28.176] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/20 для 'YouTube - Twisted Lemon's Sidekick 4 tutorial.flv' (/Downloads/YouTube - Twisted Lemon's Sidekick 4 tutorial.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:28.789] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/20 для 'YouTube - Twisted Lemon's Sidekick 4 tutorial.flv' (/Downloads/YouTube - Twisted Lemon's Sidekick 4 tutorial.flv) (1 048 576 б за 613 мс) [Полный чанк].
+[2026-12-15 02:08:28.790] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - Twisted Lemon's Sidekick 4 tutorial.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:29.559] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/12 для 'YouTube - FL Studio 9.5 Beta - What's New-.flv' (/Downloads/YouTube - FL Studio 9.5 Beta - What's New-.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:30.090] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/12 для 'YouTube - FL Studio 9.5 Beta - What's New-.flv' (/Downloads/YouTube - FL Studio 9.5 Beta - What's New-.flv) (1 048 576 б за 530 мс) [Полный чанк].
+[2026-12-15 02:08:30.092] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - FL Studio 9.5 Beta - What's New-.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:31.491] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:31.494] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:32.713] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/2 для 'streamtransport_setup.exe' (/Downloads/streamtransport_setup.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:33.266] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/2 для 'streamtransport_setup.exe' (/Downloads/streamtransport_setup.exe) (1 048 576 б за 552 мс) [Полный чанк].
+[2026-12-15 02:08:33.266] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/6 для 'YouTube - FL Studio Guru - Newtone Alpha Testing(1).flv' (/Downloads/YouTube - FL Studio Guru - Newtone Alpha Testing(1).flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:33.266] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.266] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'streamtransport_setup.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:33.267] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.267] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 218 112, 12 800 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.270] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.272] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 218 112, 12 800 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.272] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 173 056, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.272] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 189 440, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.284] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.285] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 218 112, 12 800 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.287] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 95 232, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.287] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 218 112, 12 800 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.287] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'streamtransport_setup.exe' (ID 33): Глобальный Чанк #1 (смещение 181 248, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:33.711] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/6 для 'YouTube - FL Studio Guru - Newtone Alpha Testing(1).flv' (/Downloads/YouTube - FL Studio Guru - Newtone Alpha Testing(1).flv) (1 048 576 б за 444 мс) [Полный чанк].
+[2026-12-15 02:08:33.711] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/2 для 'file-repair-setup.exe' (/Downloads/file-repair-setup.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:33.716] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - FL Studio Guru - Newtone Alpha Testing(1).flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:34.001] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'EasyExcelRecovery-2.0-Setup.exe' (ID 7): Глобальный Чанк #1 (смещение 34 816, 16 384 байт) (+1 микро-чтений). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:08:34.107] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/2 для 'file-repair-setup.exe' (/Downloads/file-repair-setup.exe) (1 048 576 б за 395 мс) [Полный чанк].
+[2026-12-15 02:08:34.107] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.109] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.109] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'file-repair-setup.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:34.112] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.115] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.130] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.134] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.200] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/2 для 'sws-v2.8.3.0-install.exe' (/Downloads/sws-v2.8.3.0-install.exe) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:34.597] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/2 для 'sws-v2.8.3.0-install.exe' (/Downloads/sws-v2.8.3.0-install.exe) (1 048 576 б за 396 мс) [Полный чанк].
+[2026-12-15 02:08:34.598] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.599] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.599] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'sws-v2.8.3.0-install.exe'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:34.601] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.604] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.617] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.620] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:34.682] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'KillCopy 2.85.exe' (/Downloads/KillCopy 2.85.exe) (смещение 0 б, размер 602 112 б) [Остаток 588,00 КБ]...
+[2026-12-15 02:08:34.959] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'KillCopy 2.85.exe' (/Downloads/KillCopy 2.85.exe) (598 545 б за 277 мс) [Остаток 584,52 КБ].
+[2026-12-15 02:08:34.959] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'KillCopy 2.85.exe' (/Downloads/KillCopy 2.85.exe): Размер: 598 545 б (0,57 МБ) | Из сети TG: 598 545 б (0,57 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:34.959] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'KillCopy 2.85.exe' получено из TelegramService.
+[2026-12-15 02:08:34.959] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'KillCopy 2.85.exe'. Запуск _completionTimer...
+[2026-12-15 02:08:34.960] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'KillCopy 2.85.exe' (ID 13): Глобальный Чанк #1 (смещение 29 696, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:34.961] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'KillCopy 2.85.exe' (ID 13): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:34.964] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'KillCopy 2.85.exe' (ID 13): Глобальный Чанк #1 (смещение 29 696, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:35.134] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'KillCopy 2.85.exe' (ID 13): Глобальный Чанк #1 (смещение 29 696, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:35.137] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'KillCopy 2.85.exe' (ID 13): Глобальный Чанк #1 (смещение 29 696, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:35.187] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'rxd_en_1.exe' (/Downloads/rxd_en_1.exe) (смещение 0 б, размер 507 904 б) [Остаток 496,00 КБ]...
+[2026-12-15 02:08:35.204] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:36.363] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:36.366] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:40.230] [ERROR] [WTelegram]              → RpcError -503 Timeout                  #EC9B
+[2026-12-15 02:08:40.585] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'rxd_en_1.exe' (/Downloads/rxd_en_1.exe) (507 904 б за 5397 мс) [Остаток 496,00 КБ].
+[2026-12-15 02:08:40.585] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'rxd_en_1.exe' (/Downloads/rxd_en_1.exe): Размер: 507 904 б (0,48 МБ) | Из сети TG: 507 904 б (0,48 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:40.585] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'rxd_en_1.exe' получено из TelegramService.
+[2026-12-15 02:08:40.585] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'rxd_en_1.exe'. Запуск _completionTimer...
+[2026-12-15 02:08:40.585] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 41 472, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.587] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 0, 32 768 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.587] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 492 032, 15 872 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.590] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 41 472, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.591] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 492 032, 15 872 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.594] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 41 472, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.595] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 492 032, 15 872 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.609] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 41 472, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.609] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 492 032, 15 872 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.612] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 41 472, 16 384 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.613] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'rxd_en_1.exe' (ID 27): Глобальный Чанк #1 (смещение 492 032, 15 872 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:40.678] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht' (/Downloads/odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht) (смещение 0 б, размер 507 904 б) [Остаток 496,00 КБ]...
+[2026-12-15 02:08:40.999] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht' (/Downloads/odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht) (505 387 б за 321 мс) [Остаток 493,54 КБ].
+[2026-12-15 02:08:40.999] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht' (/Downloads/odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht): Размер: 505 387 б (0,48 МБ) | Из сети TG: 505 387 б (0,48 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:40.999] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht' получено из TelegramService.
+[2026-12-15 02:08:40.999] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht'. Запуск _completionTimer...
+[2026-12-15 02:08:40.999] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'odeo.com  -  Matt Pincer - Best of 2009 _ Odeo_ Search, Discover and Share Digital Media from Millions of Audio and Video Clips.mht' (ID 23): Глобальный Чанк #1 (смещение 0, 1 024 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:41.106] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/1 для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht' (/Downloads/mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht) (смещение 0 б, размер 102 400 б) [Остаток 100,00 КБ]...
+[2026-12-15 02:08:41.185] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/1 для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht' (/Downloads/mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht) (101 388 б за 78 мс) [Остаток 99,01 КБ].
+[2026-12-15 02:08:41.185] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht' (/Downloads/mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht): Размер: 101 388 б (0,10 МБ) | Из сети TG: 101 388 б (0,10 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:41.185] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht' получено из TelegramService.
+[2026-12-15 02:08:41.185] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht'. Запуск _completionTimer...
+[2026-12-15 02:08:41.185] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'mp3hunting.com   --Download Party For The Weekend (Soulseekerz 2007 Club Mix)(www.muzyka.net.pl) mp3.mht' (ID 15): Глобальный Чанк #1 (смещение 0, 1 024 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:41.285] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/1 для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht' (/Downloads/mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht) (смещение 0 б, размер 86 016 б) [Остаток 84,00 КБ]...
+[2026-12-15 02:08:41.368] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/1 для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht' (/Downloads/mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht) (84 870 б за 82 мс) [Остаток 82,88 КБ].
+[2026-12-15 02:08:41.368] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht' (/Downloads/mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht): Размер: 84 870 б (0,08 МБ) | Из сети TG: 84 870 б (0,08 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:41.368] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht' получено из TelegramService.
+[2026-12-15 02:08:41.368] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht'. Запуск _completionTimer...
+[2026-12-15 02:08:41.368] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'mptri.net  -- Скачать mp3, новинки песен, музыка бесплатно mp3.mht' (ID 16): Глобальный Чанк #1 (смещение 0, 1 024 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:41.466] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/1 для 'unCHKfree.exe' (/Downloads/unCHKfree.exe) (смещение 0 б, размер 36 864 б) [Остаток 36,00 КБ]...
+[2026-12-15 02:08:41.547] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/1 для 'unCHKfree.exe' (/Downloads/unCHKfree.exe) (35 328 б за 80 мс) [Остаток 34,50 КБ].
+[2026-12-15 02:08:41.547] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'unCHKfree.exe' (/Downloads/unCHKfree.exe): Размер: 35 328 б (0,03 МБ) | Из сети TG: 35 328 б (0,03 МБ) | Из ОЗУ: 0 б (0,00 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:08:41.547] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'unCHKfree.exe' получено из TelegramService.
+[2026-12-15 02:08:41.547] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'unCHKfree.exe'. Запуск _completionTimer...
+[2026-12-15 02:08:41.548] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'unCHKfree.exe' (ID 54): Глобальный Чанк #1 (смещение 512, 32 768 байт). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:41.549] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'unCHKfree.exe' (ID 54): Глобальный Чанк #1 (смещение 0, 32 768 байт) (+1 микро-чтений). Скачано 1 из 1 чанков (100%).
+[2026-12-15 02:08:42.944] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:42.947] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:45.783] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.783] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.785] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.786] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.787] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.788] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.789] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 43 008, 16 384 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.790] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'FileRecovery-setup.exe' (ID 10): Глобальный Чанк #1 (смещение 342 016, 14 336 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:08:45.924] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.925] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.927] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.927] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.929] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.929] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.931] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:45.932] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:46.065] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.079] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.080] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.082] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.082] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.084] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.084] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.086] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.086] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:08:47.277] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/3 для 'YouTube - Сломай глаза и мозг!.flv' (/Downloads/YouTube - Сломай глаза и мозг!.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:47.872] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/3 для 'YouTube - Сломай глаза и мозг!.flv' (/Downloads/YouTube - Сломай глаза и мозг!.flv) (1 048 576 б за 595 мс) [Полный чанк].
+[2026-12-15 02:08:47.873] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - Сломай глаза и мозг!.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:49.285] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:49.288] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:53.648] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/4 для 'Snappy Driver Installer_R326.zip' (/Downloads/Snappy Driver Installer_R326.zip) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:54.076] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'eMule0.50a-Installer.exe' (ID 8): Глобальный Чанк #1 (смещение 29 184, 16 384 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:54.236] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/4 для 'Snappy Driver Installer_R326.zip' (/Downloads/Snappy Driver Installer_R326.zip) (1 048 576 б за 587 мс) [Полный чанк].
+[2026-12-15 02:08:54.237] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'Snappy Driver Installer_R326.zip'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:08:54.239] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'Snappy Driver Installer_R326.zip' (ID 32): Глобальный Чанк #1 (смещение 0, 512 байт). Скачано 1 из 4 чанков (25%).
+[2026-12-15 02:08:55.606] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:08:55.645] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:08:55.647] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:08:56.555] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:08:58.636] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/12 для 'YouTube - SPEED PAINTING - Jessica Alba by mediamaster.flv' (/Downloads/YouTube - SPEED PAINTING - Jessica Alba by mediamaster.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:08:59.200] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/12 для 'YouTube - SPEED PAINTING - Jessica Alba by mediamaster.flv' (/Downloads/YouTube - SPEED PAINTING - Jessica Alba by mediamaster.flv) (1 048 576 б за 563 мс) [Полный чанк].
+[2026-12-15 02:08:59.200] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - SPEED PAINTING - Jessica Alba by mediamaster.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:09:00.340] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #1/9 для 'YouTube - FL Studio Guru - Vocal Layering.flv' (/Downloads/YouTube - FL Studio Guru - Vocal Layering.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:09:00.598] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:09:00.600] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:09:00.893] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #1/9 для 'YouTube - FL Studio Guru - Vocal Layering.flv' (/Downloads/YouTube - FL Studio Guru - Vocal Layering.flv) (1 048 576 б за 552 мс) [Полный чанк].
+[2026-12-15 02:09:00.894] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - FL Studio Guru - Vocal Layering.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:09:01.786] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:01.789] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:01.791] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:01.793] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:02.301] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:09:02.303] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:09:04.407] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:04.410] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:04.412] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:04.414] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.171] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.173] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.175] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.177] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.180] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.182] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.184] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.185] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.188] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.190] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.191] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.192] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.195] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.196] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.198] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.200] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.202] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.204] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.206] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.208] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.210] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.211] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.212] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.213] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.215] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:09:07.219] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.220] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.220] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.221] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.228] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.229] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.230] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:07.232] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:11.490] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:09:11.498] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.499] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.500] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.500] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.502] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.502] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.503] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.503] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win32-latest.exe' (ID 29): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.643] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'noclone-home.exe' (ID 21): Глобальный Чанк #1 (смещение 57 856, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.909] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.910] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.912] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.912] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.914] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.914] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.916] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:11.916] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.280] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.280] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.283] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.283] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.285] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.285] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.287] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.287] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.292] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.292] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.294] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.294] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.296] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.296] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.298] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.298] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.302] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.302] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.304] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.304] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.306] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.306] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.309] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.309] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.312] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.312] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.314] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.314] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.316] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.316] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.318] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.318] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.322] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.322] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.324] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.324] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.326] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.326] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.328] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.328] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.332] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.333] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.335] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.335] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.337] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.337] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.339] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.339] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.342] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:09:13.351] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.351] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.353] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.353] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.355] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.355] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.357] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.357] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.362] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.363] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.364] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.365] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.367] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.367] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.369] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:13.369] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.466] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.467] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.468] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.469] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 63 488, 14 336 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.469] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 47 104, 16 384 байт). Скачано 1 из 3 чанков (33,3%).
+[2026-12-15 02:09:14.476] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:09:14.492] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #3/3 для 'sc_serv2_win64-latest.exe' (/Downloads/sc_serv2_win64-latest.exe) (смещение 2 097 152 б, размер 430 080 б) [Остаток 420,00 КБ]...
+[2026-12-15 02:09:14.835] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #3/3 для 'sc_serv2_win64-latest.exe' (/Downloads/sc_serv2_win64-latest.exe) (427 490 б за 343 мс) [Остаток 417,47 КБ].
+[2026-12-15 02:09:14.836] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 73 728, 32 768 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.849] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.850] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.851] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.853] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.893] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:14.894] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sc_serv2_win64-latest.exe' (ID 30): Глобальный Чанк #1 (смещение 30 720, 16 384 байт). Скачано 2 из 3 чанков (66,7%).
+[2026-12-15 02:09:16.504] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:09:17.872] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:09:18.450] [INFO ] [MtprotoWorkerPool] [Воркер #3] Запрос чанка #1/14 для 'YouTube - 10 оптических обманов за 2 минуты.flv' (/Downloads/YouTube - 10 оптических обманов за 2 минуты.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:09:18.895] [INFO ] [TrayProgressOverlay] Таймаут неактивности передачи (4,1 сек). Сброс состояния оверлея.
+[2026-12-15 02:09:19.001] [INFO ] [MtprotoWorkerPool] [Воркер #3] Получен чанк #1/14 для 'YouTube - 10 оптических обманов за 2 минуты.flv' (/Downloads/YouTube - 10 оптических обманов за 2 минуты.flv) (1 048 576 б за 550 мс) [Полный чанк].
+[2026-12-15 02:09:19.002] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'YouTube - 10 оптических обманов за 2 минуты.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:09:20.410] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:09:20.412] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:09:22.156] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.157] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.158] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.158] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.160] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.160] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.161] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 69 120, 16 384 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:22.161] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'RecoveryToolboxForExcelInstall.exe' (ID 26): Глобальный Чанк #1 (смещение 118 272, 13 824 байт). Скачано 1 из 5 чанков (20%).
+[2026-12-15 02:09:23.736] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:25.252] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:25.391] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:25.394] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:25.396] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:25.398] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:28.238] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:28.241] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:28.243] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:28.244] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'file-repair-setup.exe' (ID 9): Глобальный Чанк #1 (смещение 43 008, 11 264 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:28.877] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.259] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.263] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.266] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.269] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.272] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.275] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.276] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:09:31.283] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:31.289] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:32.794] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:32.796] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:32.799] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 30 720, 4 608 байт). Скачано 1 из 2 чанков (50%).
+[2026-12-15 02:09:32.809] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:09:32.818] [INFO ] [MtprotoWorkerPool] [Воркер #1] Запрос чанка #2/2 для 'sws-v2.8.3.0-install.exe' (/Downloads/sws-v2.8.3.0-install.exe) (смещение 1 048 576 б, размер 135 168 б) [Остаток 132,00 КБ]...
+[2026-12-15 02:09:33.059] [INFO ] [MtprotoWorkerPool] [Воркер #1] Получен чанк #2/2 для 'sws-v2.8.3.0-install.exe' (/Downloads/sws-v2.8.3.0-install.exe) (134 335 б за 240 мс) [Остаток 131,19 КБ].
+[2026-12-15 02:09:33.059] [INFO ] [TelegramService] [NetworkAudit] Завершено для 'sws-v2.8.3.0-install.exe' (/Downloads/sws-v2.8.3.0-install.exe): Размер: 1 182 911 б (1,13 МБ) | Из сети TG: 1 182 911 б (1,13 МБ) | Из ОЗУ: 120 320 б (0,11 МБ) | Эффективность сети: 1.00x (Идеально — 0% дублирования)
+[2026-12-15 02:09:33.059] [INFO ] [TrayContext] Событие OnDownloadCompleted для 'sws-v2.8.3.0-install.exe' получено из TelegramService.
+[2026-12-15 02:09:33.059] [INFO ] [TrayProgressOverlay] CompleteTransfer [Download] вызван для 'sws-v2.8.3.0-install.exe'. Запуск _completionTimer...
+[2026-12-15 02:09:33.060] [INFO ] [TelegramService] [Cache RAM] Точечное чтение из ОЗУ для 'sws-v2.8.3.0-install.exe' (ID 35): Глобальный Чанк #1 (смещение 28 672, 32 768 байт). Скачано 2 из 2 чанков (100%).
+[2026-12-15 02:09:34.458] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:09:34.460] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.
+[2026-12-15 02:09:34.828] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:09:39.726] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:11:42.890] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Root' (/) (ID 1), элементов: 15
+[2026-12-15 02:13:42.765] [INFO ] [WinFsp] [ReadDirectoryEntry] Открыта папка 'Downloads' (/Downloads) (ID 91443), элементов: 79
+[2026-12-15 02:13:43.367] [INFO ] [MtprotoWorkerPool] [Воркер #2] Запрос чанка #1/135 для 'Телеканал -РОССИЯ- -- Детектор лжи. Жесты -- Видео.flv' (/Downloads/Телеканал -РОССИЯ- -- Детектор лжи. Жесты -- Видео.flv) (смещение 0 б, размер 1 048 576 б) [Полный чанк]...
+[2026-12-15 02:13:43.935] [INFO ] [MtprotoWorkerPool] [Воркер #2] Получен чанк #1/135 для 'Телеканал -РОССИЯ- -- Детектор лжи. Жесты -- Видео.flv' (/Downloads/Телеканал -РОССИЯ- -- Детектор лжи. Жесты -- Видео.flv) (1 048 576 б за 567 мс) [Полный чанк].
+[2026-12-15 02:13:43.936] [INFO ] [TrayProgressOverlay] CompleteMetadata вызван для 'Телеканал -РОССИЯ- -- Детектор лжи. Жесты -- Видео.flv'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...
+[2026-12-15 02:13:45.349] [INFO ] [TrayProgressOverlay] _completionTimer Tick! _isTransferring=False, _isCompleted=True, Visible=True
+[2026-12-15 02:13:45.352] [INFO ] [TrayProgressOverlay] Оверлей успешно скрыт по завершению таймаута.

@@ -55,16 +55,93 @@ namespace TGramFS.Config
         public const int MinPacingDelayMs = 0;
         public const int MaxPacingDelayMs = 500;
 
+        // Встроенные базовые расширения для упреждающего буфера (обновляются с программой, не затрагивают парсеры при загрузке)
+        public static readonly string[] DefaultAudioPrefetchExtensions =
+        {
+            ".mp3", ".flac", ".aac", ".m4a", ".ogg", ".wav", ".wma", ".opus", ".alac", ".aiff", ".ape"
+        };
+
+        public static readonly string[] DefaultVideoPrefetchExtensions =
+        {
+            ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv", ".m4v", ".ts", ".3gp", ".mpeg", ".mpg", ".vob"
+        };
+
         // Настройки кэширования и производительности скачивания
         public bool EnableDiskReadCache { get; set; } = false; // По умолчанию 100% через ОЗУ
         public int MemoryCacheSizeMb { get; set; } = 128; // Динамический RAM-буфер 128 МБ
         public int ChunkMemoryCacheTtlMinutes { get; set; } = 10; // Время жизни чанков в ОЗУ (минут)
-        public int AudioPrefetchWindowMb { get; set; } = 2; // Буфер претча для аудиофайлов (.mp3, .flac, .ogg и т.д.) - по умолчанию 2 МБ
-        public int StreamingActivationThresholdMb { get; set; } = 1; // Объем вычитанных данных (МБ) для старта упреждения/префетча
-        public int StreamingPrefetchWindowMb { get; set; } = 20; // Окно упреждения для видео и крупных файлов
+        public int AudioPrefetchWindowMb { get; set; } = 2; // Буфер упреждения для аудиофайлов - по умолчанию 2 МБ
+        public int StreamingActivationThresholdMb { get; set; } = 2; // Пройденный вперед объем (МБ) для старта упреждения/префетча
+        public int StreamingPrefetchWindowMb { get; set; } = 20; // Буфер упреждения для видео - по умолчанию 20 МБ
+        public int OtherFilesPrefetchWindowMb { get; set; } = 1; // Буфер упреждения для прочих файлов (0-100 МБ, 0 = выкл) - по умолчанию 1 МБ
+        public string CustomAudioPrefetchExtensions { get; set; } = string.Empty; // Дополнительные аудио-расширения для префетча
+        public string CustomVideoPrefetchExtensions { get; set; } = string.Empty; // Дополнительные видео-расширения для префетча
         public int DownloadWorkerCount { get; set; } = DefaultDownloadWorkerCount; // Количество параллельных воркеров MTProto (1-3)
         public int PacingDelayMs { get; set; } = DefaultPacingDelayMs; // Задержка между запросами MTProto в мс (0-500)
         public long? CustomMaxUploadPartSizeBytes { get; set; } = null; // Пользовательский лимит размера одной части (по умолчанию авто: 2000 МБ / 4000 МБ)
+
+        public static System.Collections.Generic.List<string> ParseCustomExtensions(string? raw, System.Collections.Generic.IEnumerable<string>? builtInDefaults = null)
+        {
+            var result = new System.Collections.Generic.List<string>();
+            if (string.IsNullOrWhiteSpace(raw)) return result;
+
+            var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (builtInDefaults != null)
+            {
+                foreach (var def in builtInDefaults)
+                {
+                    if (!string.IsNullOrWhiteSpace(def))
+                    {
+                        seen.Add(def.Trim().ToLowerInvariant());
+                    }
+                }
+            }
+
+            var tokens = raw.Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var rawToken in tokens)
+            {
+                string ext = rawToken.Trim().Trim('*', '"', '\'');
+                if (string.IsNullOrEmpty(ext)) continue;
+                if (ext.Contains('/') || ext.Contains('\\')) continue;
+                if (!ext.StartsWith('.')) ext = "." + ext;
+                if (ext.Length < 2) continue;
+
+                ext = ext.ToLowerInvariant();
+                if (seen.Add(ext))
+                {
+                    result.Add(ext);
+                }
+            }
+
+            return result;
+        }
+
+        public static string NormalizeCustomExtensionsString(string? raw, System.Collections.Generic.IEnumerable<string>? builtInDefaults = null)
+        {
+            var list = ParseCustomExtensions(raw, builtInDefaults);
+            return list.Count == 0 ? string.Empty : string.Join(", ", list);
+        }
+
+        public static System.Collections.Generic.HashSet<string> BuildEffectiveExtensionSet(
+            System.Collections.Generic.IEnumerable<string> builtInDefaults,
+            string? customRaw)
+        {
+            var set = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var def in builtInDefaults)
+            {
+                if (!string.IsNullOrWhiteSpace(def))
+                {
+                    set.Add(def.Trim().ToLowerInvariant());
+                }
+            }
+
+            foreach (var custom in ParseCustomExtensions(customRaw, null))
+            {
+                set.Add(custom);
+            }
+
+            return set;
+        }
     }
 
     public class DatabaseSettings

@@ -5597,3 +5597,31 @@ _telegramService.UpdateSettings(_settings);
    - Первое окно расчёта скорости увеличено до `0,85` с (`InitialSpeedSampleMinSeconds`, далее `0,5` с), чтобы отфильтровать стартовый всплеск TCP-буфера.
    - При постановке на паузу в `ShowFloodWait`, `UpdateUploadRatePacing` и при пропуске кадров во время блокировок выставляется `NeedsRebase = true` (плюс проверка разрыва `> 3,5` с `StaleSpeedGapSeconds`): первый кадр после паузы обновляет базу `LastBytes` и `LastCalcTimeUtc` без выброса скорости.
    - Очистка записей `_speedStates` выполняется в `CompleteTransferInternal`, `CancelTransferInternal`, при таймауте `HideCheckTimer_Tick` и по TTL `30` с (`PruneExpiredSpeedStates`).
+
+
+---
+
+## 204. Трёхуровневый префетч (Видео / Аудио / Прочие файлы), порог активации по `ForwardSpanBytes`, кастомные расширения префетча и точечная дедупликация `[Cache RAM]` (`AppSettings.cs`, `TelegramService.cs`, `AuthSettingsForm.cs`)
+
+### Контекст и первопричины:
+1. **Ложная активация префетча и накрутка объёма при чтении иконок Проводником (`TelegramService.cs`)**:
+   - Ранее `FileReadSequence.AccumulatedSequentialBytes` слепо суммировал `length` каждого обращения к файлу. При многократном повторном чтении одного и того же места внутри первого мегабайта (например, `40+` разборных вызовов Проводника по `11–16 КБ` для иконки `.exe` / `.dll` на смещениях `30 720` и `63 488`) сумма переваливала за порог `StreamingActivationThresholdMb`, а также `MarkStreamingStarted()` вызывался раньше фактического превышения порога на чанке `#2` — что ложно запускало `20 МБ` префетч на исполняемых файлах и не-медиа ресурсах.
+   - При этом границу `isFirstMb` (`offset + length <= 1 МБ`) потребовалось сохранить строго по смещению в пределах первого чанка (`1 МБ`), чтобы плашка `ЗАПРОС МЕТАДАННЫХ` не зависала на несколько мегабайт вместо `СКАЧИВАНИЕ ИЗ TELEGRAM` при повышенном пороге активации.
+2. **Общий буфер `20 МБ` для видео и прочих файлов и хардкод расширений**:
+   - Не-медиа файлы (`.exe`, `.dll`, архивы, документы) при преодолении порога активации получали видео-окно `20 МБ` через `StreamingPrefetchWindowMb`, а список аудио-расширений был зашит только в коде (`IsAudioFileName`) без разделения видео и прочих файлов и без возможности добавить редкие форматы в UI.
+3. **Шум `[Cache RAM]` в `Info`-логе без потери видимости смещений**:
+   - При `bytesSent > 4096` Проводник при разборе иконок и метаданных генерировал десятки идентичных строк `[Cache RAM]` с одними и теми же `(offset, length)` за доли секунды. Простое повышение порога размера скрыло бы важные диапазоны чтения при отладке.
+
+### Принятое решение:
+1. **Трёхуровневое окно префетча и встроенные/кастомные расширения (`AppSettings.cs`, `TelegramService.cs`, `AuthSettingsForm.cs`)**:
+   - Значение по умолчанию `StreamingActivationThresholdMb` увеличено с `1` до `2 МБ` (`1..50`).
+   - Параметр `StreamingPrefetchWindowMb` (`5..200`, по умолчанию `20 МБ`) оставлен исключительно для видео; `AudioPrefetchWindowMb` (`1..100`, по умолчанию `2 МБ`) — для аудио; добавлен `OtherFilesPrefetchWindowMb` (`0..100`, по умолчанию `1 МБ`, значение `0` полностью отключает фоновый префетч для прочих файлов).
+   - В `ServerSettings` вынесены неизменяемые встроенные массивы `DefaultAudioPrefetchExtensions` (`11` форматов: `.mp3`, `.flac`, `.aac`, `.m4a`, `.ogg`, `.wav`, `.wma`, `.opus`, `.alac`, `.aiff`, `.ape`) и `DefaultVideoPrefetchExtensions` (`13` форматов: `.mp4`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.webm`, `.flv`, `.m4v`, `.ts`, `.3gp`, `.mpeg`, `.mpg`, `.vob`), а также пользовательские строки `CustomAudioPrefetchExtensions` и `CustomVideoPrefetchExtensions` с нормализацией, приведением к `.ext` в нижнем регистре и отсевом дублей встроенных (`ParseCustomExtensions`, `NormalizeCustomExtensionsString`, `BuildEffectiveExtensionSet`). Изменения затрагивают исключительно выбор окна префетча (`ResolvePrefetchWindowMb`) и не влияют на парсеры отправки (`AudioMetadataExtractor`, `VideoMetadataExtractor`).
+   - При пересечении кастомных или встроенных расширений между аудио и видео в `ResolvePrefetchWindowMb` выбирается большее из двух окон (`Math.Max(audioWindowMb, videoWindowMb)`).
+2. **Учёт реального продвижения вперёд (`ForwardSpanBytes`) и честная граница `HasStreamingStarted` (`TelegramService.cs`)**:
+   - В `FileReadSequence` вместо `AccumulatedSequentialBytes` и `ChunkBytesRead` введены `SegmentStartOffset`, `MaxEndOffset` и вычисляемый `ForwardSpanBytes = MaxEndOffset - SegmentStartOffset` (`RecordReadProgress`), сбрасываемые при `Seek` (непоследовательном смещении) и по TTL кэша.
+   - Условия активации в `EvaluateIsMetadataProbe` (`hasActiveStreaming = audit.HasStreamingStarted || forwardSpanBytes > activationThresholdBytes`), `TriggerContinuousPrefetch` (`seq.ForwardSpanBytes <= activationThresholdBytes`) и вызовах `audit.MarkStreamingStarted()` приведены к единому строгому критерию превышения `ForwardSpanBytes > activationThresholdBytes`, а `isFirstMb` оставлен строго по смещению `0..1 МБ`.
+3. **Точечная 1-секундная дедупликация повторов в `[Cache RAM]` (`TelegramService.cs`)**:
+   - В `TryAcquireRamInfoLog` для запросов `bytesSent > 4096` каждое уникальное сочетание `(offset, bytesSent)` в текущем чанке логируется на уровне `Info` сразу, а повторные обращения с теми же `offset` и `bytesSent` в пределах `1000` мс (словарь `RecentLoggedRanges`) сворачиваются в счётчик `(+N микро-чтений)`, сохраняя полную прозрачность читаемых диапазонов без спама в логе. Для микро-запросов `<= 4096` байт сохранён прежний `1`-секундный троттлинг.
+4. **Обновление UI настроек (`AuthSettingsForm.cs`)**:
+   - На вкладке «Сервер и Диск» переименована строка «Буфер упреждения для видео (МБ):», добавлена настройка «Буфер упреждения для прочих файлов (МБ):» (`0..100`), а также поля «Доп. аудио-расширения:» и «Доп. видео-расширения:» с подсказками встроенных списков и автонормализацией при сохранении.
