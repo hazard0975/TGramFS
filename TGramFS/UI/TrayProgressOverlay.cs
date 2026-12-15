@@ -1491,9 +1491,10 @@ namespace TGramFS.UI
                 return;
             }
 
-            // Если для этого файла передача уже была завершена на 100%, игнорируем любые остаточные/запоздалые обновления
-            // только пока активен таймер завершения (_completionTimer.Enabled), чтобы не сбивать финальную плашку
-            if (_isCompleted && _currentFileName == fileName && _direction == direction)
+            // Если для этого файла полная передача уже была завершена на 100%, игнорируем любые остаточные/запоздалые обновления
+            // пока активен таймер завершения (_completionTimer.Enabled), чтобы не сбивать финальную плашку.
+            // Плашку завершения метаданных (_isMetadata == true) прерываем сразу при поступлении прогресса реального скачивания.
+            if (_isCompleted && !_isMetadata && _currentFileName == fileName && _direction == direction)
             {
                 if (_completionTimer.Enabled)
                 {

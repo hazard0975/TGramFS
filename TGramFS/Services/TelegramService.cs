@@ -8834,22 +8834,16 @@ namespace TGramFS.Services
 
         private static bool TryAcquireRamInfoLog(FileReadSequence readSeq, long chunkIdx, long offset, int bytesSent, DateTime nowUtc, out int suppressedMicroReads)
         {
-            if (chunkIdx != readSeq.LastLoggedChunkIndex)
-            {
-                suppressedMicroReads = readSeq.SuppressedMicroReads;
-                readSeq.SuppressedMicroReads = 0;
-                readSeq.LastLoggedChunkIndex = chunkIdx;
-                readSeq.LastRamInfoLogUtc = nowUtc;
-                readSeq.RecentLoggedRanges.Clear();
-                readSeq.RecentLoggedRanges[(offset, bytesSent)] = nowUtc;
-                return true;
-            }
+            const double DedupWindowMs = 1000.0;
+            const int MaxRecentLoggedRanges = 512;
 
+            bool sameChunk = chunkIdx == readSeq.LastLoggedChunkIndex;
             var rangeKey = (offset, bytesSent);
             bool isDuplicateWithinWindow = readSeq.RecentLoggedRanges.TryGetValue(rangeKey, out var lastRangeLogUtc) &&
-                                           (nowUtc - lastRangeLogUtc).TotalMilliseconds < 1000;
-            bool isSmallRepeatedChunkRead = bytesSent <= 4096 &&
-                                            (nowUtc - readSeq.LastRamInfoLogUtc).TotalMilliseconds < 1000;
+                                           (nowUtc - lastRangeLogUtc).TotalMilliseconds < DedupWindowMs;
+            bool isSmallRepeatedChunkRead = sameChunk &&
+                                            bytesSent <= 4096 &&
+                                            (nowUtc - readSeq.LastRamInfoLogUtc).TotalMilliseconds < DedupWindowMs;
 
             if (!isDuplicateWithinWindow && !isSmallRepeatedChunkRead)
             {
@@ -8857,10 +8851,46 @@ namespace TGramFS.Services
                 readSeq.SuppressedMicroReads = 0;
                 readSeq.LastLoggedChunkIndex = chunkIdx;
                 readSeq.LastRamInfoLogUtc = nowUtc;
-                if (readSeq.RecentLoggedRanges.Count >= 32)
+
+                if (readSeq.RecentLoggedRanges.Count >= MaxRecentLoggedRanges)
                 {
-                    readSeq.RecentLoggedRanges.Clear();
+                    List<(long offset, int length)>? expiredKeys = null;
+                    foreach (var kv in readSeq.RecentLoggedRanges)
+                    {
+                        if ((nowUtc - kv.Value).TotalMilliseconds >= DedupWindowMs)
+                        {
+                            expiredKeys ??= new List<(long offset, int length)>();
+                            expiredKeys.Add(kv.Key);
+                        }
+                    }
+
+                    if (expiredKeys != null)
+                    {
+                        foreach (var key in expiredKeys)
+                        {
+                            readSeq.RecentLoggedRanges.Remove(key);
+                        }
+                    }
+
+                    while (readSeq.RecentLoggedRanges.Count >= MaxRecentLoggedRanges)
+                    {
+                        (long offset, int length) oldestKey = default;
+                        DateTime oldestUtc = DateTime.MaxValue;
+                        bool found = false;
+                        foreach (var kv in readSeq.RecentLoggedRanges)
+                        {
+                            if (!found || kv.Value < oldestUtc)
+                            {
+                                oldestUtc = kv.Value;
+                                oldestKey = kv.Key;
+                                found = true;
+                            }
+                        }
+                        if (!found) break;
+                        readSeq.RecentLoggedRanges.Remove(oldestKey);
+                    }
                 }
+
                 readSeq.RecentLoggedRanges[rangeKey] = nowUtc;
                 return true;
             }
@@ -8980,7 +9010,6 @@ namespace TGramFS.Services
                     readSeq.SequentialCount = 1;
                     readSeq.SegmentStartOffset = -1;
                     readSeq.MaxEndOffset = -1;
-                    readSeq.RecentLoggedRanges.Clear();
                     if (readSeq.LastChunkIndex != -1)
                     {
                         _workerPool?.CancelPendingChunksForFile(effectiveChannelId, messageId);
@@ -8993,7 +9022,7 @@ namespace TGramFS.Services
                 long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
                 RecordReadProgress(readSeq, offset, length);
                 reachedActivationThreshold = readSeq.ForwardSpanBytes > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.SequentialCount, readSeq.ForwardSpanBytes, audit, activationThresholdBytes);
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.ForwardSpanBytes, audit, activationThresholdBytes);
                 shouldLogInfo = TryAcquireRamInfoLog(readSeq, currentChunkIdx, offset, length, now, out suppressedMicroReads);
             }
 
@@ -9178,7 +9207,6 @@ namespace TGramFS.Services
                     readSeq.SequentialCount = 1;
                     readSeq.SegmentStartOffset = -1;
                     readSeq.MaxEndOffset = -1;
-                    readSeq.RecentLoggedRanges.Clear();
                     if (readSeq.LastChunkIndex != -1)
                     {
                         _workerPool?.CancelPendingChunksForFile(effectiveChannelId, messageId);
@@ -9191,7 +9219,7 @@ namespace TGramFS.Services
                     ? Math.Max(readSeq.MaxEndOffset, offset + length) - Math.Min(readSeq.SegmentStartOffset, offset)
                     : length;
                 reachedActivationThreshold = previewSpan > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.SequentialCount, previewSpan, audit, activationThresholdBytes);
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, previewSpan, audit, activationThresholdBytes);
             }
 
             if (offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
@@ -9376,18 +9404,7 @@ namespace TGramFS.Services
                     continue;
                 }
 
-                // 2. Адаптивный выбор размера чанка MTProto и загрузка строго через единый пул воркеров:
-                // - Для маленьких файлов (<= 256 КБ): качаем файл целиком [Зонд 256 КБ].
-                // - Первый мегабайт (0..1 МБ):
-                //     * При чтении в пределах первой четверти (0..256 КБ): качаем ровно 256 КБ [Зонд 256 КБ - 1/4].
-                //       Это мгновенно закрывает чтение тегов/обложек плеерами и экономит 75% сетевого трафика.
-                //     * При чтении дальше первой четверти (256 КБ..1 МБ): клиент явно копирует или воспроизводит файл.
-                //       Вместо трех отдельных запросов по 256 КБ делаем ОДИН монолитный запрос на оставшиеся 768 КБ [Зонд 768 КБ - 2..4/4].
-                //       Universal Interval Merger сшивает обе части в готовый 1 МБ блок в ОЗУ.
-                // - Хвостовой зонд (isTailProbe в последних 512 КБ больших файлов): качаем квантом 256 КБ без префетча.
-                // - Начиная со второго мегабайта (>= 1 МБ) при обычном стриминге/копировании: качаем полными 1 МБ (1 048 576 байт).
-
-                // Единый канонический размер чанка MTProto (1 МБ) с монолитным остатком в конце файла:
+                // 2. Единый канонический размер чанка MTProto (1 МБ) с монолитным остатком в конце файла:
                 // - Каждый полный чанк (#1, #2, #3...) скачивается ровно по 1 048 576 байт (1 МБ).
                 // - Последний чанк файла (#N) скачивается ровно на остаток от границы чанка до EOF (1 монолитный запрос).
                 // - Маленькие файлы (<= 1 МБ) скачиваются целиком за 1 запрос.
@@ -9528,7 +9545,6 @@ namespace TGramFS.Services
             long offset,
             long length,
             long actualTotalSize,
-            int sequentialCount,
             long forwardSpanBytes,
             NetworkTransferAudit audit,
             long activationThresholdBytes)
@@ -9545,10 +9561,11 @@ namespace TGramFS.Services
             // 2) Зонд первого мегабайта: строго в пределах 0..1 МБ по смещению (повторы чтения внутри 1-го чанка не накручивают порог)
             bool isFirstMb = offset >= 0 && length > 0 && (offset + length) <= 1048576L;
 
-            // 3) Одиночный точечный запрос малого размера (например, кадр для миниатюры видео в середине файла) —
-            // считается зондом ТОЛЬКО до начала реального стриминга/чтения файла (иначе перемотка в плеере ложно считается зондом).
+            // 3) Малые точечные запросы (<= 256 КБ) — считаются зондами ТОЛЬКО до начала реального стриминга/чтения файла
+            // (в том числе при переходе на соседний чанк вроде PE-ресурсов mstsc.exe #1 -> #2 до порога activationThresholdBytes),
+            // чтобы не слать ложный OnDownloadProgress и не перебивать плашку метаданных без последующего OnDownloadCompleted.
             bool hasActiveStreaming = audit.HasStreamingStarted || forwardSpanBytes > activationThresholdBytes;
-            bool isSinglePointProbe = !hasActiveStreaming && length <= 262144L && sequentialCount <= 1;
+            bool isSinglePointProbe = !hasActiveStreaming && length <= 262144L;
 
             return isTailProbe || isFirstMb || isSinglePointProbe;
         }

@@ -1707,5 +1707,10 @@
 - [x] **8.197. Учёт `pinned_peers` при синхронизации папки Telegram и чистка формата лога (`DECISIONS_LOG #205`, `TelegramService.cs`)**:
   - В `SyncChannelsToTelegramFolderAsync` (`TelegramService.cs`) при сборе `existingPeerIds` и `peerIds` (поиск якорных каналов в дублях) список каналов формируется из `include_peers` и `pinned_peers` вместе, исключая бесконечное повторное добавление закреплённых в папке Telegram каналов.
   - В `UpdateDialogFilterWithFallbackAsync` убраны подчёркивания в логе (`в БД: ...`, `из них в pinned: ...`, `в exclude: ...`).
+- [x] **8.198. Исправление дедупликации `[Cache RAM]` между чанками, прерывание плашки метаданных скачиванием и чистка комментария (`DECISIONS_LOG #206`, `TelegramService.cs`, `TrayProgressOverlay.cs`)**:
+  - В `TryAcquireRamInfoLog`, `TryReadFromMemoryCacheFast` и `DownloadSingleDocumentSliceAsync` убран сброс `RecentLoggedRanges` при смене чанка и `seek` (оставлен только при истечении `TTL`), `isSmallRepeatedChunkRead` ограничен текущим чанком, лимит словаря повышен с `32` до `512` с удалением просроченных (`>= 1000 мс`) и самых старых записей вместо полной очистки.
+  - В `TrayProgressOverlay.UpdateProgressInternal` добавлена проверка `!_isMetadata`, чтобы `OnDownloadProgress` сразу прерывал плашку `МЕТАДАННЫЕ ПОЛУЧЕНЫ` без скрытия оверлея и пропуска первых `6–8 МБ` при копировании (при сохранении защиты для `CompleteTransfer` и уровня `INFO` для `Остановлен активный _completionTimer`).
+  - В `EvaluateIsMetadataProbe` из `isSinglePointProbe` убрано ограничение `sequentialCount <= 1` (и неиспользуемый параметр `sequentialCount`), чтобы малые зонды `<= 256 КБ` на соседнем чанке (например, `mstsc.exe #1 -> #2`) до порога `StreamingActivationThresholdMb` не слали ложный `OnDownloadProgress`.
+  - Удалён устаревший комментарий про схему `256 КБ / 768 КБ` в `DownloadSingleDocumentSliceAsync`.
 
 

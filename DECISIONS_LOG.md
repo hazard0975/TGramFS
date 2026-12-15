@@ -5641,3 +5641,29 @@ _telegramService.UpdateSettings(_settings);
 2. **Форматирование лога**:
    - В `UpdateDialogFilterWithFallbackAsync` убраны подчёркивания в диагностических метках лога: `из них в pinned: ...` и `в exclude: ...` (вместо `из_них_в_pinned` и `в_exclude`), а также дополнительно `в БД: ...` (вместо `в_БД`).
 
+---
+
+## 206. Исправление дедупликации `[Cache RAM]` при прыжках между чанками, прерывание плашки метаданных реальным скачиванием и очистка устаревшего комментария (`TelegramService.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и первопричина (по разбору логов `.dll`/`.exe` и копирования папки):
+1. **Сброс `1`-секундной дедупликации `[Cache RAM]` (`73.7–78.3%` дублей в логе)**:
+   - При чтении PE-метаданных (`.dll`/`.exe`) Windows повторяла одинаковые диапазоны через `9–15 мс` (например, `mstsc.exe` `00:26:09.551 -> 00:26:09.560`, `amd_comgr.dll` `00:26:16.353 -> 00:26:16.368`, `sppsvc.exe` — все `60` строк за `0.85 с`), но в `TryAcquireRamInfoLog` словарь `RecentLoggedRanges` полностью очищался при любой смене `chunkIdx`, при любом `seek` в `TryReadFromMemoryCacheFast` / `DownloadSingleDocumentSliceAsync`, а также целиком сбрасывался при `Count >= 32` (переполнялся даже внутри одного чанка, например `amdhip64.dll #75` с `62+` диапазонами).
+2. **Подавление прогресса реального скачивания плашкой `МЕТАДАННЫЕ ПОЛУЧЕНЫ`**:
+   - В `TrayProgressOverlay.UpdateProgressInternal` условие `if (_isCompleted && _currentFileName == fileName && _direction == direction)` не проверяло `!_isMetadata`, хотя `CompleteMetadata` выставляет `_isMetadata = true; _isCompleted = true;`, а ниже в том же методе (`contextChanged`) уже предусмотрен переход из метаданных в загрузку. В результате при копировании файлов прогресс скачивания отбрасывался все `1.4 с` действия `_completionTimer`, оверлей скрывался посреди активной загрузки и появлялся только с `6–8 МБ` (а для файлов `3.5–6.5 МБ` не показывался вообще).
+3. **Ложный `OnDownloadProgress` на соседнем зонде (`mstsc.exe #1 -> #2`)**:
+   - В `EvaluateIsMetadataProbe` условие `isSinglePointProbe` требовало `sequentialCount <= 1`, из-за чего малое `16 КБ` чтение `#2/4` после `#1/4` до порога `StreamingActivationThresholdMb` (`2 МБ`) считалось полноценным скачиванием и слало `OnDownloadProgress` без последующего `OnDownloadCompleted`. При разрешении прерывать `CompleteMetadata` это приводило бы к зависанию плашки загрузки.
+4. **Устаревший комментарий**:
+   - В `DownloadSingleDocumentSliceAsync` над актуальным блоком единого `1 МБ` чанка оставался неактуальный комментарий про старую схему `256 КБ / 768 КБ`.
+
+### Принятое решение:
+1. **Дедупликация `[Cache RAM]` (`TelegramService.cs`)**:
+   - В `TryAcquireRamInfoLog` убран сброс `RecentLoggedRanges` при смене `chunkIdx` (глобальный `offset` уже различает чанки); `1`-секундный троттлинг мелких чтений `<= 4096` байт (`isSmallRepeatedChunkRead`) ограничен совпадением `sameChunk`, чтобы первое чтение нового чанка не подавлялось.
+   - Убраны вызовы `readSeq.RecentLoggedRanges.Clear()` на непоследовательном `seek` в `TryReadFromMemoryCacheFast` и `DownloadSingleDocumentSliceAsync` (сброс по истечении `TTL` сессии сохранён).
+   - Лимит словаря `RecentLoggedRanges` увеличен с `32` до `512` (`MaxRecentLoggedRanges`); при достижении лимита удаляются сначала просроченные записи (`>= 1000 мс`), а при необходимости — самые старые, без полной очистки словаря.
+2. **Оверлей и классификация зондов (`TrayProgressOverlay.cs`, `TelegramService.cs`, Вариант А)**:
+   - В `TrayProgressOverlay.UpdateProgressInternal` добавлена проверка `!_isMetadata`: полная передача (`CompleteTransfer`) по-прежнему защищена от запоздалых обновлений, а плашка `МЕТАДАННЫЕ ПОЛУЧЕНЫ` (`_isMetadata == true`) сразу прерывается и перерисовывается в прогресс скачивания без скрытия окна. Логирование `Остановлен активный _completionTimer` оставлено на уровне `INFO` (по решению пользователя; отложенный показ `CompleteMetadata` отложен на будущее после наблюдений).
+   - В `EvaluateIsMetadataProbe` из `isSinglePointProbe` убрано ограничение `sequentialCount <= 1` (и неиспользуемый параметр `sequentialCount` у `private static` метода и двух его вызовов; поле `FileReadSequence.SequentialCount` не удалялось). Малые запросы (`<= 256 КБ`) до превышения `activationThresholdBytes` остаются зондами, а крупные чтения копирования (`512 КБ` / `1 МБ`) по-прежнему переводят оверлей в скачивание на `#2`.
+3. **Чистка комментария (`TelegramService.cs`)**:
+   - Удалён устаревший комментарий про адаптивную схему `256 КБ / 768 КБ` в `DownloadSingleDocumentSliceAsync`.
+
+
