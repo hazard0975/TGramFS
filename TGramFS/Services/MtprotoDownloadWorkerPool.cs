@@ -490,6 +490,7 @@ namespace TGramFS.Services
 
                     if (fileBase is Upload_File uploadFile && uploadFile.bytes != null && uploadFile.bytes.Length > 0)
                     {
+                        TelegramService.RecordDownloadChunkHourlyRequest();
                         byte[] finalChunkBytes;
                         if (partialExisting != null && partialExisting.Length > 0)
                         {
@@ -704,6 +705,7 @@ namespace TGramFS.Services
 
                                 if (fileBase is Upload_File uploadFile && uploadFile.bytes != null && uploadFile.bytes.Length > 0)
                                 {
+                                    TelegramService.RecordDownloadChunkHourlyRequest();
                                     await RandomAccess.WriteAsync(handle, uploadFile.bytes, chunkOffset, cancellationToken);
                                     long currentTotal = Interlocked.Add(ref totalDownloadedBytes, uploadFile.bytes.Length);
                                     onProgress?.Invoke(currentTotal, totalSize);

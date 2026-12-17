@@ -44,6 +44,7 @@ namespace TGramFS.UI
         private CheckBox _chkEnableAutoBackup = null!;
         private NumericUpDown _numDebounceMinutes = null!;
         private CheckBox _chkBackupOnExit = null!;
+        private CheckBox _chkCompressBackup = null!;
         private CheckBox _chkCheckOnStartup = null!;
         private NumericUpDown _numRemoteCheckInterval = null!;
         private Label _lblBackupStatus = null!;
@@ -787,6 +788,8 @@ namespace TGramFS.UI
             _numDebounceMinutes.Enabled = _chkEnableAutoBackup.Checked;
             _chkEnableAutoBackup.CheckedChanged += (s, e) => _numDebounceMinutes.Enabled = _chkEnableAutoBackup.Checked;
 
+            _chkCompressBackup = UIFactory.CreateCheckBox("Сжимать резервную копию в ZIP перед отправкой в Telegram", _settings.Database.Backup.CompressBackup, registerScaler: RegisterDpiScaler);
+
             _chkCheckOnStartup = UIFactory.CreateCheckBox("Проверять наличие свежей базы в Telegram (сценарий Дом/Работа)", _settings.Database.Backup.CheckForRemoteOnStartup, registerScaler: RegisterDpiScaler);
 
             _numRemoteCheckInterval = UIFactory.CreateNumericInput(1, 120, _settings.Database.Backup.RemoteCheckIntervalMinutes > 0 ? _settings.Database.Backup.RemoteCheckIntervalMinutes : 5, 80, registerScaler: RegisterDpiScaler);
@@ -794,7 +797,7 @@ namespace TGramFS.UI
             _numRemoteCheckInterval.Enabled = _chkCheckOnStartup.Checked;
             _chkCheckOnStartup.CheckedChanged += (s, e) => _numRemoteCheckInterval.Enabled = _chkCheckOnStartup.Checked;
 
-            pnlAutoBackupInner.Controls.AddRange(new Control[] { _chkBackupOnExit, _chkEnableAutoBackup, rowDebounce, _chkCheckOnStartup, rowRemoteCheck });
+            pnlAutoBackupInner.Controls.AddRange(new Control[] { _chkBackupOnExit, _chkEnableAutoBackup, rowDebounce, _chkCompressBackup, _chkCheckOnStartup, rowRemoteCheck });
             grpAutoBackup.Controls.Add(pnlAutoBackupInner);
 
             // 3. Рамка: Ручные действия
@@ -1751,6 +1754,7 @@ namespace TGramFS.UI
             _settings.Database.Backup.EnableAutoBackup = _chkEnableAutoBackup.Checked;
             _settings.Database.Backup.DebounceMinutes = (int)_numDebounceMinutes.Value;
             _settings.Database.Backup.BackupOnExit = _chkBackupOnExit.Checked;
+            _settings.Database.Backup.CompressBackup = _chkCompressBackup.Checked;
             _settings.Database.Backup.CheckForRemoteOnStartup = _chkCheckOnStartup.Checked;
             _settings.Database.Backup.RemoteCheckIntervalMinutes = (int)_numRemoteCheckInterval.Value;
             // Не затираем LastSyncedBackupMessageId, если он успел обновиться в фоне пока окно настроек было открыто

@@ -1203,6 +1203,19 @@ namespace TGramFS.UI
                         Col3 = deleteStatus,
                         ForeColor = UITheme.TextMain
                     });
+
+                    string downloadStatus = snap.DownloadWindowResetUtc.HasValue
+                        ? $"без лимита • {FormatFixedWindowReset(snap.DownloadWindowResetUtc)}"
+                        : "без лимита (окно не запущено)";
+
+                    rows.Add(new DetailRowModel
+                    {
+                        Key = "rate:download",
+                        Col1 = "Скачивание (чанков)",
+                        Col2 = snap.DownloadChunkCount.ToString("N0", RuCulture),
+                        Col3 = downloadStatus,
+                        ForeColor = UITheme.TextMain
+                    });
                     break;
                 }
             }

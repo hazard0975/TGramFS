@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -216,6 +217,7 @@ namespace TGramFS.Services
             }
 
             string? snapshotPath = null;
+            string? tempZipPath = null;
             try
             {
                 LastBackupError = null;
@@ -343,13 +345,32 @@ namespace TGramFS.Services
                     $"📦 Размер базы: {sizeMb:F2} МБ\n" +
                     $"🏷️ Причина: {triggerReason}";
 
-                // 4. Загрузка в Telegram канал
+                // 4. Загрузка в Telegram канал (при включённой опции — во временном ZIP-архиве, локальный .db сохраняется)
+                string uploadPath = snapshotPath;
+                string uploadFileName = fileName;
+                double? zipSizeMb = null;
+                if (backupSettingsConfig.CompressBackup)
+                {
+                    uploadFileName = $"base_{timestamp}.zip";
+                    tempZipPath = Path.Combine(backupDir, uploadFileName);
+                    var sw = Stopwatch.StartNew();
+                    string srcPath = snapshotPath;
+                    string dstZipPath = tempZipPath;
+                    await Task.Run(() => CompressDatabaseToZip(srcPath, fileName, dstZipPath));
+                    sw.Stop();
+
+                    var zipFi = new FileInfo(tempZipPath);
+                    zipSizeMb = (double)zipFi.Length / (1024 * 1024);
+                    uploadPath = tempZipPath;
+                    AppLogger.Info("DatabaseBackup", $"Снимок сжат в ZIP ('{uploadFileName}'): {sizeMb:F2} МБ -> {zipSizeMb.Value:F2} МБ за {sw.ElapsedMilliseconds} мс.");
+                }
+
                 (int MessageId, long ChannelId) uploadResult;
-                using (var fs = new FileStream(snapshotPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var fs = new FileStream(uploadPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     uploadResult = await _telegramService.UploadBackupDocumentAsync(
                         fs,
-                        fileName,
+                        uploadFileName,
                         caption);
                 }
 
@@ -372,8 +393,16 @@ namespace TGramFS.Services
                 // 5. Ротация локальных копий (оставляем последние 5 локальных снимков)
                 RotateLocalBackups(backupDir, keepCount: 5);
 
-                AppLogger.Info("DatabaseBackup", $"Резервная копия базы данных успешно отправлена в Telegram! (Размер: {sizeMb:F2} МБ).");
-                OnBackupCompleted?.Invoke($"Успешно отправлено в Telegram ({sizeMb:F2} МБ)");
+                if (zipSizeMb.HasValue)
+                {
+                    AppLogger.Info("DatabaseBackup", $"Резервная копия базы данных успешно отправлена в Telegram! (Размер базы: {sizeMb:F2} МБ, ZIP: {zipSizeMb.Value:F2} МБ).");
+                    OnBackupCompleted?.Invoke($"Успешно отправлено в Telegram (ZIP: {zipSizeMb.Value:F2} МБ)");
+                }
+                else
+                {
+                    AppLogger.Info("DatabaseBackup", $"Резервная копия базы данных успешно отправлена в Telegram! (Размер: {sizeMb:F2} МБ).");
+                    OnBackupCompleted?.Invoke($"Успешно отправлено в Telegram ({sizeMb:F2} МБ)");
+                }
                 return true;
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
@@ -396,6 +425,10 @@ namespace TGramFS.Services
             }
             finally
             {
+                if (!string.IsNullOrEmpty(tempZipPath) && File.Exists(tempZipPath))
+                {
+                    try { File.Delete(tempZipPath); } catch { }
+                }
                 _backupLock.Release();
             }
         }
@@ -534,11 +567,12 @@ namespace TGramFS.Services
                 return false;
             }
 
-            string tempRestoreFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "backups", "restore_incoming.db");
+            string backupsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "backups");
+            string tempRestoreFile = Path.Combine(backupsDir, "restore_incoming.db");
+            string? tempZipRestoreFile = null;
             try
             {
                 statusCallback?.Invoke("Скачивание резервной копии из Telegram...");
-                string backupsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "backups");
                 Directory.CreateDirectory(backupsDir);
 
                 if (File.Exists(tempRestoreFile))
@@ -546,7 +580,19 @@ namespace TGramFS.Services
                     try { File.Delete(tempRestoreFile); } catch { }
                 }
 
-                using (var fs = new FileStream(tempRestoreFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                bool isZip = IsZipBackupDocument(document);
+                string downloadTargetFile = tempRestoreFile;
+                if (isZip)
+                {
+                    tempZipRestoreFile = Path.Combine(backupsDir, "restore_incoming.zip");
+                    if (File.Exists(tempZipRestoreFile))
+                    {
+                        try { File.Delete(tempZipRestoreFile); } catch { }
+                    }
+                    downloadTargetFile = tempZipRestoreFile;
+                }
+
+                using (var fs = new FileStream(downloadTargetFile, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     await _telegramService.DownloadBackupDocumentAsync(document, fs, (cur, tot) =>
                     {
@@ -556,6 +602,13 @@ namespace TGramFS.Services
                             statusCallback?.Invoke($"Скачивание из Telegram: {pct}%");
                         }
                     });
+                }
+
+                if (isZip && tempZipRestoreFile != null)
+                {
+                    statusCallback?.Invoke("Распаковка резервной копии...");
+                    string zipToExtract = tempZipRestoreFile;
+                    await Task.Run(() => ExtractDatabaseFromZip(zipToExtract, tempRestoreFile));
                 }
 
                 statusCallback?.Invoke("Применение резервной копии к базе данных...");
@@ -594,6 +647,10 @@ namespace TGramFS.Services
             }
             finally
             {
+                if (!string.IsNullOrEmpty(tempZipRestoreFile) && File.Exists(tempZipRestoreFile))
+                {
+                    try { File.Delete(tempZipRestoreFile); } catch { }
+                }
                 if (File.Exists(tempRestoreFile))
                 {
                     try { File.Delete(tempRestoreFile); } catch { }
@@ -630,6 +687,7 @@ namespace TGramFS.Services
             }
 
             string? tempRestoreFile = null;
+            string? tempZipRestoreFile = null;
             try
             {
                 string trigger = isResumeOrStartup ? "при старте/пробуждении" : "по фоновому таймеру";
@@ -684,8 +742,8 @@ namespace TGramFS.Services
                 // Безопасно накатываем свежую копию из Telegram без лишних вопросов
                 AppLogger.Info("DatabaseBackup", $"[Синхронизация] Найдена свежая база от {senderMachine} (Message #{latestMsgId}, {backupInfo.Value.Size / 1024.0:F1} КБ от {backupInfo.Value.Date.ToLocalTime():yyyy-MM-dd HH:mm:ss}). Применение...");
 
-                tempRestoreFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "backups", "restore_incoming.db");
                 string backupsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "backups");
+                tempRestoreFile = Path.Combine(backupsDir, "restore_incoming.db");
                 Directory.CreateDirectory(backupsDir);
 
                 if (File.Exists(tempRestoreFile))
@@ -693,9 +751,30 @@ namespace TGramFS.Services
                     try { File.Delete(tempRestoreFile); } catch { }
                 }
 
-                using (var fs = new FileStream(tempRestoreFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                bool isZip = IsZipBackupDocument(backupInfo.Value.Document) ||
+                             (!string.IsNullOrEmpty(backupInfo.Value.FileName) && backupInfo.Value.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+                string downloadTargetFile = tempRestoreFile;
+                if (isZip)
+                {
+                    tempZipRestoreFile = Path.Combine(backupsDir, "restore_incoming.zip");
+                    if (File.Exists(tempZipRestoreFile))
+                    {
+                        try { File.Delete(tempZipRestoreFile); } catch { }
+                    }
+                    downloadTargetFile = tempZipRestoreFile;
+                }
+
+                using (var fs = new FileStream(downloadTargetFile, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     await _telegramService.DownloadBackupDocumentAsync(backupInfo.Value.Document, fs);
+                }
+
+                if (isZip && tempZipRestoreFile != null)
+                {
+                    AppLogger.Info("DatabaseBackup", $"[Синхронизация] Распаковка ZIP-архива резервной копии ('{backupInfo.Value.FileName}')...");
+                    string zipToExtract = tempZipRestoreFile;
+                    string dbTarget = tempRestoreFile;
+                    await Task.Run(() => ExtractDatabaseFromZip(zipToExtract, dbTarget));
                 }
 
                 _dbManager.RestoreFromSnapshot(tempRestoreFile);
@@ -733,11 +812,63 @@ namespace TGramFS.Services
             }
             finally
             {
+                if (!string.IsNullOrEmpty(tempZipRestoreFile) && File.Exists(tempZipRestoreFile))
+                {
+                    try { File.Delete(tempZipRestoreFile); } catch { }
+                }
                 if (!string.IsNullOrEmpty(tempRestoreFile) && File.Exists(tempRestoreFile))
                 {
                     try { File.Delete(tempRestoreFile); } catch { }
                 }
                 _backupLock.Release();
+            }
+        }
+
+        private static bool IsZipBackupDocument(TL.Document? document)
+        {
+            string? fileName = document?.attributes?.OfType<TL.DocumentAttributeFilename>().FirstOrDefault()?.file_name;
+            return !string.IsNullOrEmpty(fileName) && fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void CompressDatabaseToZip(string sourceDbPath, string entryFileName, string destinationZipPath)
+        {
+            using var zipFs = new FileStream(destinationZipPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using var archive = new ZipArchive(zipFs, ZipArchiveMode.Create);
+            var entry = archive.CreateEntry(entryFileName, CompressionLevel.Fastest);
+            entry.LastWriteTime = new DateTimeOffset(File.GetLastWriteTime(sourceDbPath));
+            using var entryStream = entry.Open();
+            using var srcFs = new FileStream(sourceDbPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            srcFs.CopyTo(entryStream);
+        }
+
+        private static void ExtractDatabaseFromZip(string zipPath, string destinationDbPath)
+        {
+            using var zipFs = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(zipFs, ZipArchiveMode.Read);
+
+            var dbEntry = archive.Entries.FirstOrDefault(e =>
+                !string.IsNullOrEmpty(e.Name) &&
+                e.Name.EndsWith(".db", StringComparison.OrdinalIgnoreCase) &&
+                !Path.IsPathRooted(e.FullName) &&
+                !e.FullName.Split('/', '\\').Contains(".."));
+
+            if (dbEntry == null)
+            {
+                throw new InvalidDataException("ZIP-архив резервной копии не содержит файл базы данных (*.db).");
+            }
+
+            if (dbEntry.Length == 0)
+            {
+                throw new InvalidDataException($"Файл базы данных '{dbEntry.Name}' внутри ZIP-архива пуст.");
+            }
+
+            using var entryStream = dbEntry.Open();
+            using var outFs = new FileStream(destinationDbPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            entryStream.CopyTo(outFs);
+
+            if (outFs.Length == 0)
+            {
+                throw new InvalidDataException($"Распакованный файл базы данных '{dbEntry.Name}' пуст.");
             }
         }
 

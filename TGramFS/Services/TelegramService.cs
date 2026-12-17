@@ -165,6 +165,9 @@ namespace TGramFS.Services
         public int DeleteMessageCount { get; init; }
         public DateTime? DeleteWindowResetUtc { get; init; }
 
+        public int DownloadChunkCount { get; init; }
+        public DateTime? DownloadWindowResetUtc { get; init; }
+
         public List<ActiveFloodBannerState> ActiveFloods { get; init; } = new();
         public List<ActiveTransferSnapshot> Uploads { get; init; } = new();
         public List<ActiveTransferSnapshot> Downloads { get; init; } = new();
@@ -4860,7 +4863,9 @@ namespace TGramFS.Services
                 _globalPacingLock.Release();
             }
             AdaptPacingDelay(20);
-            AppLogger.Warn("TelegramService", $"[Download Flood] Получен FLOOD_WAIT на {seconds} сек при скачивании. Пауза скачивания до {_downloadFloodWaitUntilUtc.ToLocalTime():HH:mm:ss}. Пейсинг скачивания адаптирован до {_globalPacingDelayMs} мс.");
+            int dlChunks = GetDownloadHourlyStats(DateTime.UtcNow, out DateTime? dlResetUtc);
+            string dlResetText = dlResetUtc.HasValue ? $", сброс в {dlResetUtc.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
+            AppLogger.Warn("TelegramService", $"[Download Flood] Получен FLOOD_WAIT на {seconds} сек при скачивании. Пауза скачивания до {_downloadFloodWaitUntilUtc.ToLocalTime():HH:mm:ss}. Пейсинг скачивания адаптирован до {_globalPacingDelayMs} мс. Счётчик Download (без лимита): {dlChunks} чанков{dlResetText}.");
             if (_activeInstance?.IsAuthorized == true)
             {
                 RecordFloodStateAndPersist(seconds, isUploadStopped: false, fileName: fileName, isDownload: true, scope: FloodWaitScope.Download);
@@ -5005,14 +5010,17 @@ namespace TGramFS.Services
         private const int ForwardHourlyRateReferenceLimit = 2000;
         private const int ForwardHourlyCapThreshold = 1920;
         private const int FloodSyncThresholdSeconds = 120;
+        private const int DownloadRatePersistBatchSize = 100;
         private const string RateStateFileName = "rate_state.json";
         private static string RateStateFilePath => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, RateStateFileName);
         private static readonly object _rateStateFileLock = new();
         private static readonly FixedHourlyRateWindow _writeFixedWindow = new(FixedHourlyWindowTotalSeconds);
         private static readonly FixedHourlyRateWindow _forwardFixedWindow = new(FixedHourlyWindowTotalSeconds);
         private static readonly FixedHourlyRateWindow _deleteFixedWindow = new(FixedHourlyWindowTotalSeconds);
+        private static readonly FixedHourlyRateWindow _downloadFixedWindow = new(FixedHourlyWindowTotalSeconds);
         private static DateTime _lastRateStatePersistUtc = DateTime.MinValue;
         private static int _unsavedRateEventsCount = 0;
+        private static int _unsavedDownloadRateEventsCount = 0;
         private static int _lastLoggedUploadPreventiveDelayMs = 0;
         private static int _lastLoggedCaptionPreventiveDelayMs = 0;
         private static int _lastNotifiedCaptionTierDelayMs = 0;
@@ -5227,6 +5235,9 @@ namespace TGramFS.Services
             public int DeleteRpcCount { get; set; }
             public int DeleteMessageCount { get; set; }
 
+            public DateTime? DownloadWindowStartUtc { get; set; }
+            public int DownloadChunkCount { get; set; }
+
             // Устаревшие поля для однократной миграции старого формата rate_state.json
             [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public List<DateTime>? SendTimestampsUtc { get; set; }
@@ -5270,6 +5281,11 @@ namespace TGramFS.Services
         private static void GetDeleteHourlyStats(DateTime nowUtc, out int rpcCount, out int messageCount, out DateTime? resetAtUtc)
         {
             _deleteFixedWindow.GetStats(nowUtc, out rpcCount, out messageCount, out resetAtUtc);
+        }
+
+        private static int GetDownloadHourlyStats(DateTime nowUtc, out DateTime? resetAtUtc)
+        {
+            return _downloadFixedWindow.GetStats(nowUtc, out _, out _, out resetAtUtc);
         }
 
         private static int ComputeHourlyPreventiveDelayMs(int requestsInHour)
@@ -5343,9 +5359,11 @@ namespace TGramFS.Services
                     int forwardCount;
                     int deleteRpcCount = 0;
                     int deleteMsgCount = 0;
+                    int downloadChunkCount = 0;
                     bool hasNewFormat = model.WriteWindowStartUtc.HasValue || model.WriteForcedResetAtUtc.HasValue ||
                                         model.ForwardWindowStartUtc.HasValue || model.ForwardForcedResetAtUtc.HasValue ||
-                                        model.DeleteWindowStartUtc.HasValue;
+                                        model.DeleteWindowStartUtc.HasValue ||
+                                        model.DownloadWindowStartUtc.HasValue;
 
                     if (hasNewFormat)
                     {
@@ -5353,6 +5371,7 @@ namespace TGramFS.Services
                         forwardCount = _forwardFixedWindow.LoadFixed(model.ForwardWindowStartUtc, model.ForwardForcedResetAtUtc, model.ForwardCount, 0, now);
                         _deleteFixedWindow.LoadFixed(model.DeleteWindowStartUtc, null, model.DeleteRpcCount, model.DeleteMessageCount, now);
                         GetDeleteHourlyStats(now, out deleteRpcCount, out deleteMsgCount, out _);
+                        downloadChunkCount = _downloadFixedWindow.LoadFixed(model.DownloadWindowStartUtc, null, model.DownloadChunkCount, 0, now);
                     }
                     else
                     {
@@ -5360,7 +5379,7 @@ namespace TGramFS.Services
                         forwardCount = _forwardFixedWindow.MigrateFromLegacyTimestamps(model.ForwardTimestampsUtc, null, now);
                     }
 
-                    if (writeCount == 0 && forwardCount == 0 && deleteRpcCount == 0 && deleteMsgCount == 0)
+                    if (writeCount == 0 && forwardCount == 0 && deleteRpcCount == 0 && deleteMsgCount == 0 && downloadChunkCount == 0)
                     {
                         DeletePersistedRateStateNoLock();
                         return;
@@ -5369,10 +5388,12 @@ namespace TGramFS.Services
                     GetWriteHourlyStats(now, out _, out int sendCount, out int captionCount, out DateTime? writeReset);
                     GetForwardHourlyStats(now, out DateTime? fwdReset);
                     GetDeleteHourlyStats(now, out deleteRpcCount, out deleteMsgCount, out DateTime? delReset);
+                    downloadChunkCount = GetDownloadHourlyStats(now, out DateTime? dlReset);
                     string writeResetText = writeReset.HasValue ? $", сброс в {writeReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
                     string fwdResetText = fwdReset.HasValue ? $", сброс в {fwdReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
                     string delResetText = delReset.HasValue ? $", сброс в {delReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
-                    AppLogger.Info("TelegramService", $"[Rate Persist] Восстановлено фиксированное окно T0+1ч из {RateStateFileName}: Send+Edit={writeCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}{writeResetText}), Forward={forwardCount}/{ForwardHourlyRateReferenceLimit}{fwdResetText}, Delete={deleteRpcCount} ({deleteMsgCount}{delResetText}).");
+                    string dlResetText = dlReset.HasValue ? $", сброс в {dlReset.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
+                    AppLogger.Info("TelegramService", $"[Rate Persist] Восстановлено фиксированное окно T0+1ч из {RateStateFileName}: Send+Edit={writeCount}/{HourlyRateReferenceLimit} (Send={sendCount}, Edit={captionCount}{writeResetText}), Forward={forwardCount}/{ForwardHourlyRateReferenceLimit}{fwdResetText}, Delete={deleteRpcCount} ({deleteMsgCount}{delResetText}), Download={downloadChunkCount} чанков{dlResetText}.");
                     PersistRateStateNoLock(now);
                 }
                 catch (Exception ex)
@@ -5401,19 +5422,26 @@ namespace TGramFS.Services
 
         private static void PersistRateStateNoLock(DateTime nowUtc)
         {
+            int capturedDownloadUnsaved = Volatile.Read(ref _unsavedDownloadRateEventsCount);
             var w = _writeFixedWindow.ExportState(nowUtc);
             var f = _forwardFixedWindow.ExportState(nowUtc);
             var d = _deleteFixedWindow.ExportState(nowUtc);
+            var dl = _downloadFixedWindow.ExportState(nowUtc);
 
             bool writeEmpty = !w.WindowStartUtc.HasValue && !w.ForcedResetAtUtc.HasValue && w.PrimaryCount == 0 && w.SecondaryCount == 0;
             bool forwardEmpty = !f.WindowStartUtc.HasValue && !f.ForcedResetAtUtc.HasValue && f.PrimaryCount == 0;
             bool deleteEmpty = !d.WindowStartUtc.HasValue && !d.ForcedResetAtUtc.HasValue && d.PrimaryCount == 0 && d.SecondaryCount == 0;
+            bool downloadEmpty = !dl.WindowStartUtc.HasValue && !dl.ForcedResetAtUtc.HasValue && dl.PrimaryCount == 0 && dl.SecondaryCount == 0;
 
-            if (writeEmpty && forwardEmpty && deleteEmpty)
+            if (writeEmpty && forwardEmpty && deleteEmpty && downloadEmpty)
             {
                 DeletePersistedRateStateNoLock();
                 _lastRateStatePersistUtc = nowUtc;
-                _unsavedRateEventsCount = 0;
+                Interlocked.Exchange(ref _unsavedRateEventsCount, 0);
+                if (capturedDownloadUnsaved > 0)
+                {
+                    Interlocked.Add(ref _unsavedDownloadRateEventsCount, -capturedDownloadUnsaved);
+                }
                 return;
             }
 
@@ -5430,14 +5458,20 @@ namespace TGramFS.Services
                     ForwardCount = f.PrimaryCount,
                     DeleteWindowStartUtc = d.WindowStartUtc,
                     DeleteRpcCount = d.PrimaryCount,
-                    DeleteMessageCount = d.SecondaryCount
+                    DeleteMessageCount = d.SecondaryCount,
+                    DownloadWindowStartUtc = dl.WindowStartUtc,
+                    DownloadChunkCount = dl.PrimaryCount
                 };
                 string json = JsonSerializer.Serialize(model);
                 string tmpPath = RateStateFilePath + ".tmp";
                 File.WriteAllText(tmpPath, json);
                 File.Move(tmpPath, RateStateFilePath, overwrite: true);
                 _lastRateStatePersistUtc = nowUtc;
-                _unsavedRateEventsCount = 0;
+                Interlocked.Exchange(ref _unsavedRateEventsCount, 0);
+                if (capturedDownloadUnsaved > 0)
+                {
+                    Interlocked.Add(ref _unsavedDownloadRateEventsCount, -capturedDownloadUnsaved);
+                }
             }
             catch (Exception ex)
             {
@@ -5470,6 +5504,32 @@ namespace TGramFS.Services
                     }
                 }
                 PersistRateStateNoLock(now);
+            }
+        }
+
+        private static void TryPersistDownloadRateStateIfNeeded()
+        {
+            if (Volatile.Read(ref _unsavedDownloadRateEventsCount) < DownloadRatePersistBatchSize)
+            {
+                return;
+            }
+
+            if (!Monitor.TryEnter(_rateStateFileLock))
+            {
+                return;
+            }
+
+            try
+            {
+                if (Volatile.Read(ref _unsavedDownloadRateEventsCount) < DownloadRatePersistBatchSize)
+                {
+                    return;
+                }
+                PersistRateStateNoLock(DateTime.UtcNow);
+            }
+            finally
+            {
+                Monitor.Exit(_rateStateFileLock);
             }
         }
 
@@ -5552,6 +5612,26 @@ namespace TGramFS.Services
                 AppLogger.Info("TelegramService", $"[Rate Counter] Окно Delete (без лимита): {rpcCount} ({totalMessages} сообщ., старт окна {startText}, сброс в {resetText}).");
             }
             PersistRateStateIfNeeded(force: false);
+        }
+
+        public static void RecordDownloadChunkHourlyRequest()
+        {
+            var now = DateTime.UtcNow;
+            int totalChunks = _downloadFixedWindow.Record(now, primaryDelta: 1, secondaryDelta: 0);
+            Interlocked.Increment(ref _unsavedDownloadRateEventsCount);
+            if (totalChunks == 1 || totalChunks % 500 == 0)
+            {
+                var state = _downloadFixedWindow.ExportState(now);
+                GetDownloadHourlyStats(now, out DateTime? resetAtUtc);
+                string startText = state.WindowStartUtc.HasValue
+                    ? state.WindowStartUtc.Value.ToLocalTime().ToString("HH:mm:ss")
+                    : "—";
+                string resetText = resetAtUtc.HasValue
+                    ? resetAtUtc.Value.ToLocalTime().ToString("HH:mm:ss")
+                    : "—";
+                AppLogger.Info("TelegramService", $"[Rate Counter] Окно Download (без лимита): {totalChunks} чанков (старт окна {startText}, сброс в {resetText}).");
+            }
+            TryPersistDownloadRateStateIfNeeded();
         }
 
         private void NotifyUploadRatePacing(UploadRateLimitState? state)
@@ -6935,7 +7015,9 @@ namespace TGramFS.Services
             if (shouldLog)
             {
                 string floodName = isPremiumWait ? $"FLOOD_PREMIUM_WAIT_{waitSeconds}" : $"FLOOD_WAIT_{waitSeconds}";
-                AppLogger.Warn("TelegramService", $"[Download Chunk FloodWait] Зафиксирован {floodName} ({waitSeconds} сек, источник: {source}) при скачивании частей файла (ожидание до {floodUntilLocal:HH:mm:ss}; глобальный пейсинг не изменён).");
+                int dlChunks = GetDownloadHourlyStats(DateTime.UtcNow, out DateTime? dlResetUtc);
+                string dlResetText = dlResetUtc.HasValue ? $", сброс в {dlResetUtc.Value.ToLocalTime():HH:mm:ss}" : string.Empty;
+                AppLogger.Warn("TelegramService", $"[Download Chunk FloodWait] Зафиксирован {floodName} ({waitSeconds} сек, источник: {source}) при скачивании частей файла (ожидание до {floodUntilLocal:HH:mm:ss}; глобальный пейсинг не изменён). Счётчик Download (без лимита): {dlChunks} чанков{dlResetText}.");
             }
 
             if (_activeInstance?.IsAuthorized == true)
@@ -7955,7 +8037,10 @@ namespace TGramFS.Services
                 var inputFile = await _client.UploadFileAsync(fileStream, fileName);
                 var fileNameAttr = new TL.DocumentAttributeFilename { file_name = fileName };
                 var attributes = new TL.DocumentAttribute[] { fileNameAttr };
-                var mediaDoc = new TL.InputMediaUploadedDocument(inputFile, "application/x-sqlite3", attributes);
+                string mimeType = fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                    ? "application/zip"
+                    : "application/x-sqlite3";
+                var mediaDoc = new TL.InputMediaUploadedDocument(inputFile, mimeType, attributes);
 
                 TL.Message message;
                 const int maxServerRetries = 2;
@@ -8032,7 +8117,10 @@ namespace TGramFS.Services
                             fileName = fnAttr.file_name;
                         }
 
-                        bool isDbBackup = !string.IsNullOrEmpty(fileName) && fileName.StartsWith("base_") && fileName.EndsWith(".db");
+                        bool isDbBackup = !string.IsNullOrEmpty(fileName)
+                            && fileName.StartsWith("base_", StringComparison.OrdinalIgnoreCase)
+                            && (fileName.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
+                                || fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
 
                         if (isDbBackup)
                         {
@@ -8042,7 +8130,7 @@ namespace TGramFS.Services
                     }
                 }
 
-                AppLogger.Info("TelegramService", "В последних 20 сообщениях канала бэкапов файл резервной копии (base_*.db) не найден.");
+                AppLogger.Info("TelegramService", "В последних 20 сообщениях канала бэкапов файл резервной копии (base_*.db / base_*.zip) не найден.");
                 return null;
             }
             catch (TL.RpcException rpcEx) when (rpcEx.Code == 420)
@@ -10820,6 +10908,7 @@ namespace TGramFS.Services
                 out int forwardHourlyCount);
 
             GetDeleteHourlyStats(now, out int deleteRpcCount, out int deleteMessageCount, out DateTime? deleteResetUtc);
+            int downloadChunkCount = GetDownloadHourlyStats(now, out DateTime? downloadResetUtc);
 
             var activeFloods = GetActiveFloodBannerStates();
 
@@ -10928,6 +11017,9 @@ namespace TGramFS.Services
                 DeleteRpcCount = deleteRpcCount,
                 DeleteMessageCount = deleteMessageCount,
                 DeleteWindowResetUtc = deleteResetUtc,
+
+                DownloadChunkCount = downloadChunkCount,
+                DownloadWindowResetUtc = downloadResetUtc,
 
                 ActiveFloods = activeFloods,
                 Uploads = uploads,

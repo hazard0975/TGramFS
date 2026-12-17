@@ -5666,4 +5666,52 @@ _telegramService.UpdateSettings(_settings);
 3. **Чистка комментария (`TelegramService.cs`)**:
    - Удалён устаревший комментарий про адаптивную схему `256 КБ / 768 КБ` в `DownloadSingleDocumentSliceAsync`.
 
+---
+
+## 207. Независимый часовой счётчик скачанных чанков `Upload_GetFile` в «Ограничения и лимиты» (`TelegramService.cs`, `MtprotoDownloadWorkerPool.cs`, `BackgroundTasksForm.cs`)
+
+### Контекст и обсуждение:
+- В разделе «Ограничения и лимиты» окна «Фоновые задачи» уже отображались активные паузы `FLOOD_WAIT` / `FLOOD_PREMIUM_WAIT` по скачиванию и часовые окна `Send + Edit`, `Forward` и нелимитированное `Delete`, но не было часовой статистики скачивания.
+- Первоначально рассматривались варианты с подсчётом полных файлов (включая многотомные) и дескрипторов `GetMessages`, но для точной оценки нагрузки за час без усложнения `NetworkTransferAudit`, учёта RAM-попаданий и трекинга многотомников принято решение остановиться на минималистичном и точном **Варианте 2** — только фактически скачанные из Telegram чанки `Upload_GetFile` (включая зонды, префетч и докачку хвостов).
+- Также учтены два ограничения: (1) в `MtprotoDownloadWorkerPool.ProcessChunkRequestAsync` колбэк `OnChunkReceived` может вызываться при попадании в RAM-кэш во время ожидания в очереди без сетевого запроса, поэтому учёт должен стоять строго после `Upload_GetFile`; (2) стандартный порог записи `rate_state.json` (`>= 25` событий) при высокой скорости скачивания (`30–100 МБ/с`) вызывал бы `1–4` синхронные записи на диск в секунду из воркеров.
+
+### Принятое решение:
+1. **Часовое окно и сохранение (`TelegramService.cs`)**:
+   - Добавлено независимое нелимитированное окно `_downloadFixedWindow` (`FixedHourlyRateWindow`, `T0 + 1ч + 20с`, без замедлений, пауз и без `SyncWithServerFloodWait`) и поля `DownloadChunkCount` / `DownloadWindowResetUtc` в `BackgroundTasksSnapshot`.
+   - В `PersistedRateStateFile` добавлены `DownloadWindowStartUtc` и `DownloadChunkCount`; `LoadPersistedRateState` и `PersistRateStateNoLock` обновлены с сохранением обратной совместимости (`hasNewFormat`, автоудаление пустого `rate_state.json`, вывод `Download=...` в лог восстановления).
+   - Добавлены `DownloadRatePersistBatchSize = 100`, отдельный счётчик `_unsavedDownloadRateEventsCount` (с вычитанием `capturedDownloadUnsaved` в `PersistRateStateNoLock` для исключения потери инкрементов конкурентных воркеров) и неблокирующий `TryPersistDownloadRateStateIfNeeded()` на базе `Monitor.TryEnter(_rateStateFileLock)`. Состояние также сохраняется попутно при записи остальных окон и гарантированно при выходе через `FlushPersistedRateState()`.
+   - В `RecordDownloadChunkHourlyRequest()` добавлены веховые логи `[Rate Counter]` (1-й и каждые `500` чанков); в `TriggerDownloadFloodWait` и `RegisterDownloadChunkFloodWait` добавлен вывод текущего числа чанков и времени сброса окна.
+2. **Точка учёта (`MtprotoDownloadWorkerPool.cs`)**:
+   - Вызов `TelegramService.RecordDownloadChunkHourlyRequest()` размещён строго внутри `if (fileBase is Upload_File uploadFile && uploadFile.bytes != null && uploadFile.bytes.Length > 0)` в RAM-потоке (`ProcessChunkRequestAsync`) и в режиме дискового кэша (`DownloadFileAsync`). Чтения из RAM, ошибки `420`/`303`/`400`, пустые ответы и сетевые сбои не засчитываются.
+   - `DownloadBackupDocumentAsync` (внутренний `_client.DownloadFileAsync` в контуре `Background`), `InlineData`, `VirtualCopy Read Bypass` и файлы `0` байт в счётчик не входят.
+3. **Интерфейс (`BackgroundTasksForm.cs`)**:
+   - В `BuildDetailRows` для `BackgroundTaskKind.Limits` добавлена строка `Скачивание (чанков)` (`rate:download`) под удалением с форматом `N` и статусом `без лимита • сброс в HH:mm:ss (через ...)` (или `без лимита (окно не запущено)`), без влияния на `Всего в работе` и сводный статус `Норма`.
+
+---
+
+## 208. Опциональное ZIP-сжатие резервной копии базы перед отправкой в Telegram (`AppSettings.cs`, `AuthSettingsForm.cs`, `DatabaseBackupService.cs`, `TelegramService.cs`)
+
+### Контекст и обсуждение:
+- Анализ логов показал, что после `78` успешно загруженных мелких файлов (а затем и изолированно после `33` мин простоя) выгрузка несжатого снимка `base_*.db` размером `18,19 МБ` через `upload.saveBigFilePart` в `2` параллельных потока вызывала `FLOOD_PREMIUM_WAIT_14` на `28`-м чанке (`14,0 МБ`) за `2,275 сек`.
+- Ручная проверка сжатия `base_2026-12-17_03-29-18.db` (`18 624 КБ` = `18,19 МБ`) с настройками по умолчанию показала `5 090 КБ` (`4,97 МБ`, в `3,66` раза меньше) для `.zip` и `2 653 КБ` (`2,59 МБ`, в `7,02` раза меньше) для `.7z`. Для работы без внешних NuGet-зависимостей и без задержки `~5 сек` (включая сценарий `Graceful Exit`) выбран встроенный `System.IO.Compression.ZipArchive` с уровнем `CompressionLevel.Fastest` (ожидаемо `~6 МБ`, ниже порога `10 МБ` для `saveBigFilePart` и с запасом до `~14 МБ`).
+- Принят **Вариант A**: локально в `backups/` по-прежнему хранится несжатый `base_<timestamp>.db` и сохраняется ротация `RotateLocalBackups` (`base_*.db`), а временный `.zip` создаётся только на время отправки и гарантированно удаляется в `finally`.
+- Поскольку `PerformBackupAsync` обслуживает все три сценария запуска (автобэкап по дебаунсу, выход из программы и ручной запуск), галочка сделана **независимой** (всегда активной) и выключенной по умолчанию (`false`). Подпись сообщения в Telegram (`📦 Размер базы: ...`) оставлена без изменений, так как Telegram отображает размер вложения под именем файла.
+- Исправление скоупа `FLOOD_PREMIUM_WAIT` в `HandleWTelegramLog` (`General` -> `Background`) сознательно отложено на отдельную задачу.
+
+### Принятое решение:
+1. **Настройка (`AppSettings.cs`)**:
+   - В `DatabaseBackupSettings` добавлено свойство `public bool CompressBackup { get; set; } = false;`.
+2. **Интерфейс (`AuthSettingsForm.cs`)**:
+   - В рамку «Политика автоматического бэкапа» после `rowDebounce` добавлен независимый `CheckBox` `_chkCompressBackup` с текстом `Сжимать резервную копию в ZIP перед отправкой в Telegram`, подключённый к загрузке и сохранению `_settings.Database.Backup.CompressBackup`.
+3. **Выгрузка и ротация (`DatabaseBackupService.cs`)**:
+   - В `PerformBackupAsync` при `CompressBackup == true` после `CreateConsistentSnapshot` в `Task.Run` создаётся временный архив `base_<timestamp>.zip` через `ZipArchive` (`CompressionLevel.Fastest`, запись `base_<timestamp>.db`), логируются исходный/сжатый размер и длительность сжатия (`Stopwatch`), а сам временный архив гарантированно удаляется в `finally`. При `CompressBackup == false` поведение не меняется.
+   - Локальный `base_<timestamp>.db`, `RotateLocalBackups` (`base_*.db`, `keepCount: 5`) и подпись сообщения в Telegram не изменены.
+4. **Telegram-транспорт (`TelegramService.cs`)**:
+   - В `UploadBackupDocumentAsync` MIME-тип выбирается по расширению: `application/zip` для `.zip` и `application/x-sqlite3` для `.db`.
+   - В `GetLatestBackupDocumentAsync` фильтр расширен до `base_*.db` и `base_*.zip` (без учёта регистра), обновлено сообщение в логе при отсутствии бэкапа.
+5. **Восстановление и фоновая синхронизация (`DatabaseBackupService.cs`)**:
+   - Оба пути (`RestoreFromTelegramAsync` и `CheckAndSyncFromTelegramAsync`) всегда поддерживают и `.zip`, и прежние `.db` независимо от `CompressBackup`.
+   - ZIP-вложение определяется по имени документа (`IsZipBackupDocument`), скачивается в `restore_incoming.zip`, безопасно распаковывается через поток записи архива в фиксированный путь `restore_incoming.db` (`ExtractDatabaseFromZip` с проверкой наличия непустой записи `*.db` и защитой от `..` / rooted-путей), а оба временных файла удаляются в `finally`.
+
+
 
