@@ -68,7 +68,7 @@ namespace TGramFS.UI
         /// <summary>
         /// Создает строку параметра: компактная колонка названия слева + контрол сразу справа.
         /// </summary>
-        public static TableLayoutPanel CreateSettingRow(string labelText, Control control, int labelWidth = 140, int width = DefaultInnerWidth, Action<Action<float>>? registerScaler = null)
+        public static TableLayoutPanel CreateSettingRow(string labelText, Control control, int labelWidth = 140, int width = DefaultInnerWidth, Action<Action<float>>? registerScaler = null, int leftIndent = 0)
         {
             var tbl = new TableLayoutPanel
             {
@@ -99,8 +99,8 @@ namespace TGramFS.UI
             Action<float> applyScale = scale =>
             {
                 int scaledLabelW = UITheme.Scale(labelWidth, scale);
-                tbl.Width = UITheme.Scale(width, scale);
-                tbl.Margin = UITheme.Scale(UITheme.RowMargin, scale);
+                tbl.Width = UITheme.Scale(Math.Max(1, width - leftIndent), scale);
+                tbl.Margin = UITheme.Scale(new Padding(UITheme.RowMargin.Left + leftIndent, UITheme.RowMargin.Top, UITheme.RowMargin.Right, UITheme.RowMargin.Bottom), scale);
                 tbl.ColumnStyles[0].Width = scaledLabelW;
                 lbl.MaximumSize = new Size(Math.Max(1, scaledLabelW - UITheme.Scale(4, scale)), 0);
                 lbl.Margin = UITheme.Scale(new Padding(0, 4, 4, 4), scale);

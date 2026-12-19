@@ -775,29 +775,29 @@ namespace TGramFS.UI
             _grpBackupChannel.Controls.Add(pnlBackupChannelInner);
             UpdateBackupChannelControls();
 
-            // 2. Рамка: Автоматический бэкап
-            var grpAutoBackup = UIFactory.CreateGroupBox("Политика автоматического бэкапа", registerScaler: RegisterDpiScaler);
+            // 2. Рамка: Политика бэкапа в Telegram
+            var grpAutoBackup = UIFactory.CreateGroupBox("Политика бэкапа в Telegram", registerScaler: RegisterDpiScaler);
             var pnlAutoBackupInner = UIFactory.CreateVerticalContainer(registerScaler: RegisterDpiScaler);
 
-            _chkBackupOnExit = UIFactory.CreateCheckBox("Создавать резервную копию при выходе из программы", _settings.Database.Backup.BackupOnExit, registerScaler: RegisterDpiScaler);
+            _chkCompressBackup = UIFactory.CreateCheckBox("Сжимать бэкап в ZIP при отправке", _settings.Database.Backup.CompressBackup, registerScaler: RegisterDpiScaler);
 
-            _chkEnableAutoBackup = UIFactory.CreateCheckBox("Включить автоматическую отправку бэкапа в Telegram", _settings.Database.Backup.EnableAutoBackup, registerScaler: RegisterDpiScaler);
+            _chkBackupOnExit = UIFactory.CreateCheckBox("Отправлять бэкап при выходе из программы", _settings.Database.Backup.BackupOnExit, registerScaler: RegisterDpiScaler);
+
+            _chkEnableAutoBackup = UIFactory.CreateCheckBox("Включить автоматическую отправку после паузы", _settings.Database.Backup.EnableAutoBackup, registerScaler: RegisterDpiScaler);
 
             _numDebounceMinutes = UIFactory.CreateNumericInput(1, 120, _settings.Database.Backup.DebounceMinutes > 0 ? _settings.Database.Backup.DebounceMinutes : 15, 80, registerScaler: RegisterDpiScaler);
-            var rowDebounce = UIFactory.CreateSettingRow("Таймер тишины после записи (мин):", _numDebounceMinutes, 240, registerScaler: RegisterDpiScaler);
+            var rowDebounce = UIFactory.CreateSettingRow("Таймер тишины после записи (мин):", _numDebounceMinutes, 240, registerScaler: RegisterDpiScaler, leftIndent: 22);
             _numDebounceMinutes.Enabled = _chkEnableAutoBackup.Checked;
             _chkEnableAutoBackup.CheckedChanged += (s, e) => _numDebounceMinutes.Enabled = _chkEnableAutoBackup.Checked;
-
-            _chkCompressBackup = UIFactory.CreateCheckBox("Сжимать резервную копию в ZIP перед отправкой в Telegram", _settings.Database.Backup.CompressBackup, registerScaler: RegisterDpiScaler);
 
             _chkCheckOnStartup = UIFactory.CreateCheckBox("Проверять наличие свежей базы в Telegram (сценарий Дом/Работа)", _settings.Database.Backup.CheckForRemoteOnStartup, registerScaler: RegisterDpiScaler);
 
             _numRemoteCheckInterval = UIFactory.CreateNumericInput(1, 120, _settings.Database.Backup.RemoteCheckIntervalMinutes > 0 ? _settings.Database.Backup.RemoteCheckIntervalMinutes : 5, 80, registerScaler: RegisterDpiScaler);
-            var rowRemoteCheck = UIFactory.CreateSettingRow("Интервал фоновой проверки (мин):", _numRemoteCheckInterval, 240, registerScaler: RegisterDpiScaler);
+            var rowRemoteCheck = UIFactory.CreateSettingRow("Интервал фоновой проверки (мин):", _numRemoteCheckInterval, 240, registerScaler: RegisterDpiScaler, leftIndent: 22);
             _numRemoteCheckInterval.Enabled = _chkCheckOnStartup.Checked;
             _chkCheckOnStartup.CheckedChanged += (s, e) => _numRemoteCheckInterval.Enabled = _chkCheckOnStartup.Checked;
 
-            pnlAutoBackupInner.Controls.AddRange(new Control[] { _chkBackupOnExit, _chkEnableAutoBackup, rowDebounce, _chkCompressBackup, _chkCheckOnStartup, rowRemoteCheck });
+            pnlAutoBackupInner.Controls.AddRange(new Control[] { _chkCompressBackup, _chkBackupOnExit, _chkEnableAutoBackup, rowDebounce, _chkCheckOnStartup, rowRemoteCheck });
             grpAutoBackup.Controls.Add(pnlAutoBackupInner);
 
             // 3. Рамка: Ручные действия

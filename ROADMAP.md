@@ -1722,6 +1722,10 @@
   - В `DatabaseBackupService.PerformBackupAsync` реализован Вариант A: при `CompressBackup == true` локальный снимок `base_<timestamp>.db` и ротация `RotateLocalBackups` сохраняются без изменений, а перед загрузкой в `Task.Run` создаётся временный `base_<timestamp>.zip` через встроенный `System.IO.Compression.ZipArchive` (`CompressionLevel.Fastest`) с логированием размера/времени сжатия и гарантированным удалением в `finally`; подпись карточки в Telegram не изменялась.
   - В `TelegramService.UploadBackupDocumentAsync` добавлен выбор MIME-типа `application/zip` для `.zip` (`application/x-sqlite3` для `.db`), а в `GetLatestBackupDocumentAsync` — поддержка масок `base_*.db` и `base_*.zip` (без учёта регистра).
   - В `RestoreFromTelegramAsync` и `CheckAndSyncFromTelegramAsync` добавлено обратно совместимое восстановление из `.zip` (скачивание в `restore_incoming.zip`, безопасная потоковая распаковка первой непустой записи `*.db` в `restore_incoming.db`, очистка обоих временных файлов в `finally`) и прежних `.db` независимо от `CompressBackup`.
+- [x] **8.201. Реорганизация и уточнение текстов рамки «Политика бэкапа в Telegram» (`DECISIONS_LOG #209`, `UIFactory.cs`, `AuthSettingsForm.cs`)**:
+  - В `UIFactory.CreateSettingRow` добавлен необязательный DPI-масштабируемый параметр `leftIndent`.
+  - В `AuthSettingsForm.cs` рамка переименована в `Политика бэкапа в Telegram`, галочка `_chkCompressBackup` перенесена на первую позицию (`Сжимать бэкап в ZIP при отправке`), обновлены подписи `_chkBackupOnExit` (`Отправлять бэкап при выходе из программы`) и `_chkEnableAutoBackup` (`Включить автоматическую отправку после паузы`), а для зависимых строк `rowDebounce` и `rowRemoteCheck` добавлен отступ `leftIndent: 22`.
+
 
 
 
