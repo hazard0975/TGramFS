@@ -366,7 +366,6 @@ namespace TGramFS.Services
         private static string ResolveCallerProcessLabel(int callerPid, int creatorPid = 0)
         {
             int effectivePid;
-            bool fromOpen = false;
             if (callerPid > 4)
             {
                 effectivePid = callerPid;
@@ -374,7 +373,6 @@ namespace TGramFS.Services
             else if (creatorPid > 4)
             {
                 effectivePid = creatorPid;
-                fromOpen = true;
             }
             else if (callerPid > 0)
             {
@@ -383,7 +381,6 @@ namespace TGramFS.Services
             else if (creatorPid > 0)
             {
                 effectivePid = creatorPid;
-                fromOpen = true;
             }
             else
             {
@@ -391,39 +388,39 @@ namespace TGramFS.Services
             }
 
             var now = DateTime.UtcNow;
-            if (!_processNameCache.TryGetValue(effectivePid, out var cached) || cached.ExpiresUtc <= now)
+            if (_processNameCache.TryGetValue(effectivePid, out var cached) && cached.ExpiresUtc > now)
             {
-                string procName;
-                try
-                {
-                    using var proc = Process.GetProcessById(effectivePid);
-                    procName = string.IsNullOrWhiteSpace(proc.ProcessName) ? "unknown" : proc.ProcessName;
-                }
-                catch
-                {
-                    procName = "unknown";
-                }
-
-                string cachedLabel = $"{procName} (PID {effectivePid})";
-                if (_processNameCache.Count >= 256)
-                {
-                    foreach (var kv in _processNameCache)
-                    {
-                        if (kv.Value.ExpiresUtc <= now)
-                        {
-                            _processNameCache.TryRemove(kv.Key, out _);
-                        }
-                    }
-                    if (_processNameCache.Count >= 256)
-                    {
-                        _processNameCache.Clear();
-                    }
-                }
-                _processNameCache[effectivePid] = (cachedLabel, now.AddSeconds(30));
-                cached = (cachedLabel, now.AddSeconds(30));
+                return cached.Label;
             }
 
-            return fromOpen ? cached.Label.TrimEnd(')') + ", open)" : cached.Label;
+            string procName;
+            try
+            {
+                using var proc = Process.GetProcessById(effectivePid);
+                procName = string.IsNullOrWhiteSpace(proc.ProcessName) ? "unknown" : proc.ProcessName;
+            }
+            catch
+            {
+                procName = "unknown";
+            }
+
+            string label = $"{procName} (PID {effectivePid})";
+            if (_processNameCache.Count >= 256)
+            {
+                foreach (var kv in _processNameCache)
+                {
+                    if (kv.Value.ExpiresUtc <= now)
+                    {
+                        _processNameCache.TryRemove(kv.Key, out _);
+                    }
+                }
+                if (_processNameCache.Count >= 256)
+                {
+                    _processNameCache.Clear();
+                }
+            }
+            _processNameCache[effectivePid] = (label, now.AddSeconds(30));
+            return label;
         }
 
         private const uint NT_FILE_CREATE = 2u;

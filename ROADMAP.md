@@ -1733,6 +1733,8 @@
 - [x] **8.203. Фоллбэк на `CreatorProcessId` для определения процесса в `[ReadReq]` (`DECISIONS_LOG #211`, `WinFspServer.cs`)**:
   - В `Read()` из `(fileDesc as FspNodeContext)?.CreatorProcessId` передаётся `creatorPid` в `ResolveCallerProcessLabel(callerPid, creatorPid)`.
   - При `callerPid <= 4` и `creatorPid > 4` используется PID открытия (с суффиксом `, open`), а если оба PID не получены — выводится `unknown (readPid=X, openPid=Y)` для проверки, работает ли `GetOperationProcessId()` в `Open()` (если нет — поле `процесс:` будет удалено).
+- [x] **8.204. Удаление временной приписки `, open` в `[ReadReq]` (`DECISIONS_LOG #212`, `WinFspServer.cs`)**:
+  - После подтверждения работы фоллбэка на `CreatorProcessId` (`explorer`, `LA`, `Totalcmd` без `unknown`) из `ResolveCallerProcessLabel` убран временный флаг `fromOpen` и приписка `, open` — в логе оставлен чистый вид `процесс: explorer (PID 3356)`.
 
 
 

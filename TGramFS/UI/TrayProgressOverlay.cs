@@ -154,6 +154,7 @@ namespace TGramFS.UI
         }
 
         private const double FloodRotationIntervalSeconds = 5.0;
+        private const double FloodResumeGraceSeconds = 1.5;
         private readonly Dictionary<FloodWaitScope, ActiveFloodSlot> _activeFloods = new();
         private readonly Dictionary<FloodWaitScope, DateTime> _suppressedFloodUntilUtc = new();
         private FloodWaitScope? _displayedFloodScope = null;
@@ -1529,7 +1530,7 @@ namespace TGramFS.UI
                 if (direction == TransferDirection.Download &&
                     _activeFloods.TryGetValue(FloodWaitScope.Download, out var dlSlot))
                 {
-                    if ((now - dlSlot.ShownAtUtc).TotalSeconds < 1.5)
+                    if ((now - dlSlot.ShownAtUtc).TotalSeconds < FloodResumeGraceSeconds)
                     {
                         _currentBytes = Math.Max(_currentBytes, current);
                         _totalBytes = total;
@@ -1549,6 +1550,17 @@ namespace TGramFS.UI
                     _activeFloods.TryGetValue(FloodWaitScope.Upload, out var ulSlot) &&
                     !ulSlot.IsUploadStopped)
                 {
+                    if ((now - ulSlot.ShownAtUtc).TotalSeconds < FloodResumeGraceSeconds)
+                    {
+                        _currentBytes = Math.Max(_currentBytes, current);
+                        _totalBytes = total;
+                        if (_speedStates.TryGetValue(new TransferSpeedKey(direction, fileName ?? string.Empty), out var ulSpeedState))
+                        {
+                            ulSpeedState.NeedsRebase = true;
+                            ulSpeedState.LastSeenUtc = now;
+                        }
+                        return;
+                    }
                     _suppressedFloodUntilUtc[FloodWaitScope.Upload] = ulSlot.WaitUntilUtc;
                     _activeFloods.Remove(FloodWaitScope.Upload);
                     if (_displayedFloodScope == FloodWaitScope.Upload) _displayedFloodScope = null;

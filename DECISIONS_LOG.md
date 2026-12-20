@@ -5772,6 +5772,32 @@ _telegramService.UpdateSettings(_settings);
 - В `WinFspServer.cs` сигнатура `ResolveCallerProcessLabel` расширена параметром `creatorPid = 0` (приоритет: `callerPid > 4` → `creatorPid > 4` с пометкой `, open` → `callerPid > 0` → `creatorPid > 0` с пометкой `, open` → иначе `unknown (readPid=X, openPid=Y)`).
 - В `Read()` перед вызовом `ResolveCallerProcessLabel` передаётся `creatorPid` из `(fileDesc as FspNodeContext)?.CreatorProcessId ?? 0` (без изменения логики `IsVirtualCopySourceActive`).
 
+## 212. Подтверждение работы `CreatorProcessId` и удаление временной приписки `, open` (`WinFspServer.cs`)
+- **Дата:** 2026-12-20
+- **Статус:** Готово
+
+### Результаты проверки (по трём свежим логам `/log.MD`):
+- Фоллбэк на `CreatorProcessId` полностью устранил `процесс: unknown`: во всех строках `[ReadReq]` стабильно определялись `explorer (PID 3356)`, `LA (PID 10688 / 7192)` и `Totalcmd (PID 9272)` (все с пометкой `, open`, что подтверждает: `GetOperationProcessId()` в `Read()` не возвращает PID, а в `Open()` возвращает).
+- Проверка превью `.mpg` (`Olive [Promo Only].mpg` и `Olive [VH1].mpg`) показала, что `~22–23 МБ` на файл читает сам `explorer.exe` (а не `dllhost.exe`). Префетч `5 МБ` вместо `20 МБ` снизил лишний трафик с `~26 МБ` до `~11 МБ` (`69,64` → `54,64 МБ`) без потери скорости.
+
+### Принятое решение:
+- В `WinFspServer.cs` (`ResolveCallerProcessLabel`) убран временный флаг `fromOpen` и приписка `, open` в конце строки — лог теперь выводит чистый формат `процесс: explorer (PID 3356)` (диагностика `unknown (readPid=..., openPid=...)` сохранена на случай отсутствия обоих PID).
+
+## 213. Грейс-окно `1.5` сек для плашки `FloodWaitScope.Upload` в `TrayProgressOverlay.UpdateProgressInternal` (`TrayProgressOverlay.cs`)
+- **Дата:** 2026-12-20
+- **Статус:** Готово (Вариант 1)
+
+### Контекст и первопричина (по `/log.MD` и истории GitHub):
+- При прямой загрузке крупного видео (`304,80 МБ`) в `2` параллельных потока (`ParallelTransfers = 2`, возвращено в `#199` / `88686ef`) `WTelegramClient.UploadFileAsync` каждые `~14 МБ` получал пару `FLOOD_PREMIUM_WAIT_14` с паузой `13–14` сек.
+- В `5` из `8` циклов (`17:31:58`, `17:32:14`, `17:32:30`, `17:33:33`, `17:33:50`) плашка пропадала через `4.1–4.2` сек по таймауту неактивности `HideCheckTimer_Tick`, а в `3` циклах (`17:32:46`, `17:33:02`, `17:33:17`) оставалась на экране весь таймер до `истекло и снято`.
+- Изначально (`6a5aa6c`, `261d21d`) грейс-окно `1.5` сек по `ShownAtUtc` было реализовано только для `FloodWaitScope.Download`, тогда как у `FloodWaitScope.Upload` (и `General`) его не было.
+- После `#191` (`55df69d`) снос слота хвостовым `OnUploadProgress` от параллельного чанка начал дополнительно записывать `WaitUntilUtc` в `_suppressedFloodUntilUtc`, навсегда запрещая `RestrictionWatchdogTimer` и `RestoreNextActiveOverlayAfterForeground` возвращать плашку до конца ожидания.
+
+### Принятое решение (`TrayProgressOverlay.cs`):
+- Введена общая константа `FloodResumeGraceSeconds = 1.5`, переиспользованная в ветке `FloodWaitScope.Download`.
+- В ветку `FloodWaitScope.Upload` (`!ulSlot.IsUploadStopped`) метода `UpdateProgressInternal` добавлено симметричное грейс-окно `(now - ulSlot.ShownAtUtc).TotalSeconds < FloodResumeGraceSeconds`: хвостовые колбэки в первые `1.5` сек после показа плашки обновляют `_currentBytes`/`_totalBytes`, помечают скорость на пересчёт (`NeedsRebase = true`, `LastSeenUtc = now`) и не сбрасывают/не подавляют слот флуда.
+- `FloodWaitScope.General`, `UpdateMetadataProgress`, `CompleteMetadata` и логика `#206` (`!_isMetadata`) сознательно оставлены без изменений, чтобы исключить влияние на плашку метаданных при одновременном скачивании во время флуда от бэкапа.
+
 
 
 
