@@ -5730,6 +5730,36 @@ _telegramService.UpdateSettings(_settings);
    - `_chkBackupOnExit` переименована в `Отправлять бэкап при выходе из программы`, `_chkEnableAutoBackup` — в `Включить автоматическую отправку после паузы`.
    - Для зависимых строк `rowDebounce` и `rowRemoteCheck` задан `leftIndent: 22`.
 
+---
+
+## 210. Непрерывные интервалы чтения вместо `ForwardSpanBytes`, закрытие «серой зоны» `EvaluateIsMetadataProbe`, фикс `isTailProbe` и лог `[ReadReq]` с процессом (`TelegramService.cs`, `WinFspServer.cs`)
+
+### Контекст и первопричины (по разбору `/log.MD`):
+1. **Ложный `OnDownloadProgress` на чанке `#2` до порога активации (`Meeting_Dmitry...mp4` `ID 864`, `Olive.mpg`, `Stonebridge.vob`)**:
+   - Windows Shell/Media Foundation читал чанк `#1` удваивающимися срезами (`32 КБ -> 512 КБ`), а затем переходил в чанк `#2` запросом `> 256 КБ`. В `EvaluateIsMetadataProbe` при `offset + length > 1 МБ` и `length > 256 КБ` возвращалось `false`, хотя `ForwardSpanBytes <= activationThresholdBytes` и префетч не запускался. После правки `#206` (`!_isMetadata`) этот `OnDownloadProgress` срывал `_completionTimer` плашки `МЕТАДАННЫЕ ПОЛУЧЕНЫ` и оставлял `СКАЧИВАНИЕ ИЗ TELEGRAM` (`2,00 МБ ... 0%`) до таймаута `4,1 сек`.
+2. **Учёт непрочитанных дыр в `ForwardSpanBytes` (`MaxEndOffset - SegmentStartOffset`)**:
+   - На `.exe`/`.dll` и прыжках между соседними чанками `ForwardSpanBytes` считал пустой промежуток между разнесёнными малыми чтениями как прочитанный объём.
+3. **Хвостовой зонд через границу `#N-1 -> #N` (`The KLF - Stadium House`, строки `908–917` `/log.MD`)**:
+   - Чтение `moov`, начавшееся в конце предпоследнего чанка `#105/106` и перешедшее в `#106/106`, не попадало под `isTailProbe = offset >= lastChunkOffset`, из-за чего на `#106` срабатывал ложный `OnDownloadProgress`.
+4. **Слепая зона в диагностике**:
+   - При уходе чанка в сеть свежий ответ отдавался в WinFsp без `[Cache RAM]`, поэтому в логах не были видны ни фактические `offset`/`length` клиентского запроса, ни имя вызывающего процесса (`explorer`, `dllhost`, плеер и т.д.).
+5. **MPEG-PS (`.mpg` / `.vob`) при виде «Плитка»**:
+   - В папке `Clips` (`52` клипа) `[RAM Streaming]` сработал только на `Olive.mpg` (`~20 МБ`) и `Stonebridge.vob` (`~30 МБ`), так как Media Foundation сам последовательно сканирует эти контейнеры с `0` байта при отсутствии глобального индекса. Ограничение `dllhost.exe` и изменение поведения префетча после `Seek` отложены до сбора лога процессов `[ReadReq]`.
+
+### Принятое решение:
+1. **Непрерывные интервалы чтения (`TelegramService.cs`)**:
+   - В `FileReadSequence` вместо `SegmentStartOffset`, `MaxEndOffset` и `ForwardSpanBytes` введены сортированный список слитых непересекающихся интервалов `ReadRanges` (лимит `64` интервала) и `MaxContiguousReadBytes`, обновляемые в `RecordReadProgress` без учёта дыр и повторов.
+   - Добавлен не-мутирующий `PreviewContiguousReadBytes` для оценки текущего запроса до записи в `destination`.
+   - `TriggerContinuousPrefetch` по-прежнему защищён порогом `MaxContiguousReadBytes <= activationThresholdBytes` (до решения по диагностике реального просмотра vs превью).
+2. **Классификация зондов (`TelegramService.cs`)**:
+   - В `EvaluateIsMetadataProbe` убрана «серая зона» между `isFirstMb` и `isSinglePointProbe`: теперь возвращается `isTailProbe || !hasActiveStreaming` (`hasActiveStreaming = audit.HasStreamingStarted || contiguousReadBytes > activationThresholdBytes`). Правка `!_isMetadata` в `TrayProgressOverlay.cs` (`#206`) сохранена.
+   - Условие `isTailProbe` расширено на чтения, пересекающие границу последнего чанка (`offset >= lastChunkOffset || readEnd > lastChunkOffset`), а в цикле `while` `DownloadSingleDocumentSliceAsync` пересчитывается для каждой итерации чанка (`isMetadataProbe` при этом сбрасывается только из `true` в `false`).
+3. **Диагностический лог `[ReadReq]` и процесс (`WinFspServer.cs`, `TelegramService.cs`)**:
+   - В `TelegramFileSystem` добавлены кэш `_processNameCache` (TTL `30` сек, лимит `256`) и `ResolveCallerProcessLabel(callerPid)`, вызываемые **только** при промахе RAM fast-path (перед `DownloadFileAsync`). Повторный вызов `GetOperationProcessId()` в `Read()` исключён.
+   - В `DownloadFileAsync`, `DownloadMultiPartFileAsync` и `DownloadSingleDocumentSliceAsync` добавлен необязательный параметр `callerProcess = null`.
+   - Перед `_workerPool.EnqueueChunk` добавлен один компактный `Info`-лог `[ReadReq]` с именем файла, процессом/PID, точными клиентскими `смещение`/`длина`, номером чанка, `непрерывно: X/Y б` и флагом `зонд: ДА/НЕТ`.
+
+
 
 
 

@@ -412,11 +412,8 @@ namespace TGramFS.Services
         {
             public long LastChunkIndex { get; set; } = -1;
             public int SequentialCount { get; set; } = 0;
-            public long SegmentStartOffset { get; set; } = -1;
-            public long MaxEndOffset { get; set; } = -1;
-            public long ForwardSpanBytes => (SegmentStartOffset >= 0 && MaxEndOffset > SegmentStartOffset)
-                ? (MaxEndOffset - SegmentStartOffset)
-                : 0;
+            public List<(long start, long end)> ReadRanges { get; } = new();
+            public long MaxContiguousReadBytes { get; set; } = 0;
             public DateTime LastReadTime { get; set; } = DateTime.UtcNow;
             public long LastLoggedChunkIndex { get; set; } = -1;
             public DateTime LastRamInfoLogUtc { get; set; } = DateTime.MinValue;
@@ -8882,7 +8879,7 @@ namespace TGramFS.Services
         /// Поддерживает как обычные файлы, так и крупногабаритные составные файлы (> 2 ГБ / 4 ГБ) из таблицы node_parts.
         /// В режиме Pure RAM Mode качает данные 100% через ОЗУ (без файлов на диске), сохраняя чанки в динамический 128 МБ RAM-кэш.
         /// </summary>
-        public async Task DownloadFileAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, List<Models.NodePart>? explicitParts = null)
+        public async Task DownloadFileAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, List<Models.NodePart>? explicitParts = null, string? callerProcess = null)
         {
             List<Models.NodePart>? parts = explicitParts;
             if (parts == null)
@@ -8899,24 +8896,95 @@ namespace TGramFS.Services
 
             if (parts != null && parts.Count > 1)
             {
-                await DownloadMultiPartFileAsync(parts, destination, offset, length, fileName, totalFileSize, channelId, fullVirtualPath);
+                await DownloadMultiPartFileAsync(parts, destination, offset, length, fileName, totalFileSize, channelId, fullVirtualPath, callerProcess);
                 return;
             }
 
-            await DownloadSingleDocumentSliceAsync(messageId, destination, offset, length, fileName, totalFileSize, channelId, nodeId, fullVirtualPath);
+            await DownloadSingleDocumentSliceAsync(messageId, destination, offset, length, fileName, totalFileSize, channelId, nodeId, fullVirtualPath, callerProcess);
+        }
+
+        private static long PreviewContiguousReadBytes(FileReadSequence readSeq, long offset, long length)
+        {
+            if (length <= 0) return readSeq.MaxContiguousReadBytes;
+
+            long newStart = offset;
+            long newEnd = offset + length;
+            var ranges = readSeq.ReadRanges;
+
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                var (s, e) = ranges[i];
+                if (e < newStart) continue;
+                if (s > newEnd) break;
+                if (s < newStart) newStart = s;
+                if (e > newEnd) newEnd = e;
+            }
+
+            long mergedLen = newEnd - newStart;
+            return mergedLen > readSeq.MaxContiguousReadBytes ? mergedLen : readSeq.MaxContiguousReadBytes;
         }
 
         private static void RecordReadProgress(FileReadSequence readSeq, long offset, int length)
         {
+            const int MaxReadRanges = 64;
             if (length <= 0) return;
-            long readEnd = offset + length;
-            if (readSeq.SegmentStartOffset < 0 || offset < readSeq.SegmentStartOffset)
+
+            long newStart = offset;
+            long newEnd = offset + length;
+            var ranges = readSeq.ReadRanges;
+
+            int insertIdx = 0;
+            while (insertIdx < ranges.Count && ranges[insertIdx].end < newStart)
             {
-                readSeq.SegmentStartOffset = offset;
+                insertIdx++;
             }
-            if (readEnd > readSeq.MaxEndOffset)
+
+            int removeEnd = insertIdx;
+            while (removeEnd < ranges.Count && ranges[removeEnd].start <= newEnd)
             {
-                readSeq.MaxEndOffset = readEnd;
+                if (ranges[removeEnd].start < newStart) newStart = ranges[removeEnd].start;
+                if (ranges[removeEnd].end > newEnd) newEnd = ranges[removeEnd].end;
+                removeEnd++;
+            }
+
+            int mergedCount = removeEnd - insertIdx;
+            if (mergedCount == 0)
+            {
+                ranges.Insert(insertIdx, (newStart, newEnd));
+            }
+            else
+            {
+                ranges[insertIdx] = (newStart, newEnd);
+                if (mergedCount > 1)
+                {
+                    ranges.RemoveRange(insertIdx + 1, mergedCount - 1);
+                }
+            }
+
+            long mergedLen = newEnd - newStart;
+            if (mergedLen > readSeq.MaxContiguousReadBytes)
+            {
+                readSeq.MaxContiguousReadBytes = mergedLen;
+            }
+
+            if (ranges.Count > MaxReadRanges)
+            {
+                int smallestIdx = -1;
+                long smallestLen = long.MaxValue;
+                for (int i = 0; i < ranges.Count; i++)
+                {
+                    if (i == insertIdx) continue;
+                    long len = ranges[i].end - ranges[i].start;
+                    if (len < smallestLen)
+                    {
+                        smallestLen = len;
+                        smallestIdx = i;
+                    }
+                }
+                if (smallestIdx >= 0)
+                {
+                    ranges.RemoveAt(smallestIdx);
+                }
             }
         }
 
@@ -9077,8 +9145,8 @@ namespace TGramFS.Services
                 if ((now - readSeq.LastReadTime).TotalMinutes > cacheTtlMinutes)
                 {
                     readSeq.SequentialCount = 0;
-                    readSeq.SegmentStartOffset = -1;
-                    readSeq.MaxEndOffset = -1;
+                    readSeq.ReadRanges.Clear();
+                    readSeq.MaxContiguousReadBytes = 0;
                     readSeq.LastChunkIndex = -1;
                     readSeq.LastLoggedChunkIndex = -1;
                     readSeq.LastRamInfoLogUtc = DateTime.MinValue;
@@ -9096,8 +9164,8 @@ namespace TGramFS.Services
                 else
                 {
                     readSeq.SequentialCount = 1;
-                    readSeq.SegmentStartOffset = -1;
-                    readSeq.MaxEndOffset = -1;
+                    readSeq.ReadRanges.Clear();
+                    readSeq.MaxContiguousReadBytes = 0;
                     if (readSeq.LastChunkIndex != -1)
                     {
                         _workerPool?.CancelPendingChunksForFile(effectiveChannelId, messageId);
@@ -9109,8 +9177,8 @@ namespace TGramFS.Services
 
                 long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
                 RecordReadProgress(readSeq, offset, length);
-                reachedActivationThreshold = readSeq.ForwardSpanBytes > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.ForwardSpanBytes, audit, activationThresholdBytes);
+                reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.MaxContiguousReadBytes, audit, activationThresholdBytes);
                 shouldLogInfo = TryAcquireRamInfoLog(readSeq, currentChunkIdx, offset, length, now, out suppressedMicroReads);
             }
 
@@ -9157,7 +9225,8 @@ namespace TGramFS.Services
             string fileName,
             long totalFileSize,
             long? channelId,
-            string? fullVirtualPath = null)
+            string? fullVirtualPath = null,
+            string? callerProcess = null)
         {
             var sortedParts = parts.OrderBy(p => p.PartIndex).ToList();
             long currentStart = 0;
@@ -9200,12 +9269,12 @@ namespace TGramFS.Services
                     string partDisplayName = $"{fileName} [Часть {p.PartIndex + 1}/{sortedParts.Count}]";
                     AppLogger.Debug("TelegramService", $"[MultiPart Read] Чтение диапазона [{overlapStart}..{overlapEnd}) ({overlapLength:N0} байт) из части {p.PartIndex + 1} (Msg ID {p.TgMessageId}, localOffset={localOffset}).");
 
-                    await DownloadSingleDocumentSliceAsync(p.TgMessageId, destination, localOffset, overlapLength, partDisplayName, localTotalSize, partChannelId, p.NodeId, fullVirtualPath);
+                    await DownloadSingleDocumentSliceAsync(p.TgMessageId, destination, localOffset, overlapLength, partDisplayName, localTotalSize, partChannelId, p.NodeId, fullVirtualPath, callerProcess);
                 }
             }
         }
 
-        private async Task DownloadSingleDocumentSliceAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null)
+        private async Task DownloadSingleDocumentSliceAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, string? callerProcess = null)
         {
             await EnsureDownloadFloodWaitDelayAsync();
 
@@ -9273,8 +9342,8 @@ namespace TGramFS.Services
                 if ((now - readSeq.LastReadTime).TotalMinutes > cacheTtlMinutes)
                 {
                     readSeq.SequentialCount = 0;
-                    readSeq.SegmentStartOffset = -1;
-                    readSeq.MaxEndOffset = -1;
+                    readSeq.ReadRanges.Clear();
+                    readSeq.MaxContiguousReadBytes = 0;
                     readSeq.LastChunkIndex = -1;
                     readSeq.LastLoggedChunkIndex = -1;
                     readSeq.LastRamInfoLogUtc = DateTime.MinValue;
@@ -9291,10 +9360,10 @@ namespace TGramFS.Services
                 }
                 else
                 {
-                    // Перемотка (Seek) или новый старт: сбрасываем пройденную дистанцию и отменяем старый префетч
+                    // Перемотка (Seek) или новый старт: сбрасываем покрытые интервалы и отменяем старый префетч
                     readSeq.SequentialCount = 1;
-                    readSeq.SegmentStartOffset = -1;
-                    readSeq.MaxEndOffset = -1;
+                    readSeq.ReadRanges.Clear();
+                    readSeq.MaxContiguousReadBytes = 0;
                     if (readSeq.LastChunkIndex != -1)
                     {
                         _workerPool?.CancelPendingChunksForFile(effectiveChannelId, messageId);
@@ -9303,11 +9372,9 @@ namespace TGramFS.Services
 
                 readSeq.LastChunkIndex = currentChunkIdx;
                 readSeq.LastReadTime = now;
-                long previewSpan = (readSeq.SegmentStartOffset >= 0 && readSeq.MaxEndOffset >= 0)
-                    ? Math.Max(readSeq.MaxEndOffset, offset + length) - Math.Min(readSeq.SegmentStartOffset, offset)
-                    : length;
-                reachedActivationThreshold = previewSpan > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, previewSpan, audit, activationThresholdBytes);
+                long previewContiguous = PreviewContiguousReadBytes(readSeq, offset, length);
+                reachedActivationThreshold = previewContiguous > activationThresholdBytes;
+                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, previewContiguous, audit, activationThresholdBytes);
             }
 
             if (offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
@@ -9383,7 +9450,7 @@ namespace TGramFS.Services
                         {
                             RecordReadProgress(readSeq, offset, bytesToSend);
                             readSeq.LastReadTime = logNow;
-                            reachedActivationThreshold = readSeq.ForwardSpanBytes > activationThresholdBytes;
+                            reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
                             shouldLogRam = TryAcquireRamInfoLog(readSeq, offset / 1048576, offset, bytesToSend, logNow, out suppressedMicro);
                         }
                         bool allReceived = audit.MarkRangeReceived(offset, bytesToSend);
@@ -9458,7 +9525,7 @@ namespace TGramFS.Services
                     {
                         RecordReadProgress(readSeq, currentPos - toSend, toSend);
                         readSeq.LastReadTime = streamLogNow;
-                        reachedActivationThreshold = readSeq.ForwardSpanBytes > activationThresholdBytes;
+                        reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
                         shouldLogStreamRam = TryAcquireRamInfoLog(readSeq, (currentPos - toSend) / 1048576, currentPos - toSend, toSend, streamLogNow, out suppressedStreamMicro);
                     }
 
@@ -9501,7 +9568,20 @@ namespace TGramFS.Services
                 long chunkOffset = (currentPos / 1048576) * 1048576;
                 int internalOffset = (int)(currentPos - chunkOffset);
                 int requestLimit = (int)Math.Min(1048576L, actualTotalSize - chunkOffset);
-                bool isCurrentChunkProbe = isMetadataProbe;
+                long clientSliceLen = Math.Min(remainingBytes, actualTotalSize - currentPos);
+                long iterContiguous;
+                lock (readSeq)
+                {
+                    iterContiguous = PreviewContiguousReadBytes(readSeq, currentPos, clientSliceLen);
+                }
+                bool isCurrentChunkProbe = EvaluateIsMetadataProbe(currentPos, clientSliceLen, actualTotalSize, iterContiguous, audit, activationThresholdBytes);
+                if (!isCurrentChunkProbe)
+                {
+                    isMetadataProbe = false;
+                }
+
+                string procTag = !string.IsNullOrEmpty(callerProcess) ? callerProcess : "неизвестен";
+                AppLogger.Info("TelegramService", $"[ReadReq] '{fileName}' (ID {messageId}) | процесс: {procTag} | клиент: смещение {currentPos:N0}, длина {clientSliceLen:N0} б | чанк #{(chunkOffset / 1048576) + 1}/{totalChunks} | непрерывно: {iterContiguous:N0}/{activationThresholdBytes:N0} б | зонд: {(isCurrentChunkProbe ? "ДА" : "НЕТ")}");
 
                 if (_workerPool == null) InitWorkerPool();
                 if (_workerPool != null)
@@ -9566,7 +9646,7 @@ namespace TGramFS.Services
                         {
                             RecordReadProgress(readSeq, currentPos - toSend, toSend);
                             readSeq.LastReadTime = DateTime.UtcNow;
-                            reachedActivationThreshold = readSeq.ForwardSpanBytes > activationThresholdBytes;
+                            reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
                         }
 
                         if (!isCurrentChunkProbe)
@@ -9633,29 +9713,26 @@ namespace TGramFS.Services
             long offset,
             long length,
             long actualTotalSize,
-            long forwardSpanBytes,
+            long contiguousReadBytes,
             NetworkTransferAudit audit,
             long activationThresholdBytes)
         {
             // ПРОВЕРКА ЗОНДОВ МЕТАДАННЫХ И СТРИМИНГА:
-            // 1) Хвостовой запрос — последний чанк сетки 1 МБ (монолитный остаток до конца файла или полный последний 1 МБ)
+            // 1) Хвостовой запрос — последний чанк сетки 1 МБ или чтение, переходящее границу #N-1 -> #N
+            // (для MP4/MOV с крупным moov-атомом, охватывающим 2 последних чанка).
             bool isTailProbe = false;
             if (actualTotalSize > 1048576)
             {
                 long lastChunkOffset = ((actualTotalSize - 1) / 1048576L) * 1048576L;
-                isTailProbe = offset >= lastChunkOffset;
+                long readEnd = offset + Math.Max(0, length);
+                isTailProbe = offset >= lastChunkOffset || readEnd > lastChunkOffset;
             }
 
-            // 2) Зонд первого мегабайта: строго в пределах 0..1 МБ по смещению (повторы чтения внутри 1-го чанка не накручивают порог)
-            bool isFirstMb = offset >= 0 && length > 0 && (offset + length) <= 1048576L;
+            // 2) Пока не превышен порог непрерывного чтения (contiguousReadBytes <= activationThresholdBytes),
+            // не шлём OnDownloadProgress, чтобы не перебивать плашку 'МЕТАДАННЫЕ ПОЛУЧЕНЫ' без последующего OnDownloadCompleted.
+            bool hasActiveStreaming = audit.HasStreamingStarted || contiguousReadBytes > activationThresholdBytes;
 
-            // 3) Малые точечные запросы (<= 256 КБ) — считаются зондами ТОЛЬКО до начала реального стриминга/чтения файла
-            // (в том числе при переходе на соседний чанк вроде PE-ресурсов mstsc.exe #1 -> #2 до порога activationThresholdBytes),
-            // чтобы не слать ложный OnDownloadProgress и не перебивать плашку метаданных без последующего OnDownloadCompleted.
-            bool hasActiveStreaming = audit.HasStreamingStarted || forwardSpanBytes > activationThresholdBytes;
-            bool isSinglePointProbe = !hasActiveStreaming && length <= 262144L;
-
-            return isTailProbe || isFirstMb || isSinglePointProbe;
+            return isTailProbe || !hasActiveStreaming;
         }
 
         /// <summary>
@@ -9667,13 +9744,13 @@ namespace TGramFS.Services
             bool enableDiskCache = _currentSettings.Server.EnableDiskReadCache;
             if (enableDiskCache || document == null || actualTotalSize <= 1048576 || _client == null) return;
 
-            // Проверяем порог активации упреждения по реальному продвижению вперед (без учета повторных чтений одного места)
+            // Проверяем порог активации упреждения по реально прочитанному непрерывному объёму (без дыр и повторов)
             long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
             if (_fileReadSequences.TryGetValue((channelId, messageId), out var seq))
             {
                 lock (seq)
                 {
-                    if (seq.ForwardSpanBytes <= activationThresholdBytes)
+                    if (seq.MaxContiguousReadBytes <= activationThresholdBytes)
                     {
                         return;
                     }

@@ -1725,6 +1725,12 @@
 - [x] **8.201. Реорганизация и уточнение текстов рамки «Политика бэкапа в Telegram» (`DECISIONS_LOG #209`, `UIFactory.cs`, `AuthSettingsForm.cs`)**:
   - В `UIFactory.CreateSettingRow` добавлен необязательный DPI-масштабируемый параметр `leftIndent`.
   - В `AuthSettingsForm.cs` рамка переименована в `Политика бэкапа в Telegram`, галочка `_chkCompressBackup` перенесена на первую позицию (`Сжимать бэкап в ZIP при отправке`), обновлены подписи `_chkBackupOnExit` (`Отправлять бэкап при выходе из программы`) и `_chkEnableAutoBackup` (`Включить автоматическую отправку после паузы`), а для зависимых строк `rowDebounce` и `rowRemoteCheck` добавлен отступ `leftIndent: 22`.
+- [x] **8.202. Непрерывные интервалы чтения, закрытие «серой зоны» `EvaluateIsMetadataProbe`, фикс `isTailProbe` и лог `[ReadReq]` с именем процесса (`DECISIONS_LOG #210`, `TelegramService.cs`, `WinFspServer.cs`)**:
+  - В `FileReadSequence` «дырявый» `ForwardSpanBytes` заменён на слитые непрерывные интервалы `ReadRanges` (`MaxContiguousReadBytes`, лимит `64`, `PreviewContiguousReadBytes` / `RecordReadProgress`).
+  - В `EvaluateIsMetadataProbe` убрана «серая зона» на чанке `#2` до порога активации (`isTailProbe || !hasActiveStreaming`) и расширено `isTailProbe` на чтения через границу `#N-1 -> #N` с пересчётом на каждой итерации цикла `DownloadSingleDocumentSliceAsync` (с сохранением `!_isMetadata` в `TrayProgressOverlay.cs`).
+  - В `WinFspServer.cs` добавлен кэшируемый `ResolveCallerProcessLabel(callerPid)` (вызывается только при уходе чтения в сеть, без нагрузки на RAM fast-path), а в `TelegramService.cs` перед `EnqueueChunk` добавлен лог `[ReadReq]` с процессом/PID, фактическими клиентскими `смещение`/`длина`, непрерывным объёмом и флагом `зонд`.
+  - Поведение `TriggerContinuousPrefetch` после `Seek` и ограничения для `dllhost.exe` (в т.ч. по `.mpg`/`.vob`) отложены до анализа новых логов `[ReadReq]`.
+
 
 
 

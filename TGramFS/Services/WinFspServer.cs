@@ -359,8 +359,49 @@ namespace TGramFS.Services
         }
 
         private static readonly ConcurrentDictionary<int, ActiveVirtualCopyInfo> _activeVirtualCopies = new();
+        private static readonly ConcurrentDictionary<int, (string Label, DateTime ExpiresUtc)> _processNameCache = new();
         private static readonly ConcurrentDictionary<string, Node> _activeUploadNodes = new(StringComparer.OrdinalIgnoreCase);
         private static int _nextTempNodeId = 0;
+
+        private static string ResolveCallerProcessLabel(int callerPid)
+        {
+            if (callerPid <= 0) return "unknown";
+
+            var now = DateTime.UtcNow;
+            if (_processNameCache.TryGetValue(callerPid, out var cached) && cached.ExpiresUtc > now)
+            {
+                return cached.Label;
+            }
+
+            string procName;
+            try
+            {
+                using var proc = Process.GetProcessById(callerPid);
+                procName = string.IsNullOrWhiteSpace(proc.ProcessName) ? "unknown" : proc.ProcessName;
+            }
+            catch
+            {
+                procName = "unknown";
+            }
+
+            string label = $"{procName} (PID {callerPid})";
+            if (_processNameCache.Count >= 256)
+            {
+                foreach (var kv in _processNameCache)
+                {
+                    if (kv.Value.ExpiresUtc <= now)
+                    {
+                        _processNameCache.TryRemove(kv.Key, out _);
+                    }
+                }
+                if (_processNameCache.Count >= 256)
+                {
+                    _processNameCache.Clear();
+                }
+            }
+            _processNameCache[callerPid] = (label, now.AddSeconds(30));
+            return label;
+        }
 
         private const uint NT_FILE_CREATE = 2u;
         private const uint FILE_READ_DATA = 0x00000001u;
@@ -3040,10 +3081,12 @@ namespace TGramFS.Services
             // Если да — Проводник Windows считывает файл-источник исключительно ради передачи байтов в Write() целевого файла,
             // где Write() их отбросит, так как дублирование уже выполнено на сервере через Telegram ForwardMessages.
             // Мгновенно отдаем очищенный буфер из ОЗУ (0 байт сетевого трафика и 0 секунд задержки).
+            int callerPid = 0;
+            bool callerPidResolved = false;
             if (!_activeVirtualCopies.IsEmpty)
             {
-                int callerPid = 0;
                 try { callerPid = FileSystemBase.GetOperationProcessId(); } catch { }
+                callerPidResolved = true;
 
                 if (IsVirtualCopySourceActive(node.Id, callerPid))
                 {
@@ -3150,11 +3193,17 @@ namespace TGramFS.Services
                     return STATUS_SUCCESS;
                 }
 
+                if (!callerPidResolved)
+                {
+                    try { callerPid = FileSystemBase.GetOperationProcessId(); } catch { }
+                }
+                string callerProcess = ResolveCallerProcessLabel(callerPid);
+
                 unsafe
                 {
                     // Прямой стриминг в предоставленный ядром Windows буфер без создания промежуточных файлов на диске C:!
                     using var memStream = new UnmanagedMemoryStream((byte*)buffer.ToPointer(), toRead, toRead, FileAccess.Write);
-                    var downloadTask = _telegramService.DownloadFileAsync(readMessageId, memStream, (long)offset, (long)toRead, node.Name, node.Size, readChannelId, readNodeId, fullVPath, resolvedParts);
+                    var downloadTask = _telegramService.DownloadFileAsync(readMessageId, memStream, (long)offset, (long)toRead, node.Name, node.Size, readChannelId, readNodeId, fullVPath, resolvedParts, callerProcess);
                     if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
                     {
                         LogNetworkWarning(node.Name, "прервано по таймауту 25 сек (сеть Telegram недоступна или восстанавливается)");
