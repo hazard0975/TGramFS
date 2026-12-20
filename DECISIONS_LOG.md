@@ -5759,6 +5759,19 @@ _telegramService.UpdateSettings(_settings);
    - В `DownloadFileAsync`, `DownloadMultiPartFileAsync` и `DownloadSingleDocumentSliceAsync` добавлен необязательный параметр `callerProcess = null`.
    - Перед `_workerPool.EnqueueChunk` добавлен один компактный `Info`-лог `[ReadReq]` с именем файла, процессом/PID, точными клиентскими `смещение`/`длина`, номером чанка, `непрерывно: X/Y б` и флагом `зонд: ДА/НЕТ`.
 
+## 211. Фоллбэк на `CreatorProcessId` при определении процесса в `[ReadReq]` (`WinFspServer.cs`)
+- **Дата:** 2026-12-20
+- **Статус:** Внесено (ожидает проверки на новом логе `[ReadReq]`; если `openPid` тоже окажется `0` — поле `процесс:` будет удалено)
+
+### Контекст и первопричина:
+- В свежем `/log.MD` (папка `Clips`, `49` уникальных файлов в `[ReadReq]`, порог `2 МБ`) во всех строках `[ReadReq]` выводилось `процесс: unknown` без `(PID ...)`.
+- В `ResolveCallerProcessLabel` (ветка `if (callerPid <= 0) return "unknown"`) это означает, что `FileSystemBase.GetOperationProcessId()` внутри `Read()` возвращал `<= 0` (либо выбрасывал исключение), хотя `Open()` уже сохраняет `openPid` в `FspNodeContext.CreatorProcessId`.
+- Заодно зафиксирован результат теста превью на `2 МБ`: все `41` `.mp4` и `5` `.webm` отработали чисто (`зонд: ДА`, без префетча и без плашки `[Download]`); сработали только `Olive.mpg` (`ID 47826`, повторный префетч `#41..#60` `20 МБ` после дочитки `#40` из ОЗУ) и `Stonebridge.vob` (`ID 47814`).
+
+### Принятое решение:
+- В `WinFspServer.cs` сигнатура `ResolveCallerProcessLabel` расширена параметром `creatorPid = 0` (приоритет: `callerPid > 4` → `creatorPid > 4` с пометкой `, open` → `callerPid > 0` → `creatorPid > 0` с пометкой `, open` → иначе `unknown (readPid=X, openPid=Y)`).
+- В `Read()` перед вызовом `ResolveCallerProcessLabel` передаётся `creatorPid` из `(fileDesc as FspNodeContext)?.CreatorProcessId ?? 0` (без изменения логики `IsVirtualCopySourceActive`).
+
 
 
 

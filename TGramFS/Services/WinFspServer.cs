@@ -363,44 +363,67 @@ namespace TGramFS.Services
         private static readonly ConcurrentDictionary<string, Node> _activeUploadNodes = new(StringComparer.OrdinalIgnoreCase);
         private static int _nextTempNodeId = 0;
 
-        private static string ResolveCallerProcessLabel(int callerPid)
+        private static string ResolveCallerProcessLabel(int callerPid, int creatorPid = 0)
         {
-            if (callerPid <= 0) return "unknown";
+            int effectivePid;
+            bool fromOpen = false;
+            if (callerPid > 4)
+            {
+                effectivePid = callerPid;
+            }
+            else if (creatorPid > 4)
+            {
+                effectivePid = creatorPid;
+                fromOpen = true;
+            }
+            else if (callerPid > 0)
+            {
+                effectivePid = callerPid;
+            }
+            else if (creatorPid > 0)
+            {
+                effectivePid = creatorPid;
+                fromOpen = true;
+            }
+            else
+            {
+                return $"unknown (readPid={callerPid}, openPid={creatorPid})";
+            }
 
             var now = DateTime.UtcNow;
-            if (_processNameCache.TryGetValue(callerPid, out var cached) && cached.ExpiresUtc > now)
+            if (!_processNameCache.TryGetValue(effectivePid, out var cached) || cached.ExpiresUtc <= now)
             {
-                return cached.Label;
-            }
-
-            string procName;
-            try
-            {
-                using var proc = Process.GetProcessById(callerPid);
-                procName = string.IsNullOrWhiteSpace(proc.ProcessName) ? "unknown" : proc.ProcessName;
-            }
-            catch
-            {
-                procName = "unknown";
-            }
-
-            string label = $"{procName} (PID {callerPid})";
-            if (_processNameCache.Count >= 256)
-            {
-                foreach (var kv in _processNameCache)
+                string procName;
+                try
                 {
-                    if (kv.Value.ExpiresUtc <= now)
-                    {
-                        _processNameCache.TryRemove(kv.Key, out _);
-                    }
+                    using var proc = Process.GetProcessById(effectivePid);
+                    procName = string.IsNullOrWhiteSpace(proc.ProcessName) ? "unknown" : proc.ProcessName;
                 }
+                catch
+                {
+                    procName = "unknown";
+                }
+
+                string cachedLabel = $"{procName} (PID {effectivePid})";
                 if (_processNameCache.Count >= 256)
                 {
-                    _processNameCache.Clear();
+                    foreach (var kv in _processNameCache)
+                    {
+                        if (kv.Value.ExpiresUtc <= now)
+                        {
+                            _processNameCache.TryRemove(kv.Key, out _);
+                        }
+                    }
+                    if (_processNameCache.Count >= 256)
+                    {
+                        _processNameCache.Clear();
+                    }
                 }
+                _processNameCache[effectivePid] = (cachedLabel, now.AddSeconds(30));
+                cached = (cachedLabel, now.AddSeconds(30));
             }
-            _processNameCache[callerPid] = (label, now.AddSeconds(30));
-            return label;
+
+            return fromOpen ? cached.Label.TrimEnd(')') + ", open)" : cached.Label;
         }
 
         private const uint NT_FILE_CREATE = 2u;
@@ -3197,7 +3220,8 @@ namespace TGramFS.Services
                 {
                     try { callerPid = FileSystemBase.GetOperationProcessId(); } catch { }
                 }
-                string callerProcess = ResolveCallerProcessLabel(callerPid);
+                int creatorPid = fileDesc is FspNodeContext fspProcCtx ? fspProcCtx.CreatorProcessId : 0;
+                string callerProcess = ResolveCallerProcessLabel(callerPid, creatorPid);
 
                 unsafe
                 {

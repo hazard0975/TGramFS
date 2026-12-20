@@ -1730,6 +1730,9 @@
   - В `EvaluateIsMetadataProbe` убрана «серая зона» на чанке `#2` до порога активации (`isTailProbe || !hasActiveStreaming`) и расширено `isTailProbe` на чтения через границу `#N-1 -> #N` с пересчётом на каждой итерации цикла `DownloadSingleDocumentSliceAsync` (с сохранением `!_isMetadata` в `TrayProgressOverlay.cs`).
   - В `WinFspServer.cs` добавлен кэшируемый `ResolveCallerProcessLabel(callerPid)` (вызывается только при уходе чтения в сеть, без нагрузки на RAM fast-path), а в `TelegramService.cs` перед `EnqueueChunk` добавлен лог `[ReadReq]` с процессом/PID, фактическими клиентскими `смещение`/`длина`, непрерывным объёмом и флагом `зонд`.
   - Поведение `TriggerContinuousPrefetch` после `Seek` и ограничения для `dllhost.exe` (в т.ч. по `.mpg`/`.vob`) отложены до анализа новых логов `[ReadReq]`.
+- [x] **8.203. Фоллбэк на `CreatorProcessId` для определения процесса в `[ReadReq]` (`DECISIONS_LOG #211`, `WinFspServer.cs`)**:
+  - В `Read()` из `(fileDesc as FspNodeContext)?.CreatorProcessId` передаётся `creatorPid` в `ResolveCallerProcessLabel(callerPid, creatorPid)`.
+  - При `callerPid <= 4` и `creatorPid > 4` используется PID открытия (с суффиксом `, open`), а если оба PID не получены — выводится `unknown (readPid=X, openPid=Y)` для проверки, работает ли `GetOperationProcessId()` в `Open()` (если нет — поле `процесс:` будет удалено).
 
 
 
