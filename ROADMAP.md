@@ -1735,6 +1735,10 @@
   - При `callerPid <= 4` и `creatorPid > 4` используется PID открытия (с суффиксом `, open`), а если оба PID не получены — выводится `unknown (readPid=X, openPid=Y)` для проверки, работает ли `GetOperationProcessId()` в `Open()` (если нет — поле `процесс:` будет удалено).
 - [x] **8.204. Удаление временной приписки `, open` в `[ReadReq]` (`DECISIONS_LOG #212`, `WinFspServer.cs`)**:
   - После подтверждения работы фоллбэка на `CreatorProcessId` (`explorer`, `LA`, `Totalcmd` без `unknown`) из `ResolveCallerProcessLabel` убран временный флаг `fromOpen` и приписка `, open` — в логе оставлен чистый вид `процесс: explorer (PID 3356)`.
+- [x] **8.205. Честный расчёт скорости скачивания по реально полученным из сети байтам при скачках вперёд (`DECISIONS_LOG #216`, `MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`, `TrayContext.cs`, `TrayProgressOverlay.cs`)**:
+  - В `MtprotoDownloadWorkerPool.ProcessChunkRequestAsync` колбэк `OnProgress` переведён на передачу `uploadFile.bytes.Length` (строго сетевые байты `Upload_GetFile`, без учёта RAM-кэш-хитов и `partialExisting`).
+  - В `TelegramService.NetworkTransferAudit` добавлен отдельный атомарный счётчик `ActualNetworkBytes`, событие `OnDownloadProgress` расширено опциональным `long? speedBytes` (в `Disk Cache Mode` передаётся `null`).
+  - В `TrayContext.cs` и `TrayProgressOverlay.cs` реализован Вариант Б: полоска прогресса и проценты по-прежнему показывают позицию `current`, а расчёт скорости ведётся строго по `speedBytes` с безопасной обработкой сброса счётчика и мелкой гонки параллельных воркеров.
 
 
 

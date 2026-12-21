@@ -5830,6 +5830,34 @@ _telegramService.UpdateSettings(_settings);
 
 ---
 
+## 216. Расчёт скорости скачивания по реально полученным из сети байтам вместо смещения в файле (`MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`, `TrayContext.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и первопричина:
+- На скриншоте оверлея `TrayProgressOverlay` при случайном чтении файла `WinPE11_10_Sergei_Strelec_x64_2026.11.25_Russian.iso [Часть 2/2]` (`ID 47766`, `1 635 895 296` б = `1,52 ГБ`) процессом `uTorrent (PID 8356)` зафиксировалась нереальная скорость **`1275,3 Мбит/с (152,0 МБ/с)`** и `ETA ~00:00:04` при `992,00 МБ (63%)`.
+- Решение `#203` устранило сброс `_lastSpeedBytes = 0` при переключении плашек, паузы и откаты назад, однако в режиме RAM-стриминга `TelegramService` по-прежнему передавал в `OnDownloadProgress` **смещение/курсор в файле** (`chunkOffset + transferred` на строках `9684`, `9925` и `currentPos` на строке `9732`), а `TrayProgressOverlay.UpdateProgressInternal` сбрасывал базу только при откате назад (`current < speedState.MaxBytes - 2097152L`).
+- По `log.MD` (`23:08:31.833–23:08:39.985`): после чанка `#36` (`36,00 МБ`) `uTorrent` прыгнул вперёд к `#989` (`988,00 МБ`), где чанк скачался за `127 мс` (`~7,9 МБ/с`). Скачок смещения `~953 МБ` за `~1 с` попал в `bytesDiff / elapsed`, а к чанку `#992` (`1 040 187 392` б = ровно `992,00 МБ`, `63%`) EMA (`0.7 / 0.3`) затухла до `152,0 МБ/с` (`1275,3 Мбит/с`) при реально скачанных `259 / 1561` чанках (`16,6%`).
+- Также выявлено, что `MtprotoDownloadWorkerPool.ProcessChunkRequestAsync` передавал в `OnProgress` длину `receivedLen` (`finalChunkBytes.Length`), которая в остаточной ветке `partialExisting` включала бы ранее закэшированный кусок, а не строго `uploadFile.bytes.Length`.
+
+### Принятое решение (Вариант Б — сохранение позиции в полоске прогресса, честная скорость в точке записи):
+1. **`MtprotoDownloadWorkerPool.cs`**:
+   - В `ProcessChunkRequestAsync` колбэк `request.OnProgress` теперь получает строго `uploadFile.bytes.Length` (фактически скачанные по сети байты ответа `Upload_GetFile`, без `partialExisting` и без RAM-кэш-хита на строке `417`).
+   - Ветка `partialExisting` не удалялась (оставлена как есть по согласованию с пользователем).
+2. **`TelegramService.cs`**:
+   - В `NetworkTransferAudit` добавлен отдельный атомарный счётчик `_actualNetworkBytesDownloaded` (`AddActualNetworkBytes`, `ActualNetworkBytes`), не затрагивающий существующие `audit.NetworkBytes`, `logicalState.NetworkBytes`, `OnMetadataProgress`, `OnChunkCached` и проверку завершения.
+   - Сигнатура `OnDownloadProgress` расширена до `Action<string, long, long, long?>?` (`fileName`, `current`, `total`, `speedBytes`).
+   - В RAM-стриминге (`EnqueueChunk` и `TriggerContinuousPrefetch`) `audit.AddActualNetworkBytes(transferred)` вызывается в `onProgress` (включая стартовый чанк-зонд для точной начальной базы), а во все вызовы `OnDownloadProgress` передаётся актуальное значение счётчика; на строке `9732` передаётся `currentPos` для полоски и `audit.ActualNetworkBytes` для скорости.
+   - В `Disk Cache Mode` (`DownloadFileAsync`) 4-м аргументом передаётся `null` (там `transferred` уже накопительный и последовательный).
+3. **`TrayContext.cs` и `TrayProgressOverlay.cs`**:
+   - В `TrayContext` параметр `speedBytes` пробрасывается в `_progressOverlay.UpdateProgress(..., speedBytes: speedBytes)`.
+   - В `TrayProgressOverlay.UpdateProgress` / `UpdateProgressInternal` добавлен опциональный `long? speedBytes = null`. При `speedBytes == null` (`Upload`, `Disk Cache Mode`) поведение не изменилось.
+   - Прогресс-бар и проценты (`X из Y (Z%)`) продолжают отображать позицию `current` (по выбору пользователя для сценариев последовательного копирования и перемотки видео), а расчёт `BytesPerSecond` (`bytesDiff`, инициализация и перебазирование) ведётся строго по `speedBytes`.
+   - При откате `currentSpeedBytes < speedState.LastBytes`: при реальном сбросе счётчика (`0` или `<= LastBytes / 2`, например пересоздание `audit` по TTL) база переставляется без залипания на `0`; при мелкой гонке `3` параллельных воркеров сэмпл пропускается без сброса.
+
+### Не менялось осознанно:
+- Пропущенный `logicalState.AddNetworkBytes` в `TriggerContinuousPrefetch` (`TelegramService.cs:9912`) не затрагивался, так как на данном этапе префетч запускается уже после активации потокового чтения и на отображение скорости/прогресса не влияет.
+
+---
+
 
 
 

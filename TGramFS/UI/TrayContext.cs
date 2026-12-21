@@ -149,9 +149,9 @@ namespace TGramFS.UI
                 _progressOverlay.CancelTransfer(fileName, TransferDirection.Upload);
             };
 
-            _telegramService.OnDownloadProgress += (fileName, current, total) =>
+            _telegramService.OnDownloadProgress += (fileName, current, total, speedBytes) =>
             {
-                _progressOverlay.UpdateProgress(fileName, current, total, TransferDirection.Download);
+                _progressOverlay.UpdateProgress(fileName, current, total, TransferDirection.Download, speedBytes: speedBytes);
             };
 
             _telegramService.OnMetadataProgress += (fileName, current, total) =>

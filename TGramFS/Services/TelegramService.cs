@@ -434,6 +434,7 @@ namespace TGramFS.Services
             public long FileSize { get; set; }
             public DateTime LastActivityTime { get; set; } = DateTime.UtcNow;
             private long _networkBytesDownloaded;
+            private long _actualNetworkBytesDownloaded;
             private long _ramBytesDelivered;
             private int _completionLogged;
             private int _metadataCompletedLogged;
@@ -461,6 +462,12 @@ namespace TGramFS.Services
                 Interlocked.Add(ref _networkBytesDownloaded, bytes);
             }
 
+            public long AddActualNetworkBytes(long bytes)
+            {
+                TouchActivity();
+                return Interlocked.Add(ref _actualNetworkBytesDownloaded, bytes);
+            }
+
             public void AddRamBytes(long bytes)
             {
                 TouchActivity();
@@ -468,6 +475,7 @@ namespace TGramFS.Services
             }
 
             public long NetworkBytes => Interlocked.Read(ref _networkBytesDownloaded);
+            public long ActualNetworkBytes => Interlocked.Read(ref _actualNetworkBytesDownloaded);
             public long RamBytes => Interlocked.Read(ref _ramBytesDelivered);
 
             /// <summary>
@@ -898,9 +906,9 @@ namespace TGramFS.Services
         }
 
         /// <summary>
-        /// Событие прогресса скачивания файла из Telegram (имя файла, скачано байт, всего байт).
+        /// Событие прогресса скачивания файла из Telegram (имя файла, позиция/скачано байт, всего байт, реально скачано из сети байт для расчёта скорости или null).
         /// </summary>
-        public event Action<string, long, long>? OnDownloadProgress;
+        public event Action<string, long, long, long?>? OnDownloadProgress;
 
         /// <summary>
         /// Событие запроса метаданных / тегов файла из Telegram.
@@ -9467,7 +9475,7 @@ namespace TGramFS.Services
                         bool success = _workerPool != null && await _workerPool.DownloadFileAsync(
                             document,
                             cacheFilePath,
-                            onProgress: (transferred, total) => OnDownloadProgress?.Invoke(fileName, transferred, total));
+                            onProgress: (transferred, total) => OnDownloadProgress?.Invoke(fileName, transferred, total, null));
 
                         if (success && File.Exists(cacheFilePath))
                         {
@@ -9679,9 +9687,10 @@ namespace TGramFS.Services
                         },
                         onProgress: (transferred, total) =>
                         {
+                            long networkBytes = audit.AddActualNetworkBytes(transferred);
                             if (!isCurrentChunkProbe)
                             {
-                                OnDownloadProgress?.Invoke(fileName, chunkOffset + transferred, actualTotalSize);
+                                OnDownloadProgress?.Invoke(fileName, chunkOffset + transferred, actualTotalSize, networkBytes);
                             }
                         },
                         fullVirtualPath: fullVirtualPath);
@@ -9729,7 +9738,7 @@ namespace TGramFS.Services
                             {
                                 audit.MarkStreamingStarted();
                             }
-                            OnDownloadProgress?.Invoke(fileName, currentPos, actualTotalSize);
+                            OnDownloadProgress?.Invoke(fileName, currentPos, actualTotalSize, audit.ActualNetworkBytes);
                         }
                         else
                         {
@@ -9922,7 +9931,8 @@ namespace TGramFS.Services
                         },
                         onProgress: (transferred, total) =>
                         {
-                            OnDownloadProgress?.Invoke(fileName, chunkOffsetToQueue + transferred, actualTotalSize);
+                            long networkBytes = audit.AddActualNetworkBytes(transferred);
+                            OnDownloadProgress?.Invoke(fileName, chunkOffsetToQueue + transferred, actualTotalSize, networkBytes);
                         },
                         fullVirtualPath: fullVirtualPath);
                 }

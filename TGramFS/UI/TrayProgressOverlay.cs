@@ -1470,18 +1470,18 @@ namespace TGramFS.UI
             }
         }
 
-        public void UpdateProgress(string fileName, long current, long total, TransferDirection direction = TransferDirection.Upload, int queueCount = 0)
+        public void UpdateProgress(string fileName, long current, long total, TransferDirection direction = TransferDirection.Upload, int queueCount = 0, long? speedBytes = null)
         {
             long callSeq = Interlocked.Increment(ref _transferCallbackSeq);
             DateTime sampleUtc = DateTime.UtcNow;
-            UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc);
+            UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc, speedBytes);
         }
 
-        private void UpdateProgressInternal(string fileName, long current, long total, TransferDirection direction, int queueCount, long callSeq, DateTime sampleUtc)
+        private void UpdateProgressInternal(string fileName, long current, long total, TransferDirection direction, int queueCount, long callSeq, DateTime sampleUtc, long? speedBytes)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
             {
-                _syncContext.Post(_ => UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc), null);
+                _syncContext.Post(_ => UpdateProgressInternal(fileName, current, total, direction, queueCount, callSeq, sampleUtc, speedBytes), null);
                 return;
             }
 
@@ -1630,12 +1630,13 @@ namespace TGramFS.UI
 
             PruneExpiredSpeedStates(now);
             var speedKey = new TransferSpeedKey(direction, normalizedFileName);
+            long initialSpeedBytes = speedBytes ?? current;
             if (!_speedStates.TryGetValue(speedKey, out var speedState))
             {
                 speedState = new TransferSpeedState
                 {
                     LastCalcTimeUtc = sampleUtc,
-                    LastBytes = current,
+                    LastBytes = initialSpeedBytes,
                     MaxBytes = current,
                     BytesPerSecond = 0,
                     LastSeenUtc = now,
@@ -1651,7 +1652,7 @@ namespace TGramFS.UI
                 if (current < speedState.MaxBytes - 2097152L || (current < speedState.MaxBytes && speedState.MaxBytes >= total))
                 {
                     speedState.LastCalcTimeUtc = sampleUtc;
-                    speedState.LastBytes = current;
+                    speedState.LastBytes = initialSpeedBytes;
                     speedState.MaxBytes = current;
                     speedState.BytesPerSecond = 0;
                     speedState.HasSpeedSample = false;
@@ -1686,10 +1687,11 @@ namespace TGramFS.UI
             else
             {
                 _isFinalizing = false;
+                long currentSpeedBytes = speedBytes ?? _currentBytes;
                 var elapsed = (sampleUtc - speedState.LastCalcTimeUtc).TotalSeconds;
                 if (speedState.NeedsRebase || elapsed > StaleSpeedGapSeconds)
                 {
-                    speedState.LastBytes = _currentBytes;
+                    speedState.LastBytes = currentSpeedBytes;
                     speedState.LastCalcTimeUtc = sampleUtc;
                     speedState.NeedsRebase = false;
                 }
@@ -1698,17 +1700,27 @@ namespace TGramFS.UI
                     double minWindow = speedState.HasSpeedSample ? RegularSpeedSampleMinSeconds : InitialSpeedSampleMinSeconds;
                     if (elapsed >= minWindow)
                     {
-                        long bytesDiff = _currentBytes - speedState.LastBytes;
-                        if (bytesDiff >= 0)
+                        if (currentSpeedBytes < speedState.LastBytes)
                         {
+                            // Пересоздание сетевого счётчика (например, по TTL) — перебазируемся без залипания на 0;
+                            // при мелкой гонке параллельных воркеров (1–2 чанка не по порядку) просто пропускаем сэмпл.
+                            if (currentSpeedBytes == 0 || currentSpeedBytes <= speedState.LastBytes / 2)
+                            {
+                                speedState.LastBytes = currentSpeedBytes;
+                                speedState.LastCalcTimeUtc = sampleUtc;
+                            }
+                        }
+                        else
+                        {
+                            long bytesDiff = currentSpeedBytes - speedState.LastBytes;
                             double instantSpeed = bytesDiff / elapsed;
                             speedState.BytesPerSecond = speedState.BytesPerSecond <= 0
                                 ? instantSpeed
                                 : (speedState.BytesPerSecond * 0.7 + instantSpeed * 0.3);
                             speedState.HasSpeedSample = true;
+                            speedState.LastBytes = currentSpeedBytes;
+                            speedState.LastCalcTimeUtc = sampleUtc;
                         }
-                        speedState.LastBytes = _currentBytes;
-                        speedState.LastCalcTimeUtc = sampleUtc;
                     }
                 }
                 _bytesPerSecond = speedState.BytesPerSecond;

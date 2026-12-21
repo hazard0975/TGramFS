@@ -509,7 +509,7 @@ namespace TGramFS.Services
                         AppLogger.Info("MtprotoWorkerPool", $"[Воркер #{workerId}] Получен чанк #{displayChunkIdx}/{totalFileChunks}{fileTag} ({receivedLen:N0} б за {sw.ElapsedMilliseconds} мс){chunkTag}.");
 
                         request.OnChunkReceived?.Invoke(finalChunkBytes, request.ChunkOffset);
-                        request.OnProgress?.Invoke(receivedLen, request.FileTotalSize);
+                        request.OnProgress?.Invoke(uploadFile.bytes.Length, request.FileTotalSize);
                         request.Completion.TrySetResult(finalChunkBytes);
                         completedSuccessfully = true;
                     }
