@@ -191,9 +191,6 @@ namespace TGramFS.UI
         private readonly Dictionary<TransferSpeedKey, TransferSpeedState> _speedStates = new();
         private double _bytesPerSecond = 0;
         private DateTime _lastProgressUpdateTime = DateTime.UtcNow;
-        private const double MetadataCompletedRetentionMinutes = 30.0;
-        private const int MaxMetadataCompletedEntries = 200;
-        private readonly Dictionary<string, DateTime> _completedMetadataFiles = new(StringComparer.OrdinalIgnoreCase);
         private DateTime _marqueeStartTime = DateTime.UtcNow;
         private string _marqueeLastFileName = string.Empty;
         private long _transferCallbackSeq = 0;
@@ -1733,41 +1730,6 @@ namespace TGramFS.UI
             Update(); // Принудительно запускаем перерисовку очереди WM_PAINT
         }
 
-        private void PruneExpiredMetadataCompletedFiles(DateTime now)
-        {
-            if (_completedMetadataFiles.Count == 0) return;
-
-            List<string>? expired = null;
-            foreach (var kvp in _completedMetadataFiles)
-            {
-                if ((now - kvp.Value).TotalMinutes > MetadataCompletedRetentionMinutes)
-                {
-                    expired ??= new List<string>();
-                    expired.Add(kvp.Key);
-                }
-            }
-            if (expired != null)
-            {
-                foreach (var key in expired)
-                {
-                    _completedMetadataFiles.Remove(key);
-                }
-            }
-
-            if (_completedMetadataFiles.Count > MaxMetadataCompletedEntries)
-            {
-                var oldest = _completedMetadataFiles
-                    .OrderBy(kvp => kvp.Value)
-                    .Take(_completedMetadataFiles.Count - MaxMetadataCompletedEntries)
-                    .Select(kvp => kvp.Key)
-                    .ToList();
-                foreach (var key in oldest)
-                {
-                    _completedMetadataFiles.Remove(key);
-                }
-            }
-        }
-
         public void UpdateMetadataProgress(string fileName, long current, long total)
         {
             if (_syncContext != null && SynchronizationContext.Current != _syncContext)
@@ -1777,7 +1739,6 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            PruneExpiredMetadataCompletedFiles(now);
             if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
@@ -1802,12 +1763,6 @@ namespace TGramFS.UI
 
             // Если для этого файла передача уже завершилась на 100%, игнорируем любые обновления
             if (_isCompleted && _currentFileName == fileName)
-            {
-                return;
-            }
-
-            // Если для этого файла уже были показаны метаданные (CompleteMetadata) — не показываем прогресс повторно
-            if (!string.IsNullOrEmpty(fileName) && _completedMetadataFiles.ContainsKey(fileName))
             {
                 return;
             }
@@ -1855,7 +1810,6 @@ namespace TGramFS.UI
             }
 
             var now = DateTime.UtcNow;
-            PruneExpiredMetadataCompletedFiles(now);
             if (PruneExpiredFloodSlots(now, out _, out _, out _))
             {
                 OnFloodCountdownExpired?.Invoke();
@@ -1864,16 +1818,6 @@ namespace TGramFS.UI
             if (HasActiveUploadHardStop(now))
             {
                 return;
-            }
-
-            // Защита от повторного показа плашки для одного и того же файла (не сбрасывается другими файлами)
-            if (!string.IsNullOrEmpty(fileName))
-            {
-                if (_completedMetadataFiles.ContainsKey(fileName))
-                {
-                    return;
-                }
-                _completedMetadataFiles[fileName] = now;
             }
 
             AppLogger.Info("TrayProgressOverlay", $"CompleteMetadata вызван для '{fileName}'. Показ оверлея 'МЕТАДАННЫЕ ПОЛУЧЕНЫ'...");

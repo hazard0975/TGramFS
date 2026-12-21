@@ -5817,6 +5817,19 @@ _telegramService.UpdateSettings(_settings);
 
 ---
 
+## 215. Удаление дублирующегося `30`-минутного списка `_completedMetadataFiles` в `TrayProgressOverlay.cs`
+
+### Контекст и первопричина:
+- В решении `#214` в `TrayProgressOverlay.cs` был добавлен `_completedMetadataFiles` с жёстким TTL `30` минут.
+- Пользователь заметил несоответствие с настройкой `ChunkMemoryCacheTtlMinutes` (в `AppSettings.cs:72` по умолчанию `10` минут, диапазон `1..120`): между `10`-й и `30`-й минутой `TelegramService` уже сбрасывает кэш и `_logicalFileStates` и заново скачивает чанки, но оверлей подавил бы повторную плашку метаданных.
+
+### Принятое решение:
+- Из `TrayProgressOverlay.cs` удалены `_completedMetadataFiles`, `MetadataCompletedRetentionMinutes`, `MaxMetadataCompletedEntries` и `PruneExpiredMetadataCompletedFiles`.
+- Единственным источником правды о повторном показе метаданных и сроке жизни этой отметки остаётся `TelegramService._logicalFileStates` (использует реальный `ChunkMemoryCacheTtlMinutes`).
+- В `UpdateMetadataProgress` сохранены защиты от показа при `!Visible`, при активной передаче (`_isTransferring && !_isMetadata`) и во время видимого `_completionTimer` (`_isCompleted && _completionTimer.Enabled`).
+
+---
+
 
 
 
