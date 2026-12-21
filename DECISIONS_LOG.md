@@ -5759,9 +5759,9 @@ _telegramService.UpdateSettings(_settings);
    - В `DownloadFileAsync`, `DownloadMultiPartFileAsync` и `DownloadSingleDocumentSliceAsync` добавлен необязательный параметр `callerProcess = null`.
    - Перед `_workerPool.EnqueueChunk` добавлен один компактный `Info`-лог `[ReadReq]` с именем файла, процессом/PID, точными клиентскими `смещение`/`длина`, номером чанка, `непрерывно: X/Y б` и флагом `зонд: ДА/НЕТ`.
 
+---
+
 ## 211. Фоллбэк на `CreatorProcessId` при определении процесса в `[ReadReq]` (`WinFspServer.cs`)
-- **Дата:** 2026-12-20
-- **Статус:** Внесено (ожидает проверки на новом логе `[ReadReq]`; если `openPid` тоже окажется `0` — поле `процесс:` будет удалено)
 
 ### Контекст и первопричина:
 - В свежем `/log.MD` (папка `Clips`, `49` уникальных файлов в `[ReadReq]`, порог `2 МБ`) во всех строках `[ReadReq]` выводилось `процесс: unknown` без `(PID ...)`.
@@ -5772,9 +5772,9 @@ _telegramService.UpdateSettings(_settings);
 - В `WinFspServer.cs` сигнатура `ResolveCallerProcessLabel` расширена параметром `creatorPid = 0` (приоритет: `callerPid > 4` → `creatorPid > 4` с пометкой `, open` → `callerPid > 0` → `creatorPid > 0` с пометкой `, open` → иначе `unknown (readPid=X, openPid=Y)`).
 - В `Read()` перед вызовом `ResolveCallerProcessLabel` передаётся `creatorPid` из `(fileDesc as FspNodeContext)?.CreatorProcessId ?? 0` (без изменения логики `IsVirtualCopySourceActive`).
 
+---
+
 ## 212. Подтверждение работы `CreatorProcessId` и удаление временной приписки `, open` (`WinFspServer.cs`)
-- **Дата:** 2026-12-20
-- **Статус:** Готово
 
 ### Результаты проверки (по трём свежим логам `/log.MD`):
 - Фоллбэк на `CreatorProcessId` полностью устранил `процесс: unknown`: во всех строках `[ReadReq]` стабильно определялись `explorer (PID 3356)`, `LA (PID 10688 / 7192)` и `Totalcmd (PID 9272)` (все с пометкой `, open`, что подтверждает: `GetOperationProcessId()` в `Read()` не возвращает PID, а в `Open()` возвращает).
@@ -5783,9 +5783,9 @@ _telegramService.UpdateSettings(_settings);
 ### Принятое решение:
 - В `WinFspServer.cs` (`ResolveCallerProcessLabel`) убран временный флаг `fromOpen` и приписка `, open` в конце строки — лог теперь выводит чистый формат `процесс: explorer (PID 3356)` (диагностика `unknown (readPid=..., openPid=...)` сохранена на случай отсутствия обоих PID).
 
+---
+
 ## 213. Грейс-окно `1.5` сек для плашки `FloodWaitScope.Upload` в `TrayProgressOverlay.UpdateProgressInternal` (`TrayProgressOverlay.cs`)
-- **Дата:** 2026-12-20
-- **Статус:** Готово (Вариант 1)
 
 ### Контекст и первопричина (по `/log.MD` и истории GitHub):
 - При прямой загрузке крупного видео (`304,80 МБ`) в `2` параллельных потока (`ParallelTransfers = 2`, возвращено в `#199` / `88686ef`) `WTelegramClient.UploadFileAsync` каждые `~14 МБ` получал пару `FLOOD_PREMIUM_WAIT_14` с паузой `13–14` сек.
@@ -5797,6 +5797,25 @@ _telegramService.UpdateSettings(_settings);
 - Введена общая константа `FloodResumeGraceSeconds = 1.5`, переиспользованная в ветке `FloodWaitScope.Download`.
 - В ветку `FloodWaitScope.Upload` (`!ulSlot.IsUploadStopped`) метода `UpdateProgressInternal` добавлено симметричное грейс-окно `(now - ulSlot.ShownAtUtc).TotalSeconds < FloodResumeGraceSeconds`: хвостовые колбэки в первые `1.5` сек после показа плашки обновляют `_currentBytes`/`_totalBytes`, помечают скорость на пересчёт (`NeedsRebase = true`, `LastSeenUtc = now`) и не сбрасывают/не подавляют слот флуда.
 - `FloodWaitScope.General`, `UpdateMetadataProgress`, `CompleteMetadata` и логика `#206` (`!_isMetadata`) сознательно оставлены без изменений, чтобы исключить влияние на плашку метаданных при одновременном скачивании во время флуда от бэкапа.
+
+---
+
+## 214. Общий учёт метаданных/скачивания по логическому файлу (многосоставные файлы, порог `4 МБ`) и защита оверлея (`TelegramService.cs`, `TrayProgressOverlay.cs`)
+
+### Контекст и первопричина (по `/log.MD`):
+- При раздаче многосоставного `.iso` (`WinPE11_10_Sergei_Strelec_x64_2026.11.25_Russian.iso`, `[Часть 1/2]` и `[Часть 2/2]`) через `uTorrent (PID 1048)` плашка `"МЕТАДАННЫЕ ПОЛУЧЕНЫ"` оставалась на экране `~16.2` сек (до `21` скачанного чанка) и сбросилась только по таймауту неактивности `4.1` сек (`18:24:37.229`).
+- Выявлены две первопричины:
+  1. `EvaluateIsMetadataProbe` требовал `MaxContiguousReadBytes > activationThresholdBytes` (`2 МБ`) и имел формулу `isTailProbe || !hasActiveStreaming`. При случайном чтении торрента по `16–131 КБ` каждые скачки сбрасывали `ReadRanges`, поэтому первые `36` чанков (`~36 МБ`) шли как `зонд: ДА`; плюс хвост файла оставался зондом даже после начала активного скачивания. Для многосоставных файлов `_networkAudits` и `_fileReadSequences` были привязаны к `(channelId, messageId)` отдельной части — конец `[Часть 1/2]` и старт `[Часть 2/2]` считались отдельными файлами.
+  2. В `TrayProgressOverlay` поле `_lastMetadataCompletedFile` хранило только одно последнее имя файла: второй `CompleteMetadata` от `[Часть 1/2]` (`18:24:20.991`) перезатёр запись от `[Часть 2/2]` (`18:24:18.233`), после чего `UpdateMetadataProgress` от `[Часть 2/2]` остановил `_completionTimer` и держал `"МЕТАДАННЫЕ ПОЛУЧЕНЫ"` открытой. Кроме того, `UpdateMetadataProgress` взводил `_isTransferring = true` и `_hideCheckTimer` даже при `!Visible`, вызывая фантомный таймаут в фоне (`18:24:42.454`).
+
+### Принятое решение:
+- В `TelegramService.cs` добавлен `LogicalFileTransferState` и словарь `_logicalFileStates` (с TTL/LRU-очисткой в `EnsureAuditCacheCapacity`, ключ `path:{fullVirtualPath}` → `node:{nodeId}` → `msg:{channelId}:{messageId}`), общий для всех частей многосоставного файла.
+- В `DownloadMultiPartFileAsync` передаются `logicalTotalSize` и базовый `logicalFileName` (без `[Часть X/Y]`), чтобы метаданные отображались на уровне целого файла и максимум один раз на весь логический файл.
+- Введён порог `MetadataProbeNetworkBytesLimit = 4 * 1048576` (`4 МБ` из сети по всем частям логического файла): после превышения `4 МБ` (или порога непрерывного чтения `activationThresholdBytes`, либо флага активного скачивания) все дальнейшие запросы, включая хвост, перестают быть зондами метаданных. При этом `TriggerContinuousPrefetch` и дисковый кэш (`offset == 0`) остаются строго на пороге непрерывного чтения `MaxContiguousReadBytes > activationThresholdBytes`, чтобы случайная раздача торрентом не тянула лишний трафик.
+- `OnMetadataProgress` больше не отправляется после `logicalState.IsMetadataCompleted`.
+- В `TrayProgressOverlay.cs` одиночный `_lastMetadataCompletedFile` заменён на `_completedMetadataFiles` (`Dictionary<string, DateTime>`, TTL `30` мин, лимит `200`), убран сброс при смене файла; `UpdateMetadataProgress` теперь игнорируется при `!Visible`, при активной передаче (`_isTransferring && !_isMetadata`) и во время видимого `_completionTimer` (`_isCompleted && _completionTimer.Enabled`).
+
+---
 
 
 

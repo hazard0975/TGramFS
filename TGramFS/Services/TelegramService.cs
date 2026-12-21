@@ -406,6 +406,8 @@ namespace TGramFS.Services
         private long _lastAuditCleanupTicks;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), SemaphoreSlim> _fileDownloadLocks = new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), NetworkTransferAudit> _networkAudits = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LogicalFileTransferState> _logicalFileStates = new(StringComparer.OrdinalIgnoreCase);
+        private const long MetadataProbeNetworkBytesLimit = 4L * 1048576L; // 4 МБ скачанных из сети — после этого для UI это уже скачивание
         private MtprotoDownloadWorkerPool? _workerPool;
 
         private class FileReadSequence
@@ -562,6 +564,47 @@ namespace TGramFS.Services
             {
                 Interlocked.Exchange(ref _streamingStarted, 1);
             }
+        }
+
+        private sealed class LogicalFileTransferState
+        {
+            public DateTime LastActivityTime { get; set; } = DateTime.UtcNow;
+            private int _metadataCompleted;
+            private int _downloadActive;
+            private long _networkBytesDownloaded;
+
+            public void TouchActivity() => LastActivityTime = DateTime.UtcNow;
+            public bool IsMetadataCompleted => Volatile.Read(ref _metadataCompleted) != 0;
+            public bool TryMarkMetadataCompletedOnce() => Interlocked.CompareExchange(ref _metadataCompleted, 1, 0) == 0;
+            public bool IsDownloadActive => Volatile.Read(ref _downloadActive) != 0;
+            public void MarkDownloadActive() => Interlocked.Exchange(ref _downloadActive, 1);
+            public long NetworkBytes => Interlocked.Read(ref _networkBytesDownloaded);
+
+            public long AddNetworkBytes(long bytes)
+            {
+                TouchActivity();
+                return Interlocked.Add(ref _networkBytesDownloaded, bytes);
+            }
+        }
+
+        private static string BuildLogicalFileKey(string? fullVirtualPath, int? nodeId, long channelId, int messageId)
+        {
+            if (!string.IsNullOrEmpty(fullVirtualPath))
+                return $"path:{fullVirtualPath}";
+            if (nodeId.HasValue && nodeId.Value > 0)
+                return $"node:{nodeId.Value}";
+            return $"msg:{channelId}:{messageId}";
+        }
+
+        private LogicalFileTransferState GetOrAddLogicalFileState(string logicalFileKey, DateTime now, int cacheTtlMinutes)
+        {
+            if (_logicalFileStates.TryGetValue(logicalFileKey, out var existing) && (now - existing.LastActivityTime).TotalMinutes > cacheTtlMinutes)
+            {
+                _logicalFileStates.TryRemove(logicalFileKey, out _);
+            }
+            var state = _logicalFileStates.GetOrAdd(logicalFileKey, _ => new LogicalFileTransferState());
+            state.TouchActivity();
+            return state;
         }
 
         private void StoreChunkInMemoryCache(long channelId, int messageId, long chunkOffset, byte[] raw, int cacheTtlMinutes)
@@ -784,6 +827,23 @@ namespace TGramFS.Services
                         _fileReadSequences.TryRemove(kvp.Key, out _);
                         _fileDownloadLocks.TryRemove(kvp.Key, out _);
                     }
+                }
+            }
+
+            // 2б. Очистка состояний логических файлов (TTL + LRU)
+            foreach (var kvp in _logicalFileStates)
+            {
+                if ((now - kvp.Value.LastActivityTime).TotalMinutes > ttlMinutes)
+                {
+                    _logicalFileStates.TryRemove(kvp.Key, out _);
+                }
+            }
+            if (_logicalFileStates.Count > maxAudits)
+            {
+                var oldestLogical = _logicalFileStates.OrderBy(k => k.Value.LastActivityTime).Take(_logicalFileStates.Count - maxAudits).ToList();
+                foreach (var kvp in oldestLogical)
+                {
+                    _logicalFileStates.TryRemove(kvp.Key, out _);
                 }
             }
 
@@ -9131,6 +9191,8 @@ namespace TGramFS.Services
             if (audit.FileSize != actualTotalSize) audit.FileSize = actualTotalSize;
             audit.TouchActivity();
 
+            var logicalState = GetOrAddLogicalFileState(BuildLogicalFileKey(fullVirtualPath, null, effectiveChannelId, messageId), now, cacheTtlMinutes);
+
             if (!_fileReadSequences.TryGetValue(fileKey, out var readSeq))
             {
                 readSeq = _fileReadSequences.GetOrAdd(fileKey, _ => new FileReadSequence());
@@ -9178,7 +9240,7 @@ namespace TGramFS.Services
                 long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
                 RecordReadProgress(readSeq, offset, length);
                 reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, readSeq.MaxContiguousReadBytes, audit, activationThresholdBytes);
+                isMetadataProbe = EvaluateIsMetadataProbe(readSeq.MaxContiguousReadBytes, audit, logicalState, activationThresholdBytes);
                 shouldLogInfo = TryAcquireRamInfoLog(readSeq, currentChunkIdx, offset, length, now, out suppressedMicroReads);
             }
 
@@ -9269,12 +9331,12 @@ namespace TGramFS.Services
                     string partDisplayName = $"{fileName} [Часть {p.PartIndex + 1}/{sortedParts.Count}]";
                     AppLogger.Debug("TelegramService", $"[MultiPart Read] Чтение диапазона [{overlapStart}..{overlapEnd}) ({overlapLength:N0} байт) из части {p.PartIndex + 1} (Msg ID {p.TgMessageId}, localOffset={localOffset}).");
 
-                    await DownloadSingleDocumentSliceAsync(p.TgMessageId, destination, localOffset, overlapLength, partDisplayName, localTotalSize, partChannelId, p.NodeId, fullVirtualPath, callerProcess);
+                    await DownloadSingleDocumentSliceAsync(p.TgMessageId, destination, localOffset, overlapLength, partDisplayName, localTotalSize, partChannelId, p.NodeId, fullVirtualPath, callerProcess, logicalTotalSize: aggregatedSize, logicalFileName: fileName);
                 }
             }
         }
 
-        private async Task DownloadSingleDocumentSliceAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, string? callerProcess = null)
+        private async Task DownloadSingleDocumentSliceAsync(int messageId, Stream destination, long offset, long length, string fileName = "файл", long totalFileSize = -1, long? channelId = null, int? nodeId = null, string? fullVirtualPath = null, string? callerProcess = null, long logicalTotalSize = -1, string? logicalFileName = null)
         {
             await EnsureDownloadFloodWaitDelayAsync();
 
@@ -9331,6 +9393,10 @@ namespace TGramFS.Services
             audit.FileSize = actualTotalSize;
             audit.TouchActivity();
 
+            long effectiveLogicalTotalSize = logicalTotalSize > 0 ? logicalTotalSize : actualTotalSize;
+            string metadataDisplayName = !string.IsNullOrEmpty(logicalFileName) ? logicalFileName : fileName;
+            var logicalState = GetOrAddLogicalFileState(BuildLogicalFileKey(fullVirtualPath, nodeId, effectiveChannelId, messageId), DateTime.UtcNow, cacheTtlMinutes);
+
             var readSeq = _fileReadSequences.GetOrAdd(fileKey, _ => new FileReadSequence());
             long activationThresholdBytes = Math.Max(1, _currentSettings.Server.StreamingActivationThresholdMb) * 1048576L;
             bool isMetadataProbe;
@@ -9374,16 +9440,16 @@ namespace TGramFS.Services
                 readSeq.LastReadTime = now;
                 long previewContiguous = PreviewContiguousReadBytes(readSeq, offset, length);
                 reachedActivationThreshold = previewContiguous > activationThresholdBytes;
-                isMetadataProbe = EvaluateIsMetadataProbe(offset, length, actualTotalSize, previewContiguous, audit, activationThresholdBytes);
+                isMetadataProbe = EvaluateIsMetadataProbe(previewContiguous, audit, logicalState, activationThresholdBytes);
             }
 
-            if (offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
+            if (offset == 0 && !isMetadataProbe && (audit.HasStreamingStarted || reachedActivationThreshold) && actualTotalSize > 1048576)
             {
                 audit.ResetCompletion();
             }
 
             // Если дисковый кэш включен в настройках: скачиваем файл в дисковый кэш %TEMP%
-            if (enableDiskCache && offset == 0 && !isMetadataProbe && actualTotalSize > 1048576)
+            if (enableDiskCache && offset == 0 && !isMetadataProbe && (audit.HasStreamingStarted || reachedActivationThreshold) && actualTotalSize > 1048576)
             {
                 string cacheDir = Path.Combine(Path.GetTempPath(), "TGramFS_ReadCache");
                 Directory.CreateDirectory(cacheDir);
@@ -9406,7 +9472,10 @@ namespace TGramFS.Services
                         if (success && File.Exists(cacheFilePath))
                         {
                             AppLogger.Info("TelegramService", $"[Disk Cache Mode] Файл '{fileName}' (ID {messageId}) успешно сохранен в кэш.");
-                            audit.AddNetworkBytes(new FileInfo(cacheFilePath).Length);
+                            long diskSize = new FileInfo(cacheFilePath).Length;
+                            audit.AddNetworkBytes(diskSize);
+                            logicalState.AddNetworkBytes(diskSize);
+                            logicalState.MarkDownloadActive();
                             audit.MarkRangeReceived(0, actualTotalSize);
                             if (!isMetadataProbe && audit.IsAllChunksReceived() && audit.LogCompletionOnce())
                             {
@@ -9574,10 +9643,11 @@ namespace TGramFS.Services
                 {
                     iterContiguous = PreviewContiguousReadBytes(readSeq, currentPos, clientSliceLen);
                 }
-                bool isCurrentChunkProbe = EvaluateIsMetadataProbe(currentPos, clientSliceLen, actualTotalSize, iterContiguous, audit, activationThresholdBytes);
+                bool isCurrentChunkProbe = EvaluateIsMetadataProbe(iterContiguous, audit, logicalState, activationThresholdBytes);
                 if (!isCurrentChunkProbe)
                 {
                     isMetadataProbe = false;
+                    logicalState.MarkDownloadActive();
                 }
 
                 string procTag = !string.IsNullOrEmpty(callerProcess) ? callerProcess : "неизвестен";
@@ -9598,6 +9668,7 @@ namespace TGramFS.Services
                         onChunkReceived: (chunkBytes, offset) =>
                         {
                             audit.AddNetworkBytes(chunkBytes.Length);
+                            logicalState.AddNetworkBytes(chunkBytes.Length);
                             bool allReceived = audit.MarkRangeReceived(offset, chunkBytes.Length);
                             StoreChunkInMemoryCache(effectiveChannelId, messageId, offset, chunkBytes, cacheTtlMinutes);
                             OnChunkCached?.Invoke(fileName, offset + chunkBytes.Length, actualTotalSize);
@@ -9649,8 +9720,11 @@ namespace TGramFS.Services
                             reachedActivationThreshold = readSeq.MaxContiguousReadBytes > activationThresholdBytes;
                         }
 
-                        if (!isCurrentChunkProbe)
+                        bool isDownloadProgress = !isCurrentChunkProbe || logicalState.IsDownloadActive || logicalState.NetworkBytes > MetadataProbeNetworkBytesLimit;
+                        if (isDownloadProgress)
                         {
+                            isMetadataProbe = false;
+                            logicalState.MarkDownloadActive();
                             if (reachedActivationThreshold)
                             {
                                 audit.MarkStreamingStarted();
@@ -9659,7 +9733,10 @@ namespace TGramFS.Services
                         }
                         else
                         {
-                            OnMetadataProgress?.Invoke(fileName, audit.NetworkBytes, actualTotalSize);
+                            if (!logicalState.IsMetadataCompleted)
+                            {
+                                OnMetadataProgress?.Invoke(metadataDisplayName, logicalState.NetworkBytes, effectiveLogicalTotalSize);
+                            }
                             OnChunkCached?.Invoke(fileName, audit.NetworkBytes, actualTotalSize);
                         }
 
@@ -9691,11 +9768,12 @@ namespace TGramFS.Services
                     OnDownloadCompleted?.Invoke(fileName);
                 }
             }
-            else if (isMetadataProbe && !reachedActivationThreshold)
+            else if (isMetadataProbe && !reachedActivationThreshold && !logicalState.IsDownloadActive && logicalState.NetworkBytes <= MetadataProbeNetworkBytesLimit)
             {
-                if (audit.LogMetadataCompletedOnce())
+                if (logicalState.TryMarkMetadataCompletedOnce())
                 {
-                    OnMetadataCompleted?.Invoke(fileName);
+                    audit.LogMetadataCompletedOnce();
+                    OnMetadataCompleted?.Invoke(metadataDisplayName);
                 }
             }
             else if (!enableDiskCache && !isSmallFile)
@@ -9703,6 +9781,7 @@ namespace TGramFS.Services
                 if (reachedActivationThreshold)
                 {
                     audit.MarkStreamingStarted();
+                    logicalState.MarkDownloadActive();
                 }
                 // Запускаем непрерывный фоновый конвейер воркеров MTProto строго ПОСЛЕ того, как текущий чанк скачан и готов в RAM
                 TriggerContinuousPrefetch(effectiveChannelId, messageId, document, fileName, actualTotalSize, currentPos, audit, fullVirtualPath);
@@ -9710,29 +9789,21 @@ namespace TGramFS.Services
         }
 
         private static bool EvaluateIsMetadataProbe(
-            long offset,
-            long length,
-            long actualTotalSize,
             long contiguousReadBytes,
             NetworkTransferAudit audit,
+            LogicalFileTransferState logicalState,
             long activationThresholdBytes)
         {
-            // ПРОВЕРКА ЗОНДОВ МЕТАДАННЫХ И СТРИМИНГА:
-            // 1) Хвостовой запрос — последний чанк сетки 1 МБ или чтение, переходящее границу #N-1 -> #N
-            // (для MP4/MOV с крупным moov-атомом, охватывающим 2 последних чанка).
-            bool isTailProbe = false;
-            if (actualTotalSize > 1048576)
-            {
-                long lastChunkOffset = ((actualTotalSize - 1) / 1048576L) * 1048576L;
-                long readEnd = offset + Math.Max(0, length);
-                isTailProbe = offset >= lastChunkOffset || readEnd > lastChunkOffset;
-            }
+            // Как только по логическому файлу началось активное чтение (порог непрерывного чтения,
+            // флаг активного скачивания или скачано более 4 МБ из сети по всем частям файла) —
+            // все дальнейшие запросы (включая хвост файла) перестают быть зондами метаданных.
+            bool hasActiveDownload =
+                audit.HasStreamingStarted ||
+                logicalState.IsDownloadActive ||
+                contiguousReadBytes > activationThresholdBytes ||
+                logicalState.NetworkBytes > MetadataProbeNetworkBytesLimit;
 
-            // 2) Пока не превышен порог непрерывного чтения (contiguousReadBytes <= activationThresholdBytes),
-            // не шлём OnDownloadProgress, чтобы не перебивать плашку 'МЕТАДАННЫЕ ПОЛУЧЕНЫ' без последующего OnDownloadCompleted.
-            bool hasActiveStreaming = audit.HasStreamingStarted || contiguousReadBytes > activationThresholdBytes;
-
-            return isTailProbe || !hasActiveStreaming;
+            return !hasActiveDownload;
         }
 
         /// <summary>
