@@ -18,7 +18,10 @@ namespace TGramFS.Services
     {
         private const int MaxBufferBytes = 512 * 1024; // Ровно 512 КБ
 
+        private static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(60);
+
         private readonly long _length;
+        private readonly TimeSpan _idleTimeout;
         private long _position;
         private readonly Queue<byte[]> _queue = new();
         private byte[]? _currentChunk;
@@ -30,10 +33,11 @@ namespace TGramFS.Services
         private volatile bool _isCompleted;
         private volatile bool _isAborted;
 
-        public StreamingPipeStream(long length, Action<long, long>? onProgress = null)
+        public StreamingPipeStream(long length, Action<long, long>? onProgress = null, TimeSpan? idleTimeout = null)
         {
             _length = length;
             _onProgress = onProgress;
+            _idleTimeout = idleTimeout ?? DefaultIdleTimeout;
         }
 
         public override bool CanRead => true;
@@ -153,8 +157,16 @@ namespace TGramFS.Services
                         _currentChunk = null;
                         _currentChunkOffset = 0;
 
+                        DateTime waitStartedUtc = DateTime.UtcNow;
                         while (_queue.Count == 0 && !_isCompleted && !_isAborted)
                         {
+                            if ((DateTime.UtcNow - waitStartedUtc) >= _idleTimeout)
+                            {
+                                _isAborted = true;
+                                _isCompleted = true;
+                                Monitor.PulseAll(_lock);
+                                throw new TimeoutException($"Таймаут ожидания данных в StreamingPipeStream ({(int)_idleTimeout.TotalSeconds} сек без новых байт).");
+                            }
                             Monitor.Wait(_lock, 50);
                         }
 

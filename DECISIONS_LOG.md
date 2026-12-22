@@ -5911,6 +5911,29 @@ _telegramService.UpdateSettings(_settings);
 
 ---
 
+## 219. Устранение deadlock на `_uploadSemaphore` при параллельной записи (`uTorrent`), idle-таймаут `StreamingPipeStream` и динамический лимит ОЗУ `MemoryCacheSizeMb / 4` (2026-12-21)
+
+### Контекст и первопричина:
+- При тесте перехеширования торрента (`log.MD`, `05:27:20`) `uTorrent (PID 8356)` начал потоковую загрузку `UltraISO.exe` (`5,22 МБ`, `StreamingPipeStream`), которая захватила единственный слот `_uploadSemaphore = new SemaphoreSlim(1, 1)` (`TelegramService.cs:344, 7355`) и зависла в бесконечном ожидании данных в `StreamingPipeStream.Read()` (`Monitor.Wait` без таймаута).
+- Через `19` мс (`05:27:20.651`) `uTorrent` закрыл `license.txt` (`1 461` б); `WinFspServer.Cleanup` синхронно вызвал `UploadFileAsync` и заблокировался на том же `_uploadSemaphore`.
+- В результате возник классический deadlock: `uTorrent` ждал возврата из закрытия `license.txt` и не мог дописать `UltraISO.exe`, а `UltraISO.exe` держал `_uploadSemaphore` (зависли также `test_big2.bin` в `05:34:49` и автобэкап БД каждые `30` с). Процесс `uTorrent` нельзя было завершить через диспетчер задач («отказано в доступе»), пока был запущен `TGramFS`.
+
+### Что сделано:
+1. **`StreamingPipeStream.cs`**:
+   - Добавлен idle-таймаут `60` с (опциональный параметр конструктора `idleTimeout`) на ожидание в `Read` при пустой очереди: при простое выбрасывается `TimeoutException`, поток помечается прерванным, `_uploadSemaphore` гарантированно освобождается.
+2. **`TelegramService.cs`**:
+   - Добавлены свойства `IsUploadSlotBusy` (`_uploadSemaphore.CurrentCount == 0`) и `HasActiveStreamingPipeUpload` (атомарный счётчик `_activeStreamingPipeUploadsCount` для `source is StreamingPipeStream`, с декрементом в `finally`).
+3. **`WinFspServer.cs` (Вариант 1)**:
+   - Фиксированный порог `PartialEditRamLimitBytes = 25 МБ` заменён на динамический `GetRamWriteBufferLimitBytes()`: `Math.Clamp(MemoryCacheSizeMb / 4, 16, 64)` МБ (при дефолтных `128 МБ` — `32 МБ`, при `32 МБ` — `16 МБ`, потолок `64 МБ`).
+   - В `Write`: при занятом слоте загрузки (`IsUploadSlotBusy`) новые/перезаписываемые файлы размером `> 1 МБ` и `<= ramWriteLimitBytes` буферизуются в `MemoryStream` вместо запуска второго блокирующего `StreamingPipeStream` (свободный слот по-прежнему использует быстрый Zero-Temp `StreamingPipeStream`).
+   - В `Cleanup` (ветка `MemoryStream`): убрано лишнее копирование `ToArray()` — поток `MemoryStream` передаётся в `UploadFileAsync` напрямую (с явным `Dispose()` и `TryRemove` в `finally`).
+   - Если в момент закрытия файла из ОЗУ активен `StreamingPipeStream` (`HasActiveStreamingPipeUpload`), загрузка отправляется в `Task.Run(...)` без синхронного ожидания в `Cleanup` (с флагом `keepActiveUploadNode`, чтобы внешний `finally` не снял запись из `_activeUploadNodes` раньше времени), полностью устраняя взаимную блокировку с вызывающим процессом.
+
+### Отложено осознанно:
+- Дисковый `%TEMP%`-режим для частичного редактирования файлов больше лимита ОЗУ (например, `300 МБ`+) отложен по решению пользователя.
+
+---
+
 
 
 

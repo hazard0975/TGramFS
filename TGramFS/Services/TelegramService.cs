@@ -348,6 +348,7 @@ namespace TGramFS.Services
         private string? _lastFolderWarningKey;
         private int _pendingUploadsCount = 0;
         private int _activeUploadPipelineCount = 0;
+        private int _activeStreamingPipeUploadsCount = 0;
         private static int _activeUploadMessageRpcCount = 0;
         private static int _activeDownloadRequestCount = 0;
         private static int _activeCaptionRequestCount = 0;
@@ -389,6 +390,17 @@ namespace TGramFS.Services
         public bool HasActiveUploads =>
             Volatile.Read(ref _activeUploadPipelineCount) > 0 ||
             (!_uploadsPauseGate.IsPaused && Volatile.Read(ref _pendingUploadsCount) > 0);
+
+        /// <summary>
+        /// Признак занятости единственного слота последовательной загрузки в Telegram.
+        /// </summary>
+        public bool IsUploadSlotBusy => _uploadSemaphore.CurrentCount == 0;
+
+        /// <summary>
+        /// Признак того, что слот загрузки сейчас удерживается прямой потоковой передачей (StreamingPipeStream),
+        /// ожидающей данные от клиентского процесса.
+        /// </summary>
+        public bool HasActiveStreamingPipeUpload => Volatile.Read(ref _activeStreamingPipeUploadsCount) > 0;
 
         // Кэш дескрипторов документов Telegram (TL.Document) по составному ключу (channelId, messageId) для исключения межканальных коллизий
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(long channelId, int messageId), (TL.Document? document, DateTime expiresAt)> _documentCache = new();
@@ -7322,6 +7334,7 @@ namespace TGramFS.Services
         {
             Interlocked.Increment(ref _pendingUploadsCount);
             bool uploadSlotAcquired = false;
+            bool trackedStreamingPipeUpload = false;
             bool didAttemptNetworkUpload = false;
             string effectiveFileName = !string.IsNullOrEmpty(displayFileName) ? displayFileName : fileName;
             string rawCaptionPath = !string.IsNullOrEmpty(caption) ? caption : effectiveFileName;
@@ -7357,6 +7370,11 @@ namespace TGramFS.Services
                 uploadEntry.IsActive = true;
                 _activeUploadFileName = effectiveFileName;
                 Interlocked.Increment(ref _activeUploadPipelineCount);
+                if (source is StreamingPipeStream)
+                {
+                    trackedStreamingPipeUpload = true;
+                    Interlocked.Increment(ref _activeStreamingPipeUploadsCount);
+                }
                 ResetUploadPacingIfIdle();
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -7760,6 +7778,10 @@ namespace TGramFS.Services
                     MarkUploadActivityFinished();
                 }
                 _activeUploads.TryRemove(uploadTrackId, out _);
+                if (trackedStreamingPipeUpload)
+                {
+                    Interlocked.Decrement(ref _activeStreamingPipeUploadsCount);
+                }
                 if (uploadSlotAcquired)
                 {
                     Interlocked.Decrement(ref _activeUploadPipelineCount);

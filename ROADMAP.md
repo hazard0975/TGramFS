@@ -1748,6 +1748,11 @@
   - Для существующих файлов `> 25 МБ` отклоняется запись с `offset != 0` и непоследовательный `offset`, а при старте с `0` ожидаемой длиной `StreamingPipeStream` берётся `node.Size`.
   - В `FileUploadResult` добавлен `DocumentSize`; `WinFspServer.Cleanup` (обе ветки) сверяет его перед записью в БД, сохраняет фактическую длину и уведомляет баллоном об ошибке записи (`OnFileWriteError`).
   - В `TrayContext.cs` клик по баллону открывает окно обновления только для `TrayBalloonKind.Update`; в `TelegramService.cs` добавлена ранняя отсечка запросов с `offset >= document.size` до очереди воркеров.
+- [x] **8.208. Устранение deadlock на `_uploadSemaphore`, idle-таймаут `StreamingPipeStream` и динамический лимит ОЗУ `MemoryCacheSizeMb / 4` (`DECISIONS_LOG #219`, `StreamingPipeStream.cs`, `TelegramService.cs`, `WinFspServer.cs`)**:
+  - В `StreamingPipeStream.Read` добавлен idle-таймаут `60` с при пустой очереди (защита от зависших писателей).
+  - В `TelegramService.cs` добавлены `IsUploadSlotBusy` и `HasActiveStreamingPipeUpload`.
+  - В `WinFspServer.cs` лимит буфера записи/частичной правки переведён на `Math.Clamp(MemoryCacheSizeMb / 4, 16, 64)` МБ (Вариант 1, `32 МБ` по умолчанию); параллельные записи при занятом слоте идут в `MemoryStream`, убран лишний `.ToArray()`, а при активном `StreamingPipeStream` загрузка из `MemoryStream` запускается в фоне без блокировки `Cleanup`.
+  - Дисковый `%TEMP%`-режим для частичной правки больших файлов (`300 МБ`+) осознанно отложен.
 
 
 

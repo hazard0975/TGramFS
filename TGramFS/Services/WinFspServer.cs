@@ -1638,21 +1638,27 @@ namespace TGramFS.Services
 
                 // Если размер файла известен заранее и превышает 1 МБ -> потоковый стриминг в Telegram на лету (Zero-Temp)
                 long targetTotalSize = ctx.KnownTargetSize > 0 ? ctx.KnownTargetSize : (long)(offset + length);
+                long ramWriteLimitBytes = GetRamWriteBufferLimitBytes();
                 bool isExistingFilePartialEdit = !ctx.IsOverwritePending &&
                                                  !ctx.ExplicitTruncateToZero &&
                                                  !ctx.IsUploadStarted &&
                                                  node.Id > 0 &&
                                                  node.Size > 0 &&
                                                  (node.TgMessageId != null || node.InlineData != null);
+                bool bufferConcurrentUploadInRam = !ctx.IsUploadStarted &&
+                                                   targetTotalSize > 1048576 &&
+                                                   targetTotalSize <= ramWriteLimitBytes &&
+                                                   _telegramService.IsUploadSlotBusy;
                 bool useRamBuffer = ctx.SmallFileBuffer != null ||
                                     targetTotalSize <= 1048576 ||
-                                    (isExistingFilePartialEdit && node.Size <= PartialEditRamLimitBytes && targetTotalSize <= PartialEditRamLimitBytes);
+                                    (isExistingFilePartialEdit && node.Size <= ramWriteLimitBytes && targetTotalSize <= ramWriteLimitBytes) ||
+                                    bufferConcurrentUploadInRam;
 
-                if (isExistingFilePartialEdit && !useRamBuffer && (offset != 0 || node.Size > PartialEditRamLimitBytes || targetTotalSize > PartialEditRamLimitBytes))
+                if (isExistingFilePartialEdit && !useRamBuffer && (offset != 0 || node.Size > ramWriteLimitBytes || targetTotalSize > ramWriteLimitBytes))
                 {
                     if (offset != 0)
                     {
-                        string msg = $"Частичная запись в '{node.Name}' ({AppLogger.FormatSizeDetailed(node.Size)}) со смещением {offset:N0} б превышает лимит редактирования в памяти ({PartialEditRamLimitBytes / (1024 * 1024)} МБ). Файл не изменён.";
+                        string msg = $"Частичная запись в '{node.Name}' ({AppLogger.FormatSizeDetailed(node.Size)}) со смещением {offset:N0} б превышает лимит редактирования в памяти ({ramWriteLimitBytes / (1024 * 1024)} МБ). Файл не изменён.";
                         AppLogger.Warn("WinFsp", msg);
                         _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, node.TgMessageId ?? 0, node.Name, msg);
                         bytesTransferred = 0;
@@ -1792,9 +1798,9 @@ namespace TGramFS.Services
                 {
                     // Буферизация в ОЗУ через MemoryStream:
                     // - все небольшие файлы (<= 1 МБ);
-                    // - частичное редактирование существующих файлов до 25 МБ (скачивается v1, накладываются правки по offset,
-                    //   затем заливается полная корректная v2 вместо усечённого обрубка).
-                    long maxPreloadBytes = isExistingFilePartialEdit ? PartialEditRamLimitBytes : 1048576L;
+                    // - частичное редактирование существующих файлов до динамического лимита (MemoryCacheSizeMb / 4, 16..64 МБ);
+                    // - параллельная запись нового/перезаписываемого файла до того же лимита, пока слот загрузки занят.
+                    long maxPreloadBytes = isExistingFilePartialEdit ? ramWriteLimitBytes : 1048576L;
                     if (!EnsureSmallFileBufferLoaded(node, ctx, maxPreloadBytes))
                     {
                         bytesTransferred = 0;
@@ -1876,10 +1882,10 @@ namespace TGramFS.Services
                         ctx.SmallFileBuffer = new MemoryStream();
                     }
                 }
-                else if (newSize <= PartialEditRamLimitBytes &&
-                         (newSize <= 1048576 || (!ctx.IsOverwritePending && node.Id > 0 && node.Size > 0 && node.Size <= PartialEditRamLimitBytes && node.TgMessageId != null)))
+                else if (newSize <= (ulong)GetRamWriteBufferLimitBytes() &&
+                         (newSize <= 1048576 || (!ctx.IsOverwritePending && node.Id > 0 && node.Size > 0 && node.Size <= GetRamWriteBufferLimitBytes() && node.TgMessageId != null)))
                 {
-                    long maxPreloadBytes = newSize <= 1048576 ? 1048576L : PartialEditRamLimitBytes;
+                    long maxPreloadBytes = newSize <= 1048576 ? 1048576L : GetRamWriteBufferLimitBytes();
                     if (ctx.SmallFileBuffer == null && node.Id > 0 && !ctx.IsOverwritePending && node.Size > 0 && node.Size <= maxPreloadBytes)
                     {
                         if (!EnsureSmallFileBufferLoaded(node, ctx, maxPreloadBytes))
@@ -1939,7 +1945,13 @@ namespace TGramFS.Services
             return STATUS_SUCCESS;
         }
 
-        private const long PartialEditRamLimitBytes = 25L * 1024 * 1024;
+        private long GetRamWriteBufferLimitBytes()
+        {
+            int cacheMb = _configManager?.CurrentSettings?.Server?.MemoryCacheSizeMb ?? 128;
+            if (cacheMb <= 0) cacheMb = 128;
+            int limitMb = Math.Clamp(cacheMb / 4, 16, 64);
+            return limitMb * 1024L * 1024L;
+        }
 
         private bool EnsureSmallFileBufferLoaded(Node node, FspNodeContext ctx, long maxPreloadBytes = 1048576L)
         {
@@ -2576,6 +2588,7 @@ namespace TGramFS.Services
                 DateTime targetUpdatedAt = node.UpdatedAt;
                 DateTime targetCreatedAt = node.CreatedAt;
                 string cleanFilePath = ResolveCleanupVirtualPath(node, ctx, fileName);
+                bool keepActiveUploadNode = false;
 
                 try
                 {
@@ -2812,11 +2825,12 @@ namespace TGramFS.Services
                             try { cts?.Dispose(); } catch { }
                         }
                     }
-                    // Вариант 2: Небольшой файл (<= 1 МБ), сохраненный в памяти, либо пустой файл (0 байт)
+                    // Вариант 2: Файл в ОЗУ (<= 1 МБ, частичная правка или параллельная запись в пределах лимита ОЗУ), либо пустой файл (0 байт)
                     else
                     {
-                        long finalLength = ctx.SmallFileBuffer?.Length ?? (node.Size >= 0 ? node.Size : 0);
-                        byte[] fileBytes = ctx.SmallFileBuffer?.ToArray() ?? Array.Empty<byte>();
+                        var bufferedStream = ctx.SmallFileBuffer;
+                        long finalLength = bufferedStream?.Length ?? (node.Size >= 0 ? node.Size : 0);
+                        bool dispatchedToBackground = false;
 
                         try
                         {
@@ -2839,7 +2853,13 @@ namespace TGramFS.Services
 
                             if (finalLength <= 1)
                             {
-                                byte[]? inlineBytes = finalLength == 1 ? fileBytes : null;
+                                byte[]? inlineBytes = null;
+                                if (finalLength == 1 && bufferedStream != null)
+                                {
+                                    bufferedStream.Seek(0, SeekOrigin.Begin);
+                                    int singleByte = bufferedStream.ReadByte();
+                                    if (singleByte >= 0) inlineBytes = new[] { (byte)singleByte };
+                                }
                                 int newNodeId = _repository.CreateOrUpdateFile(
                                     parentId,
                                     nodeName,
@@ -2882,99 +2902,155 @@ namespace TGramFS.Services
                                     ctx.OriginalSourcePath = TryFindSourceFile(nodeName, cleanFilePath, ctx.CreatorProcessId, _repository, finalLength);
                                 }
 
+                                string? originalSourcePath = ctx.OriginalSourcePath;
+                                int capturedFileAttributes = node.FileAttributes;
+                                long capturedChannelId = node.TgChannelId ?? 0;
+                                int capturedMessageId = node.TgMessageId ?? 0;
+                                bool wasOverwritePending = ctx.IsOverwritePending;
+                                long preOverwriteSize = ctx.PreOverwriteSize;
+                                DateTime preOverwriteUpdatedAt = ctx.PreOverwriteUpdatedAt;
+                                DateTime preOverwriteCreatedAt = ctx.PreOverwriteCreatedAt;
+                                int preOverwriteFileAttributes = ctx.PreOverwriteFileAttributes;
+
+                                var uploadBuffer = bufferedStream ?? new MemoryStream();
+                                ctx.SmallFileBuffer = null;
+
                                 AudioMetadataResult? fspAudioMeta = null;
                                 VideoMetadataResult? fspVideoMeta = null;
 
-                                if (!string.IsNullOrEmpty(ctx.OriginalSourcePath) && File.Exists(ctx.OriginalSourcePath))
+                                if (!string.IsNullOrEmpty(originalSourcePath) && File.Exists(originalSourcePath))
                                 {
                                     if (VideoMetadataExtractor.IsPotentialVideo(nodeName))
                                     {
-                                        try { fspVideoMeta = VideoMetadataExtractor.ExtractFromFile(ctx.OriginalSourcePath, nodeName); } catch { }
+                                        try { fspVideoMeta = VideoMetadataExtractor.ExtractFromFile(originalSourcePath, nodeName); } catch { }
                                     }
                                     else if (AudioMetadataExtractor.IsPotentialAudio(nodeName))
                                     {
-                                        try { fspAudioMeta = AudioMetadataExtractor.ExtractFromFile(ctx.OriginalSourcePath, nodeName); } catch { }
+                                        try { fspAudioMeta = AudioMetadataExtractor.ExtractFromFile(originalSourcePath, nodeName); } catch { }
                                     }
                                 }
 
                                 if (fspAudioMeta == null && AudioMetadataExtractor.IsPotentialAudio(nodeName))
                                 {
-                                    using var ms = new MemoryStream(fileBytes, false);
-                                    fspAudioMeta = AudioMetadataExtractor.ExtractFromStream(ms, nodeName);
+                                    uploadBuffer.Seek(0, SeekOrigin.Begin);
+                                    fspAudioMeta = AudioMetadataExtractor.ExtractFromStream(uploadBuffer, nodeName);
                                 }
+                                uploadBuffer.Seek(0, SeekOrigin.Begin);
 
                                 long? targetChannelId = _repository.GetEffectiveChannelId(parentId);
                                 bool createGalleryPreview = _repository.GetEffectivePhotoPreviewEnabled(parentId);
                                 bool enableCaptions = _repository.GetEffectiveCaptionsEnabled(parentId);
                                 string? fspAudioTagsSummary = AudioMetadataExtractor.FormatTagsSummary(fspAudioMeta);
-                                AppLogger.Info("WinFsp", $"Отправка файла '{nodeName}' ({AppLogger.FormatSizeDetailed(finalLength)}) из памяти в Telegram (Zero-Temp)" +
-                                    (targetChannelId != null ? $", канал: {targetChannelId}" : "") +
-                                    (fspAudioMeta != null ? $", аудио: {fspAudioMeta.DurationSeconds ?? 0} сек, обложка: {(fspAudioMeta.AlbumCover != null ? "ДА" : "НЕТ")}" + (!string.IsNullOrEmpty(fspAudioTagsSummary) ? $", теги: '{fspAudioTagsSummary}'" : "") : "") + "...");
-                                using var uploadMs = new MemoryStream(fileBytes, false);
-                                var uploadResult = _telegramService.UploadFileAsync(
-                                    uploadMs,
-                                    nodeName,
-                                    finalLength,
-                                    caption: fullPathWithVersion,
-                                    audioMeta: fspAudioMeta,
-                                    videoMeta: fspVideoMeta,
-                                    originalFilePath: ctx.OriginalSourcePath,
-                                    targetChannelId: targetChannelId,
-                                    createGalleryPreview: createGalleryPreview,
-                                    enableCaptions: enableCaptions
-                                ).GetAwaiter().GetResult();
 
-                                if (uploadResult?.MessageId != null)
+                                void RestoreCapturedNodeState()
                                 {
-                                    if (uploadResult.Parts == null && uploadResult.DocumentSize is > 0 && uploadResult.DocumentSize.Value != finalLength)
+                                    if (!wasOverwritePending) return;
+                                    if (preOverwriteSize >= 0) node.Size = preOverwriteSize;
+                                    node.UpdatedAt = preOverwriteUpdatedAt;
+                                    node.CreatedAt = preOverwriteCreatedAt;
+                                    node.FileAttributes = preOverwriteFileAttributes;
+                                }
+
+                                async Task ExecuteBufferedUploadAsync(bool isBackground)
+                                {
+                                    try
                                     {
-                                        string mismatchMsg = $"Загрузка '{nodeName}' отменена: ожидалось {finalLength:N0} б, но Telegram принял {uploadResult.DocumentSize.Value:N0} б.";
-                                        AppLogger.Error("WinFsp", mismatchMsg);
-                                        _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, uploadResult.MessageId, nodeName, mismatchMsg);
-                                        ctx.RestorePreOverwriteState();
+                                        AppLogger.Info("WinFsp", $"Отправка файла '{nodeName}' ({AppLogger.FormatSizeDetailed(finalLength)}) из памяти в Telegram" +
+                                            (isBackground ? " (фон — защита от deadlock)" : " (Zero-Temp)") +
+                                            (targetChannelId != null ? $", канал: {targetChannelId}" : "") +
+                                            (fspAudioMeta != null ? $", аудио: {fspAudioMeta.DurationSeconds ?? 0} сек, обложка: {(fspAudioMeta.AlbumCover != null ? "ДА" : "НЕТ")}" + (!string.IsNullOrEmpty(fspAudioTagsSummary) ? $", теги: '{fspAudioTagsSummary}'" : "") : "") + "...");
+                                        var uploadResult = await _telegramService.UploadFileAsync(
+                                            uploadBuffer,
+                                            nodeName,
+                                            finalLength,
+                                            caption: fullPathWithVersion,
+                                            audioMeta: fspAudioMeta,
+                                            videoMeta: fspVideoMeta,
+                                            originalFilePath: originalSourcePath,
+                                            targetChannelId: targetChannelId,
+                                            createGalleryPreview: createGalleryPreview,
+                                            enableCaptions: enableCaptions
+                                        ).ConfigureAwait(false);
+
+                                        if (uploadResult?.MessageId != null)
+                                        {
+                                            if (uploadResult.Parts == null && uploadResult.DocumentSize is > 0 && uploadResult.DocumentSize.Value != finalLength)
+                                            {
+                                                string mismatchMsg = $"Загрузка '{nodeName}' отменена: ожидалось {finalLength:N0} б, но Telegram принял {uploadResult.DocumentSize.Value:N0} б.";
+                                                AppLogger.Error("WinFsp", mismatchMsg);
+                                                _telegramService.NotifyFileWriteError(capturedChannelId, uploadResult.MessageId, nodeName, mismatchMsg);
+                                                if (isBackground) RestoreCapturedNodeState();
+                                                else ctx.RestorePreOverwriteState();
+                                                return;
+                                            }
+
+                                            int newNodeId = _repository.CreateOrUpdateFile(
+                                                parentId,
+                                                nodeName,
+                                                finalLength,
+                                                uploadResult.MessageId,
+                                                uploadResult.PreviewMessageId,
+                                                inlineData: null,
+                                                lastModified: targetUpdatedAt,
+                                                creationDate: targetCreatedAt,
+                                                parts: uploadResult.Parts,
+                                                fileAttributes: capturedFileAttributes
+                                            );
+
+                                            if (newNodeId > 0)
+                                            {
+                                                node.Id = newNodeId;
+                                                _telegramService.EnqueuePendingCaptions(newNodeId, uploadResult);
+                                            }
+                                            if (!isBackground) ctx.IsOverwritePending = false;
+
+                                            node.Size = finalLength;
+                                            node.TgMessageId = uploadResult.MessageId;
+                                            node.TgPreviewMessageId = uploadResult.PreviewMessageId;
+                                            node.InlineData = null;
+                                            node.UpdatedAt = targetUpdatedAt;
+                                            node.CreatedAt = targetCreatedAt;
+
+                                            MarkSessionFileCompleted(cleanFilePath);
+                                            AppLogger.Info("WinFsp", $"Файл '{nodeName}' успешно сохранен в Telegram (Msg ID: {uploadResult.MessageId}" + (uploadResult.PreviewMessageId != null ? $", Preview ID: {uploadResult.PreviewMessageId}" : "") + $", размер: {finalLength:N0} б, дата изменения: {targetUpdatedAt:yyyy-MM-dd HH:mm:ss}).");
+                                            if (fspAudioMeta?.HasBadTags == true)
+                                            {
+                                                AppLogger.LogBadAudioTag(cleanFilePath, originalSourcePath, finalLength, uploadResult.MessageId, fspAudioTagsSummary);
+                                            }
+                                        }
+                                        else
+                                        {
+                                            if (isBackground) RestoreCapturedNodeState();
+                                            else ctx.RestorePreOverwriteState();
+                                        }
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        if (isBackground) RestoreCapturedNodeState();
+                                        else ctx.RestorePreOverwriteState();
+                                        AppLogger.Error("WinFsp", $"Ошибка загрузки '{nodeName}' в Telegram: {ex.Message}", ex);
+                                        _telegramService.NotifyFileWriteError(capturedChannelId, capturedMessageId, nodeName, $"Не удалось сохранить '{nodeName}' в Telegram: {ex.Message}");
+                                    }
+                                    finally
+                                    {
+                                        try { uploadBuffer.Dispose(); } catch { }
                                         _activeUploadNodes.TryRemove(cleanFilePath, out _);
-                                        return;
                                     }
+                                }
 
-                                    int newNodeId = _repository.CreateOrUpdateFile(
-                                        parentId,
-                                        nodeName,
-                                        finalLength,
-                                        uploadResult.MessageId,
-                                        uploadResult.PreviewMessageId,
-                                        inlineData: null,
-                                        lastModified: targetUpdatedAt,
-                                        creationDate: targetCreatedAt,
-                                        parts: uploadResult.Parts,
-                                        fileAttributes: node.FileAttributes
-                                    );
-
-                                    if (newNodeId > 0)
-                                    {
-                                        node.Id = newNodeId;
-                                        _telegramService.EnqueuePendingCaptions(newNodeId, uploadResult);
-                                    }
+                                // Если слот загрузки сейчас занят прямой потоковой передачей (StreamingPipeStream),
+                                // НЕ ждём его синхронно в Cleanup, иначе вызывающий процесс (например uTorrent),
+                                // который пишет 2 файла одновременно, попадёт в deadlock.
+                                if (_telegramService.HasActiveStreamingPipeUpload)
+                                {
                                     ctx.IsOverwritePending = false;
-                                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
-
-                                    node.Size = finalLength;
-                                    node.TgMessageId = uploadResult.MessageId;
-                                    node.TgPreviewMessageId = uploadResult.PreviewMessageId;
-                                    node.InlineData = null;
-                                    node.UpdatedAt = targetUpdatedAt;
-                                    node.CreatedAt = targetCreatedAt;
-
-                                    MarkSessionFileCompleted(cleanFilePath);
-                                    AppLogger.Info("WinFsp", $"Файл '{nodeName}' успешно сохранен в Telegram (Msg ID: {uploadResult.MessageId}" + (uploadResult.PreviewMessageId != null ? $", Preview ID: {uploadResult.PreviewMessageId}" : "") + $", дата изменения: {targetUpdatedAt:yyyy-MM-dd HH:mm:ss}).");
-                                    if (fspAudioMeta?.HasBadTags == true)
-                                    {
-                                        AppLogger.LogBadAudioTag(cleanFilePath, ctx.OriginalSourcePath, finalLength, uploadResult.MessageId, fspAudioTagsSummary);
-                                    }
+                                    dispatchedToBackground = true;
+                                    keepActiveUploadNode = true;
+                                    _ = Task.Run(() => ExecuteBufferedUploadAsync(isBackground: true));
                                 }
                                 else
                                 {
-                                    ctx.RestorePreOverwriteState();
-                                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                                    ExecuteBufferedUploadAsync(isBackground: false).GetAwaiter().GetResult();
                                 }
                             }
                         }
@@ -2983,12 +3059,24 @@ namespace TGramFS.Services
                             ctx.RestorePreOverwriteState();
                             _activeUploadNodes.TryRemove(cleanFilePath, out _);
                             AppLogger.Error("WinFsp", $"Ошибка загрузки '{nodeName}' в Telegram: {ex.Message}", ex);
+                            _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, node.TgMessageId ?? 0, nodeName, $"Не удалось сохранить '{nodeName}' в Telegram: {ex.Message}");
                         }
+                        finally
+                        {
+                            if (!dispatchedToBackground)
+                            {
+                                _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                            }
+                        }
+                        return;
                     }
                 }
                 finally
                 {
-                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                    if (!keepActiveUploadNode)
+                    {
+                        _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                    }
                 }
             }
             else if (ctx.IsOverwritePending)
