@@ -960,6 +960,46 @@ namespace TGramFS.Services
         /// </summary>
         public event Action<string, bool>? OnTelegramFolderWarning;
 
+        /// <summary>
+        /// Уведомление об ошибке чтения / рассинхроне размера файла (имя файла, текст сообщения).
+        /// Троттлится по (channelId, messageId), чтобы не спамить системными баллонами.
+        /// </summary>
+        public event Action<string, string>? OnFileReadError;
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(long ChannelId, int MessageId), DateTime> _lastFileReadErrorBalloonUtc = new();
+
+        private void NotifyFileReadError(long channelId, int messageId, string fileName, string message)
+        {
+            var now = DateTime.UtcNow;
+            var key = (channelId, messageId);
+            if (_lastFileReadErrorBalloonUtc.TryGetValue(key, out var lastShown) && (now - lastShown).TotalSeconds < 60)
+            {
+                return;
+            }
+            if (_lastFileReadErrorBalloonUtc.Count > 200)
+            {
+                foreach (var kv in _lastFileReadErrorBalloonUtc)
+                {
+                    if ((now - kv.Value).TotalMinutes >= 5)
+                    {
+                        _lastFileReadErrorBalloonUtc.TryRemove(kv.Key, out _);
+                    }
+                }
+            }
+            _lastFileReadErrorBalloonUtc[key] = now;
+            OnFileReadError?.Invoke(fileName, message);
+        }
+
+        private void CheckDocumentSizeMismatch(long effectiveChannelId, int messageId, string fileName, long dbTotalFileSize, long telegramDocumentSize)
+        {
+            if (dbTotalFileSize > 0 && telegramDocumentSize > 0 && dbTotalFileSize != telegramDocumentSize)
+            {
+                string msg = $"Несовпадение размера '{fileName}' (ID {messageId}): в БД {dbTotalFileSize:N0} б, в Telegram {telegramDocumentSize:N0} б.";
+                AppLogger.Warn("TelegramService", msg);
+                NotifyFileReadError(effectiveChannelId, messageId, fileName, msg);
+            }
+        }
+
         public bool HasCompletedFolderStartupSync => _folderStartupSyncCompleted;
 
         public void ResetFolderSyncState()
@@ -9179,6 +9219,7 @@ namespace TGramFS.Services
             bytesTransferred = (uint)length;
 
             var document = cachedDoc.document;
+            CheckDocumentSizeMismatch(effectiveChannelId, messageId, fileName, totalFileSize, document.size);
             long actualTotalSize = totalFileSize > 0 ? totalFileSize : (document.size > 0 ? document.size : offset + length);
             long currentChunkIdx = offset / 1048576;
 
@@ -9382,6 +9423,7 @@ namespace TGramFS.Services
                 throw new FileNotFoundException(reason);
             }
 
+            CheckDocumentSizeMismatch(effectiveChannelId, messageId, fileName, totalFileSize, document.size);
             long actualTotalSize = totalFileSize > 0 ? totalFileSize : (document.size > 0 ? document.size : offset + length);
             bool isSmallFile = actualTotalSize <= 1048576; // Файл меньше или равен 1 МБ
             long currentChunkIdx = offset / 1048576;
@@ -9700,8 +9742,10 @@ namespace TGramFS.Services
                     {
                         if (internalOffset >= raw.Length)
                         {
-                            AppLogger.Warn("TelegramService", $"[MTProto] Предупреждение: internalOffset ({internalOffset}) >= raw.Length ({raw.Length}) для '{fileName}' (ID {messageId}, chunkOffset {chunkOffset}). Завершение чтения диапазона.");
-                            break;
+                            string msg = $"Файл '{fileName}' (ID {messageId}) короче ожидаемого: смещение в чанке {internalOffset:N0} б >= получено {raw.Length:N0} б (в БД {actualTotalSize:N0} б, в Telegram {document.size:N0} б).";
+                            AppLogger.Warn("TelegramService", $"[MTProto] {msg}");
+                            NotifyFileReadError(effectiveChannelId, messageId, fileName, msg);
+                            throw new InvalidDataException(msg);
                         }
 
                         int available = raw.Length - internalOffset;
@@ -9764,8 +9808,10 @@ namespace TGramFS.Services
                     }
                     else
                     {
-                        AppLogger.Warn("TelegramService", $"Не удалось получить чанк смещением {chunkOffset} для '{fileName}' (ID {messageId}) из пула воркеров.");
-                        break;
+                        string msg = $"Не удалось получить чанк смещением {chunkOffset} для '{fileName}' (ID {messageId}) из пула воркеров.";
+                        AppLogger.Warn("TelegramService", msg);
+                        NotifyFileReadError(effectiveChannelId, messageId, fileName, $"Ошибка чтения '{fileName}' (ID {messageId}). Проверьте лог или целостность файла в Telegram.");
+                        throw new IOException(msg);
                     }
                 }
             }

@@ -391,15 +391,7 @@ namespace TGramFS.Services
             if (totalFileSize > 0 && chunkOffset + length >= totalFileSize)
                 return $" [Остаток {(double)length / 1024.0:0.00} КБ]";
 
-            int quarter = (int)((chunkOffset % 1048576) / 262144) + 1;
-            if (length == 262144)
-                return $" [Зонд 256 КБ - {quarter}/4]";
-            if (length == 524288)
-                return $" [Зонд 512 КБ - {quarter}..{quarter + 1}/4]";
-            if (length == 786432)
-                return $" [Зонд 768 КБ - {quarter}..{quarter + 2}/4]";
-
-            return $" [Зонд {(double)length / 1024.0:0.00} КБ]";
+            return $" [Фрагмент {(double)length / 1024.0:0.00} КБ]";
         }
 
         private async Task ProcessChunkRequestAsync(int workerId, ChunkDownloadRequest request, string key, CancellationToken token)
@@ -439,37 +431,18 @@ namespace TGramFS.Services
 
             while (!completedSuccessfully && !token.IsCancellationRequested)
             {
-                byte[]? partialExisting = null;
-                if (_existingChunkProvider != null)
-                {
-                    var existingBytes = _existingChunkProvider(request.ChannelId, request.MessageId, request.ChunkOffset);
-                    if (existingBytes != null && existingBytes.Length > 0 && existingBytes.Length < expectedChunkSize)
-                    {
-                        partialExisting = existingBytes;
-                    }
-                }
-
                 int displayChunkIdx = request.ChunkIndex + 1;
                 string pathTag = !string.IsNullOrEmpty(request.FullVirtualPath) ? $" ({request.FullVirtualPath})" : "";
                 string fileTag = !string.IsNullOrEmpty(request.FileName) ? $" для '{request.FileName}'{pathTag}" : "";
+                long reqOffset = request.ChunkOffset;
+                // Требование Telegram MTProto API: лимит должен быть строго кратен 4096 байтам
+                int alignedLimit = (int)(Math.Ceiling(request.RequestLimit / 4096.0) * 4096);
+                if (alignedLimit < 4096) alignedLimit = 4096;
+                if (alignedLimit > 1048576) alignedLimit = 1048576;
 
                 try
                 {
                     await PaceRequestAsync(workerId, token);
-
-                    long reqOffset = request.ChunkOffset;
-                    int reqLimit = request.RequestLimit;
-
-                    if (partialExisting != null && partialExisting.Length > 0)
-                    {
-                        reqOffset = request.ChunkOffset + partialExisting.Length;
-                        reqLimit = request.RequestLimit - partialExisting.Length;
-                    }
-
-                    // Требование Telegram MTProto API: лимит должен быть строго кратен 4096 байтам
-                    int alignedLimit = (int)(Math.Ceiling(reqLimit / 4096.0) * 4096);
-                    if (alignedLimit < 4096) alignedLimit = 4096;
-                    if (alignedLimit > 1048576) alignedLimit = 1048576;
 
                     string requestTag = FormatChunkTag(reqOffset, alignedLimit, request.FileTotalSize);
                     AppLogger.Info("MtprotoWorkerPool", $"[Воркер #{workerId}] Запрос чанка #{displayChunkIdx}/{totalFileChunks}{fileTag} (смещение {reqOffset:N0} б, размер {alignedLimit:N0} б){requestTag}...");
@@ -491,17 +464,7 @@ namespace TGramFS.Services
                     if (fileBase is Upload_File uploadFile && uploadFile.bytes != null && uploadFile.bytes.Length > 0)
                     {
                         TelegramService.RecordDownloadChunkHourlyRequest();
-                        byte[] finalChunkBytes;
-                        if (partialExisting != null && partialExisting.Length > 0)
-                        {
-                            finalChunkBytes = new byte[partialExisting.Length + uploadFile.bytes.Length];
-                            Buffer.BlockCopy(partialExisting, 0, finalChunkBytes, 0, partialExisting.Length);
-                            Buffer.BlockCopy(uploadFile.bytes, 0, finalChunkBytes, partialExisting.Length, uploadFile.bytes.Length);
-                        }
-                        else
-                        {
-                            finalChunkBytes = uploadFile.bytes;
-                        }
+                        byte[] finalChunkBytes = uploadFile.bytes;
 
                         int receivedLen = finalChunkBytes.Length;
                         string chunkTag = FormatChunkTag(request.ChunkOffset, receivedLen, request.FileTotalSize);
@@ -551,6 +514,11 @@ namespace TGramFS.Services
                             continue;
                         }
                     }
+                    break;
+                }
+                catch (RpcException rpcEx) when (rpcEx.Code == 400 && rpcEx.Message.Contains("OFFSET_INVALID", StringComparison.Ordinal))
+                {
+                    AppLogger.Warn("MtprotoWorkerPool", $"[Воркер #{workerId}] OFFSET_INVALID без повтора для чанка #{displayChunkIdx}/{totalFileChunks}{fileTag}: reqOffset={reqOffset}, alignedLimit={alignedLimit}, document.size={request.Document.size}, fileTotalSize={request.FileTotalSize}.");
                     break;
                 }
                 catch (RpcException rpcEx) when (rpcEx.Code == 420) // FLOOD_WAIT_X / FLOOD_PREMIUM_WAIT_X

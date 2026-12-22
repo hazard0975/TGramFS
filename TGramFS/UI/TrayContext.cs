@@ -241,6 +241,11 @@ namespace TGramFS.UI
                 _notifyIcon.ShowBalloonTip(5000, "TGramFS — Папка Telegram", message, isError ? ToolTipIcon.Error : ToolTipIcon.Warning);
             };
 
+            _telegramService.OnFileReadError += (fileName, message) =>
+            {
+                _notifyIcon.ShowBalloonTip(5000, "TGramFS — Ошибка чтения файла", message, ToolTipIcon.Error);
+            };
+
             _telegramService.OnConnectionRestored += () =>
             {
                 if (!_telegramService.HasCompletedFolderStartupSync)

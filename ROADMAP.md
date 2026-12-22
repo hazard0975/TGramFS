@@ -1739,6 +1739,10 @@
   - В `MtprotoDownloadWorkerPool.ProcessChunkRequestAsync` колбэк `OnProgress` переведён на передачу `uploadFile.bytes.Length` (строго сетевые байты `Upload_GetFile`, без учёта RAM-кэш-хитов и `partialExisting`).
   - В `TelegramService.NetworkTransferAudit` добавлен отдельный атомарный счётчик `ActualNetworkBytes`, событие `OnDownloadProgress` расширено опциональным `long? speedBytes` (в `Disk Cache Mode` передаётся `null`).
   - В `TrayContext.cs` и `TrayProgressOverlay.cs` реализован Вариант Б: полоска прогресса и проценты по-прежнему показывают позицию `current`, а расчёт скорости ведётся строго по `speedBytes` с безопасной обработкой сброса счётчика и мелкой гонки параллельных воркеров.
+- [x] **8.206. Удаление легаси `partialExisting`, мгновенный выход на `OFFSET_INVALID`, честный статус ошибки чтения и баллон в трее (`DECISIONS_LOG #217`, `MtprotoDownloadWorkerPool.cs`, `TelegramService.cs`, `TrayContext.cs`)**:
+  - Из `MtprotoDownloadWorkerPool.cs` убраны `partialExisting` и старые ветки `[Зонд 256/512/768 КБ]` в `FormatChunkTag`; `RpcError 400 OFFSET_INVALID` прерывается сразу без повторов с логом параметров запроса и размеров.
+  - В `TelegramService.cs` добавлен `CheckDocumentSizeMismatch` (лог + троттлинг `60` с) и событие `OnFileReadError`; `internalOffset >= raw.Length` (`InvalidDataException`) и `raw == null` (`IOException`) больше не маскируются под `STATUS_SUCCESS` с `0` байт, а в `TrayContext.cs` выводится системный баллон ошибки.
+  - Осознанно НЕ менялся путь записи (`WinFspServer.Write` / `StreamingPipeStream` / `UploadFileAsync`) — отложен до воспроизведения бага усечения на другом файле.
 
 
 

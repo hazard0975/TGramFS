@@ -5858,6 +5858,32 @@ _telegramService.UpdateSettings(_settings);
 
 ---
 
+## 217. Удаление легаси `partialExisting`, мгновенный выход на `OFFSET_INVALID`, честная ошибка чтения и баллон в трее (2026-12-21)
+
+### Контекст и первопричина:
+- При чтении `isotousb.exe` (`id 99434`, `tg_message_id = 47769`, `version = 2`, `in_trash = 0`) возникали ошибки в `uTorrent` и `20`-секундное зависание `explorer (PID 11332)` с `16` циклами (`64` RPC `400 OFFSET_INVALID`, `128` строк в `log.MD`).
+- По SQL и скриншотам установлено расхождение: `nodes.size = 1 982 976` (`1,89 МБ`), тогда как в Telegram сообщение `ID 47769` (`20:13` локального / `18:13` UTC) усечено до `1 359 313` байт (`1,2 МБ`), а целый оригинал `ID 47706` (`isotousb_v1.exe`, `1,8 МБ`, `17:48` локального / `15:48` UTC) ушёл в корзину (`in_trash = 1`).
+- Усечение `v2` произошло при перехешировании торрентом: в `WinFspServer.Write` (`1640–1746`) `StreamingPipeStream.PushData` игнорирует `offset`, `StreamingPipeStream.Read` (`169–173`) завершает поток по EOF без проверки `_position == _length`, а `WinFspServer.Cleanup` (`2683`) сохраняет `node.Size` без сверки фактически загруженных байт и `document.size`.
+- На стороне чтения зависание усиливалось связкой легаси `partialExisting` (формировавшего невыровненное смещение `1 359 313` за пределами EOF), слепых `4` повторов `400 OFFSET_INVALID` и возврата `STATUS_SUCCESS` с `0` байт из `WinFspServer.Read`.
+
+### Что сделано:
+1. **`MtprotoDownloadWorkerPool.cs`**:
+   - Удалён легаси-блок `partialExisting` и склейка `Buffer.BlockCopy` (проверка точного попадания в кэш на строке `415` сохранена).
+   - В `FormatChunkTag` удалены устаревшие ветки `[Зонд 256/512/768 КБ]`, фоллбэк переименован в `[Фрагмент ...]`.
+   - Переменные `reqOffset` и `alignedLimit` вынесены перед `try`; добавлен отдельный `catch (RpcException)` для `400 OFFSET_INVALID` с мгновенным выходом без повторов и подробным `WARN` (`reqOffset`, `alignedLimit`, `document.size`, `fileTotalSize`).
+2. **`TelegramService.cs`**:
+   - Добавлено событие `OnFileReadError` с троттлингом по `(effectiveChannelId, messageId)` (`60` сек) и очисткой старых ключей при превышении `200` записей.
+   - Добавлен `CheckDocumentSizeMismatch` (вызывается в `TryReadFromMemoryCacheFast` и `DownloadSingleDocumentSliceAsync`): при `dbTotalFileSize > 0 && telegramDocumentSize > 0 && dbTotalFileSize != telegramDocumentSize` пишет `WARN` и шлёт уведомление.
+   - В `DownloadSingleDocumentSliceAsync`: вместо тихого `break` (который превращался в `STATUS_SUCCESS` с `0` байт) при `internalOffset >= raw.Length` выбрасывается `InvalidDataException`, при `raw == null` — `IOException` (сообщение без сетевых маркеров `IsNetworkException`, чтобы `WinFspServer.Read` возвращал `NT_STATUS_UNSUCCESSFUL`).
+3. **`TrayContext.cs`**:
+   - Подписка на `OnFileReadError` с показом стандартного системного баллона в трее (`ShowBalloonTip(5000, "TGramFS — Ошибка чтения файла", message, ToolTipIcon.Error)`).
+
+### Не менялось осознанно:
+- Путь записи `WinFspServer.Write` / `StreamingPipeStream` / `UploadFileAsync` (п.3) **оставлен без изменений** по просьбе пользователя, чтобы он мог предварительно воспроизвести баг усечения при перехешировании на другом файле.
+- Неиспользуемый `slot.Fragments` (`TelegramService.cs:398, 635–724`) и устаревший комментарий про `256 КБ зонд` (`9858`) не затрагивались.
+
+---
+
 
 
 
