@@ -5884,6 +5884,33 @@ _telegramService.UpdateSettings(_settings);
 
 ---
 
+## 218. Гибридное частичное редактирование до `25 МБ` (Вариант В), сверка `document.size` при загрузке, фикс `BalloonTipClicked` и ранняя отсечка EOF (2026-12-21)
+
+### Контекст и воспроизведение:
+- Баг с `isotousb.exe` (`ID 47769`) был воспроизведён 1 в 1 на `test_big.bin` (`2 097 152` б):
+  - Запись `10` байт со смещением `1 200 000` в `StreamingPipeStream(1 200 010)` была поймана самим `WTelegramClient.UploadFileAsync` (`Failed to fully read stream (10,1200000)`), но ошибка проглотилась в `WinFsp.Cleanup`.
+  - Запись `1 200 000` байт со смещением `0` в существующий `test_big.bin` (`2 МБ`, `KnownTargetSize = -1`) создала `StreamingPipeStream(1 200 000)`, `WTelegram` честно загрузил `1 200 000` б (`Message ID: 4669`, `1,1 МБ` в Telegram), а `WinFspServer.Cleanup` записал в SQLite старый `node.Size` (`2 097 152` б, `2,00 МБ` в Проводнике).
+- При тесте чтения `isotousb.exe` также выявлены 2 побочных момента:
+  - Клик по любому баллону `NotifyIcon` открывал окно обновления (`TrayContext.cs:128–131` безусловно вызывал `ShowAboutDialog()`).
+  - `explorer` провоцировал `5` повторных скачиваний одного и того же усечённого чанка `310 737` б, так как кэш-проверка требует `existingBytes.Length == expectedChunkSize`.
+
+### Что сделано:
+1. **`TelegramService.cs`**:
+   - В `FileUploadResult` добавлено опциональное поле `long? DocumentSize`; `UploadFileAsync` заполняет его фактическим `document.size` из ответа `SendUploadMediaMessageWithRetryAsync`.
+   - Добавлено событие `OnFileWriteError` и общий хелпер троттлинга `NotifyThrottledBalloon` (`60` сек на `(channelId, messageId)`).
+   - В `DownloadSingleDocumentSliceAsync` добавлена ранняя отсечка: если `document.size > 0 && actualTotalSize > document.size && offset >= document.size`, выбрасывается `InvalidDataException` до постановки задачи в `MtprotoWorkerPool` (убирает повторные скачивания усечённого чанка).
+2. **`WinFspServer.cs` (Вариант В)**:
+   - Введена константа `PartialEditRamLimitBytes = 25 * 1024 * 1024`.
+   - `EnsureSmallFileBufferLoaded` параметризован по `maxPreloadBytes` (таймаут предзагрузки для `> 1 МБ` увеличен до `45` с).
+   - В `Write` и `SetFileSize`: для существующих файлов без `Overwrite`/`ExplicitTruncateToZero` размером `<= 25 МБ` (если итоговый размер тоже `<= 25 МБ`) старая версия `v1` предзагружается в `MemoryStream`, правки накладываются по реальному `offset`, и в `Cleanup` заливается **полная корректная `v2`**.
+   - Для существующих файлов `> 25 МБ`: запись со смещением `!= 0` сразу отклоняется с `NT_STATUS_UNSUCCESSFUL`, логом `WARN` и баллоном; при записи с `0` ожидаемой длиной `StreamingPipeStream` ставится `Math.Max(node.Size, offset + length)` с проверкой последовательности `ExpectedPipeOffset` (при несовпадении загрузка прерывается без порчи `v1`).
+   - В `Cleanup` (обе ветки: `StreamingPipeStream` и `MemoryStream`): сохраняется фактический `pipe.Length` / `finalLength` (а не старый `node.Size`) со строгой сверкой `uploadResult.DocumentSize` для однотомных файлов; при расхождении вызывается `RestorePreOverwriteState()`, `ERROR` и баллон ошибки записи; также при исключении в `uploadTask` добавлен баллон ошибки записи.
+   - В ветке `StreamingPipeStream` дополнительно синхронизируется `node.Size = finalLength`.
+3. **`TrayContext.cs`**:
+   - Добавлен `TrayBalloonKind` (`None`, `Update`, `FileError`, `Other`) и подписка на `OnFileWriteError` и `BalloonTipClosed`; `ShowAboutDialog()` теперь открывается только при клике на баллон обновления.
+
+---
+
 
 
 

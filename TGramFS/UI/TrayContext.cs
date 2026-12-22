@@ -34,6 +34,16 @@ namespace TGramFS.UI
         private BackgroundTasksForm? _backgroundTasksForm;
         private AboutForm? _aboutForm;
 
+        private enum TrayBalloonKind
+        {
+            None,
+            Update,
+            FileError,
+            Other
+        }
+
+        private TrayBalloonKind _lastBalloonKind = TrayBalloonKind.None;
+
         public TrayContext(
             ConfigManager configManager,
             NodeRepository repository,
@@ -118,6 +128,7 @@ namespace TGramFS.UI
 
             _updateService.OnUpdateAvailable += (updateInfo) =>
             {
+                _lastBalloonKind = TrayBalloonKind.Update;
                 _notifyIcon.ShowBalloonTip(
                     6000,
                     "Доступно обновление TGramFS",
@@ -127,7 +138,17 @@ namespace TGramFS.UI
 
             _notifyIcon.BalloonTipClicked += (s, e) =>
             {
-                ShowAboutDialog();
+                var kind = _lastBalloonKind;
+                _lastBalloonKind = TrayBalloonKind.None;
+                if (kind == TrayBalloonKind.Update)
+                {
+                    ShowAboutDialog();
+                }
+            };
+
+            _notifyIcon.BalloonTipClosed += (s, e) =>
+            {
+                _lastBalloonKind = TrayBalloonKind.None;
             };
 
             _updateService.StartPeriodicChecks();
@@ -238,12 +259,20 @@ namespace TGramFS.UI
 
             _telegramService.OnTelegramFolderWarning += (message, isError) =>
             {
+                _lastBalloonKind = TrayBalloonKind.Other;
                 _notifyIcon.ShowBalloonTip(5000, "TGramFS — Папка Telegram", message, isError ? ToolTipIcon.Error : ToolTipIcon.Warning);
             };
 
             _telegramService.OnFileReadError += (fileName, message) =>
             {
+                _lastBalloonKind = TrayBalloonKind.FileError;
                 _notifyIcon.ShowBalloonTip(5000, "TGramFS — Ошибка чтения файла", message, ToolTipIcon.Error);
+            };
+
+            _telegramService.OnFileWriteError += (fileName, message) =>
+            {
+                _lastBalloonKind = TrayBalloonKind.FileError;
+                _notifyIcon.ShowBalloonTip(5000, "TGramFS — Ошибка записи файла", message, ToolTipIcon.Error);
             };
 
             _telegramService.OnConnectionRestored += () =>

@@ -1638,9 +1638,48 @@ namespace TGramFS.Services
 
                 // Если размер файла известен заранее и превышает 1 МБ -> потоковый стриминг в Telegram на лету (Zero-Temp)
                 long targetTotalSize = ctx.KnownTargetSize > 0 ? ctx.KnownTargetSize : (long)(offset + length);
+                bool isExistingFilePartialEdit = !ctx.IsOverwritePending &&
+                                                 !ctx.ExplicitTruncateToZero &&
+                                                 !ctx.IsUploadStarted &&
+                                                 node.Id > 0 &&
+                                                 node.Size > 0 &&
+                                                 (node.TgMessageId != null || node.InlineData != null);
+                bool useRamBuffer = ctx.SmallFileBuffer != null ||
+                                    targetTotalSize <= 1048576 ||
+                                    (isExistingFilePartialEdit && node.Size <= PartialEditRamLimitBytes && targetTotalSize <= PartialEditRamLimitBytes);
 
-                if (targetTotalSize > 1048576)
+                if (isExistingFilePartialEdit && !useRamBuffer && (offset != 0 || node.Size > PartialEditRamLimitBytes || targetTotalSize > PartialEditRamLimitBytes))
                 {
+                    if (offset != 0)
+                    {
+                        string msg = $"Частичная запись в '{node.Name}' ({AppLogger.FormatSizeDetailed(node.Size)}) со смещением {offset:N0} б превышает лимит редактирования в памяти ({PartialEditRamLimitBytes / (1024 * 1024)} МБ). Файл не изменён.";
+                        AppLogger.Warn("WinFsp", msg);
+                        _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, node.TgMessageId ?? 0, node.Name, msg);
+                        bytesTransferred = 0;
+                        FillFileInfo(node, out fileInfo);
+                        return NT_STATUS_UNSUCCESSFUL;
+                    }
+
+                    // Если запись в большой существующий файл началась с 0 без Overwrite — ждём полный размер node.Size,
+                    // чтобы WTelegram не принял первый кусок за целый новый файл.
+                    targetTotalSize = Math.Max(node.Size, (long)(offset + length));
+                    ctx.CheckSequentialPipeOffset = true;
+                    ctx.ExpectedPipeOffset = 0;
+                }
+
+                if (!useRamBuffer)
+                {
+                    if (ctx.CheckSequentialPipeOffset && ctx.IsUploadStarted && (long)offset != ctx.ExpectedPipeOffset)
+                    {
+                        string msg = $"Непоследовательная запись в '{node.Name}' (ожидалось смещение {ctx.ExpectedPipeOffset:N0} б, получено {offset:N0} б). Запись прервана, чтобы не повредить файл.";
+                        AppLogger.Warn("WinFsp", msg);
+                        _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, node.TgMessageId ?? 0, node.Name, msg);
+                        AbortWriteContextOnHardStop(node, ctx, node.Name);
+                        bytesTransferred = 0;
+                        FillFileInfo(node, out fileInfo);
+                        return NT_STATUS_UNSUCCESSFUL;
+                    }
+
                     // Инициализируем потоковую передачу в Telegram, если еще не запущена
                     if (!ctx.IsUploadStarted)
                     {
@@ -1743,14 +1782,20 @@ namespace TGramFS.Services
                     if (ctx.PipeStream != null)
                     {
                         ctx.PipeStream.PushData(poolBuffer, 0, (int)length);
+                        if (ctx.CheckSequentialPipeOffset)
+                        {
+                            ctx.ExpectedPipeOffset += length;
+                        }
                     }
                 }
                 else
                 {
-                    // Для небольших файлов (<= 1 МБ) буферизируем в ОЗУ через MemoryStream.
-                    // Если редактируется уже существующий файл без Overwrite (например, desktop.ini через WritePrivateProfileString),
-                    // сначала загружаем его текущее содержимое, чтобы запись по смещению > 0 не затёрла начало файла нулями.
-                    if (!EnsureSmallFileBufferLoaded(node, ctx))
+                    // Буферизация в ОЗУ через MemoryStream:
+                    // - все небольшие файлы (<= 1 МБ);
+                    // - частичное редактирование существующих файлов до 25 МБ (скачивается v1, накладываются правки по offset,
+                    //   затем заливается полная корректная v2 вместо усечённого обрубка).
+                    long maxPreloadBytes = isExistingFilePartialEdit ? PartialEditRamLimitBytes : 1048576L;
+                    if (!EnsureSmallFileBufferLoaded(node, ctx, maxPreloadBytes))
                     {
                         bytesTransferred = 0;
                         FillFileInfo(node, out fileInfo);
@@ -1831,11 +1876,13 @@ namespace TGramFS.Services
                         ctx.SmallFileBuffer = new MemoryStream();
                     }
                 }
-                else if (newSize <= 1048576)
+                else if (newSize <= PartialEditRamLimitBytes &&
+                         (newSize <= 1048576 || (!ctx.IsOverwritePending && node.Id > 0 && node.Size > 0 && node.Size <= PartialEditRamLimitBytes && node.TgMessageId != null)))
                 {
-                    if (ctx.SmallFileBuffer == null && node.Id > 0 && !ctx.IsOverwritePending && node.Size > 0 && node.Size <= 1048576)
+                    long maxPreloadBytes = newSize <= 1048576 ? 1048576L : PartialEditRamLimitBytes;
+                    if (ctx.SmallFileBuffer == null && node.Id > 0 && !ctx.IsOverwritePending && node.Size > 0 && node.Size <= maxPreloadBytes)
                     {
-                        if (!EnsureSmallFileBufferLoaded(node, ctx))
+                        if (!EnsureSmallFileBufferLoaded(node, ctx, maxPreloadBytes))
                         {
                             FillFileInfo(node, out fileInfo);
                             return NT_STATUS_NETWORK_UNREACHABLE;
@@ -1892,15 +1939,18 @@ namespace TGramFS.Services
             return STATUS_SUCCESS;
         }
 
-        private bool EnsureSmallFileBufferLoaded(Node node, FspNodeContext ctx)
+        private const long PartialEditRamLimitBytes = 25L * 1024 * 1024;
+
+        private bool EnsureSmallFileBufferLoaded(Node node, FspNodeContext ctx, long maxPreloadBytes = 1048576L)
         {
             if (ctx.SmallFileBuffer != null) return true;
 
             var buffer = new MemoryStream();
-            if (node.Id > 0 && !ctx.IsOverwritePending && node.Size > 0 && node.Size <= 1048576)
+            if (node.Id > 0 && !ctx.IsOverwritePending && node.Size > 0 && node.Size <= maxPreloadBytes)
             {
                 try
                 {
+                    var preloadTimeout = node.Size > 1048576L ? TimeSpan.FromSeconds(45) : TimeSpan.FromSeconds(25);
                     if (node.TgMessageId == null)
                     {
                         if (node.InlineData != null && node.InlineData.Length > 0)
@@ -1926,9 +1976,9 @@ namespace TGramFS.Services
                                     pendingVForward.SourceParts
                                 );
 
-                                if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
+                                if (!downloadTask.Wait(preloadTimeout))
                                 {
-                                    LogNetworkWarning(node.Name, "прервано по таймауту 25 сек при предзагрузке файла для частичного редактирования");
+                                    LogNetworkWarning(node.Name, $"прервано по таймауту {(int)preloadTimeout.TotalSeconds} сек при предзагрузке файла для частичного редактирования");
                                     buffer.Dispose();
                                     return false;
                                 }
@@ -1950,9 +2000,9 @@ namespace TGramFS.Services
                             fullVPath
                         );
 
-                        if (!downloadTask.Wait(TimeSpan.FromSeconds(25)))
+                        if (!downloadTask.Wait(preloadTimeout))
                         {
-                            LogNetworkWarning(node.Name, "прервано по таймауту 25 сек при предзагрузке файла для частичного редактирования");
+                            LogNetworkWarning(node.Name, $"прервано по таймауту {(int)preloadTimeout.TotalSeconds} сек при предзагрузке файла для частичного редактирования");
                             buffer.Dispose();
                             return false;
                         }
@@ -2680,7 +2730,20 @@ namespace TGramFS.Services
                             var uploadResult = uploadTask.GetAwaiter().GetResult();
                             if (uploadResult?.MessageId != null)
                             {
-                                long finalLength = node.Size;
+                                long expectedLength = pipe.Length;
+                                if (uploadResult.Parts == null && uploadResult.DocumentSize is > 0 && uploadResult.DocumentSize.Value != expectedLength)
+                                {
+                                    string mismatchMsg = $"Загрузка '{nodeName}' отменена: ожидалось {expectedLength:N0} б, но Telegram принял {uploadResult.DocumentSize.Value:N0} б.";
+                                    AppLogger.Error("WinFsp", mismatchMsg);
+                                    _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, uploadResult.MessageId, nodeName, mismatchMsg);
+                                    ctx.RestorePreOverwriteState();
+                                    _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                                    return;
+                                }
+
+                                long finalLength = (uploadResult.Parts == null && uploadResult.DocumentSize is > 0)
+                                    ? uploadResult.DocumentSize.Value
+                                    : expectedLength;
                                 int newNodeId = _repository.CreateOrUpdateFile(
                                     parentId,
                                     nodeName,
@@ -2702,6 +2765,7 @@ namespace TGramFS.Services
                                 ctx.IsOverwritePending = false;
                                 _activeUploadNodes.TryRemove(cleanFilePath, out _);
 
+                                node.Size = finalLength;
                                 node.TgMessageId = uploadResult.MessageId;
                                 node.TgPreviewMessageId = uploadResult.PreviewMessageId;
                                 node.InlineData = null;
@@ -2709,7 +2773,7 @@ namespace TGramFS.Services
                                 node.CreatedAt = targetCreatedAt;
 
                                 MarkSessionFileCompleted(cleanFilePath);
-                                AppLogger.Info("WinFsp", $"Файл '{nodeName}' успешно сохранен в Telegram (Msg ID: {uploadResult.MessageId}" + (uploadResult.PreviewMessageId != null ? $", Preview ID: {uploadResult.PreviewMessageId}" : "") + $", дата изменения: {targetUpdatedAt:yyyy-MM-dd HH:mm:ss}). Загрузка на лету (Zero-Temp) завершена.");
+                                AppLogger.Info("WinFsp", $"Файл '{nodeName}' успешно сохранен в Telegram (Msg ID: {uploadResult.MessageId}" + (uploadResult.PreviewMessageId != null ? $", Preview ID: {uploadResult.PreviewMessageId}" : "") + $", размер: {finalLength:N0} б, дата изменения: {targetUpdatedAt:yyyy-MM-dd HH:mm:ss}). Загрузка на лету (Zero-Temp) завершена.");
                                 if (ctx.PendingAudioMeta?.HasBadTags == true)
                                 {
                                     AppLogger.LogBadAudioTag(cleanFilePath, ctx.OriginalSourcePath, finalLength, uploadResult.MessageId, AudioMetadataExtractor.FormatTagsSummary(ctx.PendingAudioMeta));
@@ -2738,6 +2802,7 @@ namespace TGramFS.Services
                             else
                             {
                                 AppLogger.Error("WinFsp", $"Ошибка при завершении потоковой загрузки '{nodeName}' в Telegram: {ex.Message}", ex);
+                                _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, node.TgMessageId ?? 0, nodeName, $"Не удалось сохранить '{nodeName}' в Telegram: {ex.Message}");
                             }
                         }
                         finally
@@ -2861,6 +2926,16 @@ namespace TGramFS.Services
 
                                 if (uploadResult?.MessageId != null)
                                 {
+                                    if (uploadResult.Parts == null && uploadResult.DocumentSize is > 0 && uploadResult.DocumentSize.Value != finalLength)
+                                    {
+                                        string mismatchMsg = $"Загрузка '{nodeName}' отменена: ожидалось {finalLength:N0} б, но Telegram принял {uploadResult.DocumentSize.Value:N0} б.";
+                                        AppLogger.Error("WinFsp", mismatchMsg);
+                                        _telegramService.NotifyFileWriteError(node.TgChannelId ?? 0, uploadResult.MessageId, nodeName, mismatchMsg);
+                                        ctx.RestorePreOverwriteState();
+                                        _activeUploadNodes.TryRemove(cleanFilePath, out _);
+                                        return;
+                                    }
+
                                     int newNodeId = _repository.CreateOrUpdateFile(
                                         parentId,
                                         nodeName,
@@ -5582,6 +5657,8 @@ namespace TGramFS.Services
             public MemoryStream? SmallFileBuffer { get; set; }
             public long KnownTargetSize { get; set; } = -1;
             public long TotalBytesWritten { get; set; } = 0;
+            public bool CheckSequentialPipeOffset { get; set; } = false;
+            public long ExpectedPipeOffset { get; set; } = 0;
             public bool IsUploadStarted { get; set; } = false;
             public string? OriginalSourcePath { get; set; }
             public int CreatorProcessId { get; set; }

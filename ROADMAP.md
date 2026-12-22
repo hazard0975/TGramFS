@@ -1743,6 +1743,11 @@
   - Из `MtprotoDownloadWorkerPool.cs` убраны `partialExisting` и старые ветки `[Зонд 256/512/768 КБ]` в `FormatChunkTag`; `RpcError 400 OFFSET_INVALID` прерывается сразу без повторов с логом параметров запроса и размеров.
   - В `TelegramService.cs` добавлен `CheckDocumentSizeMismatch` (лог + троттлинг `60` с) и событие `OnFileReadError`; `internalOffset >= raw.Length` (`InvalidDataException`) и `raw == null` (`IOException`) больше не маскируются под `STATUS_SUCCESS` с `0` байт, а в `TrayContext.cs` выводится системный баллон ошибки.
   - Осознанно НЕ менялся путь записи (`WinFspServer.Write` / `StreamingPipeStream` / `UploadFileAsync`) — отложен до воспроизведения бага усечения на другом файле.
+- [x] **8.207. Гибридное частичное редактирование до `25 МБ` (Вариант В), сверка `document.size` при загрузке, фикс `BalloonTipClicked` и ранняя отсечка EOF (`DECISIONS_LOG #218`, `TelegramService.cs`, `WinFspServer.cs`, `TrayContext.cs`)**:
+  - После 1:1 воспроизведения бага на `test_big.bin` (`ID 4669`: `1 200 000` б в Telegram vs `2 097 152` б в БД) существующие файлы `<= 25 МБ` при частичной правке без `Overwrite` предзагружаются в `MemoryStream` с заливкой полной корректной `v2`.
+  - Для существующих файлов `> 25 МБ` отклоняется запись с `offset != 0` и непоследовательный `offset`, а при старте с `0` ожидаемой длиной `StreamingPipeStream` берётся `node.Size`.
+  - В `FileUploadResult` добавлен `DocumentSize`; `WinFspServer.Cleanup` (обе ветки) сверяет его перед записью в БД, сохраняет фактическую длину и уведомляет баллоном об ошибке записи (`OnFileWriteError`).
+  - В `TrayContext.cs` клик по баллону открывает окно обновления только для `TrayBalloonKind.Update`; в `TelegramService.cs` добавлена ранняя отсечка запросов с `offset >= document.size` до очереди воркеров.
 
 
 
